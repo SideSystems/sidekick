@@ -24,17 +24,17 @@ log = "0.4"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.13", features = ["json"] }
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }
 keyring = { version = "3", features = ["windows-native"] }
-sha2 = "0.10"
-rand = "0.8"
-base64 = "0.22"
-minisign-verify = "0.2"
+sha2 = "0.11"
+rand = "0.10"
+base64 = "0.23"
+minisign-verify = "0.3"
 url = "2"
 percent-encoding = "2"
 thiserror = "2"
-tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 chfft = "0.3"
 byteorder = "1"
 crc32fast = "1"
@@ -57,23 +57,23 @@ gdkwayland-sys = "0.18"
 # Reading the session cookie from the sign-in browser's profile (src/external_login.rs). SQLite is
 # bundled so the AppImage doesn't depend on the system's; the others undo Chromium's
 # cookie encryption. tempfile is the version already in Cargo.lock (native-tls uses it on macOS).
-rusqlite = { version = "0.40", features = ["bundled"] }
-aes = "0.8"
-cbc = "0.1"
-pbkdf2 = "0.12"
-sha1 = "0.10"
+rusqlite = { version = "0.44", features = ["bundled"] }
+aes = "0.9"
+cbc = "0.2"
+pbkdf2 = "0.13"
+sha1 = "0.11"
 tempfile = "3"
 # SIGTERM for the sign-in browser, so it quits like the user closed it; the version already in Cargo.lock.
 libc = "0.2"
 # Loads the system libmpv at runtime (src/native_player/ffi.rs), so the app starts without it; the AppImage can't bundle it next to the host's GPU drivers.
-libloading = "0.8"
+libloading = "0.9"
 # The GtkGLArea under the WebView that mpv draws into (src/native_player/surface.rs); the versions tauri and wry already use.
 gtk = "0.18"
-glib = "0.18"
+glib = "0.22"
 
 # Win32 calls for the fullscreen fix (src/fullscreen_fix.rs); the version tao already uses, so nothing extra is built.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # The same version wry uses, so its WebView2 handles fit (capture.rs).
 webview2-com = "0.39"
 

@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>SideKick</title>
+    <style>
+      /* The first thing on screen, before any script has run: the same dark ground as the app, and the wordmark coming in. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0a0c0b;
+      }
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        background: #0a0c0b;
+        transition: opacity 280ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      #splash.leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #splash.leaving .splash-logo {
+        transform: scale(1.03);
+      }
+      .splash-logo {
+        display: block;
+        color: #eef1ef;
+        animation: splash-rise 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+        transition: transform 280ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .splash-kick {
+        animation: splash-wipe 640ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+      }
+      .splash-track {
+        position: relative;
+        width: 96px;
+        height: 2px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: #222725;
+        animation: splash-fade 300ms ease-out 700ms both;
+      }
+      .splash-track::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 40%;
+        border-radius: 2px;
+        background: #53fc18;
+        animation: splash-sweep 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      @keyframes splash-rise {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      @keyframes splash-wipe {
+        from {
+          clip-path: inset(0 100% 0 0);
+        }
+        to {
+          clip-path: inset(0 0 0 0);
+        }
+      }
+      @keyframes splash-fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes splash-sweep {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(250%);
+        }
+      }
+      /* GTA VI theme (public/boot-theme.js sets the attributes): purple ground, pink accent, and the chosen picture behind. */
+      html[data-theme="gta6"],
+      html[data-theme="gta6"] body,
+      html[data-theme="gta6"] #splash {
+        background: #120a1f;
+      }
+      html[data-theme="gta6"] .splash-kick path {
+        fill: #ff5fae;
+      }
+      html[data-theme="gta6"] .splash-track {
+        background: rgb(255 255 255 / 0.16);
+      }
+      html[data-theme="gta6"] .splash-track::after {
+        background: linear-gradient(90deg, #4f6ee0, #b45cd6 40%, #ff5fae 70%, #ffb057);
+      }
+      /* Avengers: Doomsday theme: the green-black of its storm, the pale green of its lightning. */
+      html[data-theme="doomsday"],
+      html[data-theme="doomsday"] body,
+      html[data-theme="doomsday"] #splash {
+        background: #070a09;
+      }
+      html[data-theme="doomsday"] .splash-kick path {
+        fill: #7dffb4;
+      }
+      html[data-theme="doomsday"] .splash-track {
+        background: rgb(255 255 255 / 0.14);
+      }
+      html[data-theme="doomsday"] .splash-track::after {
+        background: #7dffb4;
+      }
+      /* Night sky theme: near black, the pale sky blue of its accent. */
+      html[data-theme="stargazing"],
+      html[data-theme="stargazing"] body,
+      html[data-theme="stargazing"] #splash {
+        background: #050608;
+      }
+      html[data-theme="stargazing"] .splash-kick path {
+        fill: #8fd3ff;
+      }
+      html[data-theme="stargazing"] .splash-track {
+        background: rgb(255 255 255 / 0.14);
+      }
+      html[data-theme="stargazing"] .splash-track::after {
+        background: #8fd3ff;
+      }
+      /* With its moving sky on: a still frame of that sky (rendered from src/app/starSky.ts) fading in behind the logo. */
+      html[data-splash="stars"] #splash::before {
+        background: url("/themes/stargazing/splash.webp") 50% 100% / cover no-repeat;
+        animation:
+          splash-fade 900ms ease-out both,
+          splash-kenburns 12s ease-out both;
+      }
+      /* Ghost of Tsushima theme: ink black, the red of its leaves. */
+      html[data-theme="tsushima"],
+      html[data-theme="tsushima"] body,
+      html[data-theme="tsushima"] #splash {
+        background: #09090a;
+      }
+      html[data-theme="tsushima"] .splash-kick path {
+        fill: #f04b38;
+      }
+      html[data-theme="tsushima"] .splash-track {
+        background: rgb(255 255 255 / 0.14);
+      }
+      html[data-theme="tsushima"] .splash-track::after {
+        background: #f04b38;
+      }
+      .ink-word {
+        display: none;
+      }
+      /* With its pictures on: the key art and logo where Home has them (src/app/TsushimaScene.tsx, TsushimaFold.tsx), so the app
+         opens into the same picture; at the foot the wordmark over a red brush stroke being painted. */
+      @font-face {
+        font-family: "Libre Baskerville";
+        src: url("/themes/tsushima/baskerville-latin.woff2") format("woff2");
+        font-weight: 700;
+        font-display: block;
+      }
+      html[data-splash="tsushima"] #splash {
+        --art: max(100vw / 1600, 100vh / 900);
+        justify-content: flex-end;
+        gap: 0;
+        padding-bottom: 7vh;
+      }
+      html[data-splash="tsushima"] #splash::before {
+        background:
+          linear-gradient(transparent 52%, rgb(9 9 10 / 0.86) 80%, #09090a),
+          url("/themes/tsushima/jin.webp") 0 0 / cover no-repeat,
+          url("/themes/tsushima/scene.jpg") 0 0 / cover no-repeat;
+        animation: splash-fade 600ms ease-out both;
+      }
+      html[data-splash="tsushima"] #splash::after {
+        content: "";
+        position: absolute;
+        top: calc(148 * var(--art));
+        left: 106px;
+        width: min(460 * var(--art), 654 * var(--art) - 106px);
+        aspect-ratio: 900 / 253;
+        background: url("/themes/tsushima/logo.webp") 0 0 / contain no-repeat;
+        animation: splash-fade 900ms ease-out 200ms both;
+      }
+      html[data-splash="tsushima"] .splash-logo {
+        display: none;
+      }
+      html[data-splash="tsushima"] .ink-word {
+        display: block;
+        font: 700 40px/1 "Libre Baskerville", Georgia, serif;
+        color: #f4f1ec;
+        animation: splash-rise 700ms cubic-bezier(0.23, 1, 0.32, 1) 250ms both;
+      }
+      .ink-word b {
+        color: #f04b38;
+      }
+      html[data-splash="tsushima"] .splash-track {
+        width: 250px;
+        height: 34px;
+        margin-top: 6px;
+        border-radius: 0;
+        background: none;
+      }
+      html[data-splash="tsushima"] .splash-track::after {
+        width: 100%;
+        border-radius: 0;
+        background: url("/themes/tsushima/ink_red.webp") 0 0 / 100% 100% no-repeat;
+        animation: ink-stroke 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      }
+      @keyframes ink-stroke {
+        0% {
+          clip-path: inset(0 100% 0 0);
+        }
+        60%,
+        75% {
+          clip-path: inset(0 0 0 0);
+        }
+        100% {
+          clip-path: inset(0 0 0 100%);
+        }
+      }
+      /* Metro 2039 theme: the cold black of its ruins, the orange of its fire. */
+      html[data-theme="metro"],
+      html[data-theme="metro"] body,
+      html[data-theme="metro"] #splash {
+        background: #0a0b0d;
+      }
+      html[data-theme="metro"] .splash-kick path {
+        fill: #ff7a1f;
+      }
+      html[data-theme="metro"] .splash-track {
+        background: rgb(255 255 255 / 0.14);
+      }
+      html[data-theme="metro"] .splash-track::after {
+        background: #ff7a1f;
+      }
+      /* With its pictures on: the key art as Home has it (src/app/MetroScene.tsx), logo and all, so the app opens into it. */
+      html[data-splash="metro"] #splash {
+        justify-content: flex-end;
+        padding-bottom: 7vh;
+      }
+      html[data-splash="metro"] #splash::before {
+        background:
+          linear-gradient(transparent 70%, rgb(10 11 13 / 0.9)),
+          url("/themes/metro/scene.jpg") 0 0 / cover no-repeat;
+        animation:
+          splash-fade 600ms ease-out both,
+          splash-kenburns 9s ease-out both;
+      }
+      html[data-splash] #splash {
+        overflow: hidden;
+      }
+      /* Doomsday: the portrait poster standing in the middle of the dark, the logo in its empty sky, his line at the bottom. */
+      @font-face {
+        font-family: "Big Shoulders Display";
+        src: url("/themes/doomsday/bigshoulders.ttf") format("truetype");
+        font-weight: 100 900;
+        font-display: block;
+      }
+      html[data-splash="doom"] #splash {
+        justify-content: flex-start;
+        padding-top: 16vh;
+      }
+      /* Only as wide as the picture (1280 × 2120), its edges masked away so it melts into the ground with no seam at the sides. */
+      html[data-splash="doom"] #splash::before {
+        right: 0;
+        left: 0;
+        width: calc(100vh * 1280 / 2120);
+        margin-inline: auto;
+        background: url("/themes/doomsday/splash.webp") 50% 100% / cover no-repeat;
+        mask:
+          linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent),
+          linear-gradient(transparent, #000 18%, #000 80%, transparent);
+        mask-composite: intersect;
+        animation: splash-kenburns 9s ease-out both;
+      }
+      #doom-quote {
+        display: none;
+      }
+      /* Through #splash: the rule placing every splash child (position: relative) is otherwise stronger. */
+      html[data-splash="doom"] #splash > #doom-quote {
+        position: absolute;
+        bottom: 7vh;
+        left: 0;
+        right: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 0 24px;
+        text-align: center;
+        font: 800 clamp(22px, 3.2vw, 38px) / 1.1 "Big Shoulders Display", system-ui, sans-serif;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #e6efe8;
+        text-shadow: 0 2px 24px rgb(0 0 0 / 0.9);
+        animation: splash-fade 900ms ease-out 500ms both;
+      }
+      #doom-quote small {
+        font: 600 12px/1 system-ui, sans-serif;
+        letter-spacing: 0.24em;
+        color: #7dffb4;
+      }
+      html[data-splash] #splash > * {
+        position: relative;
+        z-index: 1;
+      }
+      html[data-splash] #splash::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+      /* Held back until boot-theme.js has the pictures decoded; then everything starts its entrance together. */
+      html[data-splash]:not([data-splash-ready]) #splash > *,
+      html[data-splash]:not([data-splash-ready]) #splash > * *,
+      html[data-splash]:not([data-splash-ready]) #splash::before,
+      html[data-splash]:not([data-splash-ready]) #splash::after {
+        opacity: 0;
+        animation: none;
+      }
+      /* The art is the mood behind; a dark centre keeps the logo, wordmark and track readable over the faces. */
+      html[data-splash="poster"] #splash::before {
+        background:
+          radial-gradient(ellipse 55% 60% at 50% 50%, rgb(18 10 31 / 0.82) 0%, rgb(18 10 31 / 0.55) 60%, rgb(18 10 31 / 0.35) 100%),
+          url("/themes/gta6/keyart.webp") 50% 30% / cover no-repeat;
+        animation: splash-kenburns 9s ease-out both;
+      }
+      /* The GTA VI logo sits above the wordmark: a flex item placed first. */
+      html[data-splash="poster"] #splash::after {
+        content: "";
+        order: -1;
+        position: relative;
+        z-index: 1;
+        width: min(400px, 36vw);
+        aspect-ratio: 950 / 737;
+        background: url("/themes/gta6/logo.webp") center / contain no-repeat;
+        filter: drop-shadow(0 10px 30px rgb(255 95 174 / 0.35));
+        animation: splash-rise 700ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+      }
+      /* Sunset: a drawn Leonida evening (as in the theme mockup): striped sun, palms (public/splash-palms.js), ground and the Bungee wordmark. */
+      @font-face {
+        font-family: "Bungee";
+        src: url("/themes/gta6/bungee.ttf") format("truetype");
+        font-display: block;
+      }
+      html[data-splash="sunset"] #splash::before {
+        background: linear-gradient(180deg, #3d5fd8 0%, #8a5ad6 38%, #ff6fb5 68%, #ffb45c 100%);
+      }
+      .sunset {
+        display: none;
+      }
+      html[data-splash="sunset"] #splash .sunset {
+        display: block;
+        position: absolute;
+        inset: 0;
+      }
+      html[data-splash="sunset"] #splash .splash-logo {
+        display: none;
+      }
+      .sunset-sun {
+        position: absolute;
+        left: 50%;
+        top: 22%;
+        width: min(42vw, 64vh);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: linear-gradient(180deg, #ffe08a, #ff7fb8 70%);
+        mask:
+          linear-gradient(#000 0 55%, transparent 55%),
+          repeating-linear-gradient(180deg, #000 0 10px, transparent 10px 15px);
+        mask-composite: add;
+        transform: translateX(-50%);
+        animation: splash-sunrise 1.1s cubic-bezier(0.23, 1, 0.32, 1) both;
+      }
+      .sunset canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .sunset-ground {
+        position: absolute;
+        inset: auto 0 0;
+        height: 30%;
+        background: linear-gradient(180deg, #2a1546, #120a1f);
+      }
+      .sunset-word {
+        position: absolute;
+        inset: 58% 0 auto;
+        text-align: center;
+        font-family: "Bungee", system-ui, sans-serif;
+        font-size: clamp(34px, 6vw, 84px);
+        line-height: 1.1;
+        letter-spacing: 0.02em;
+        color: #fff;
+        text-shadow:
+          3px 3px 0 #3a1460,
+          0 0 24px rgb(255 95 174 / 0.7);
+        animation: splash-rise 700ms cubic-bezier(0.23, 1, 0.32, 1) 350ms both;
+      }
+      .sunset-word small {
+        display: block;
+        margin-top: 0.4em;
+        font: 600 clamp(11px, 1.1vw, 15px) / 1.4 "Segoe UI Variable Text", system-ui, sans-serif;
+        letter-spacing: 0.32em;
+        color: #ffd9ef;
+        text-shadow: none;
+      }
+      html[data-splash="sunset"] #splash .splash-track {
+        position: absolute;
+        left: 50%;
+        bottom: 12%;
+        width: min(40vw, 460px);
+        height: 4px;
+        border-radius: 99px;
+        transform: translateX(-50%);
+      }
+      html[data-splash="sunset"] #splash .splash-track::after {
+        width: 38%;
+        border-radius: 99px;
+      }
+      .sunset-mini {
+        position: absolute;
+        right: 4%;
+        bottom: 4%;
+        width: min(13vw, 150px);
+        aspect-ratio: 950 / 737;
+        background: url("/themes/gta6/logo.webp") center / contain no-repeat;
+        opacity: 0.9;
+        animation: splash-fade 400ms ease-out 1s both;
+      }
+      @keyframes splash-kenburns {
+        from {
+          transform: scale(1.1);
+        }
+      }
+      @keyframes splash-sunrise {
+        from {
+          opacity: 0;
+          transform: translate(-50%, 30%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-logo,
+        .splash-kick,
+        #splash.leaving .splash-logo,
+        html[data-splash] #splash::before,
+        html[data-splash] #splash::after {
+          animation: none;
+        }
+        .splash-logo,
+        .splash-kick,
+        #splash.leaving .splash-logo {
+          transform: none;
+        }
+        .splash-track::after {
+          animation-duration: 2.4s;
+        }
+      }
+    </style>
+    <script src="/boot-theme.js"></script>
+  </head>
+  <body>
+    <div id="splash" role="status" aria-label="Loading SideKick">
+      <svg class="splash-logo" viewBox="0 0 165.6 24" height="34" width="234.60" aria-hidden="true">
+        <path d="M0 0h19.2v4.8h-19.2zM0 4.8h4.8v4.8h-4.8zM0 9.6h19.2v4.8h-19.2zM14.4 14.4h4.8v4.8h-4.8zM0 19.2h19.2v4.8h-19.2zM24 0h14.4v4.8h-14.4zM28.8 4.8h4.8v4.8h-4.8zM28.8 9.6h4.8v4.8h-4.8zM28.8 14.4h4.8v4.8h-4.8zM24 19.2h14.4v4.8h-14.4zM43.2 0h14.4v4.8h-14.4zM43.2 4.8h4.8v4.8h-4.8zM57.6 4.8h4.8v4.8h-4.8zM43.2 9.6h4.8v4.8h-4.8zM57.6 9.6h4.8v4.8h-4.8zM43.2 14.4h4.8v4.8h-4.8zM57.6 14.4h4.8v4.8h-4.8zM43.2 19.2h14.4v4.8h-14.4zM67.2 0h19.2v4.8h-19.2zM67.2 4.8h4.8v4.8h-4.8zM67.2 9.6h14.4v4.8h-14.4zM67.2 14.4h4.8v4.8h-4.8zM67.2 19.2h19.2v4.8h-19.2z" fill="currentColor" />
+        <g class="splash-kick">
+          <path transform="translate(93.6 0)" d="M0 .028h7.7v5.32h2.561v-2.66h2.562V.028h7.7v7.996H17.96v2.66h-2.562v2.66h2.562v2.66h2.562V24h-7.699v-2.66h-2.562v-2.66H7.7V24H0V.028Zm51.364 0h7.7v5.32h2.561v-2.66h2.562V.028h7.7v7.996h-2.563v2.66h-2.562v2.66h2.563v2.66h2.561V24h-7.699v-2.66h-2.562v-2.66h-2.562V24h-7.699V.028Zm-28.251 0h7.699V24h-7.7V.028Zm12.837 0v2.66h-2.562v18.638h2.562v2.66h12.838V15.99h-7.7V7.994h7.7V0H35.95v.028Z" fill="#53FC18" fill-rule="evenodd" clip-rule="evenodd" />
+        </g>
+      </svg>
+      <div class="ink-word" aria-hidden="true">Side<b>Kick</b></div>
+      <div class="splash-track"></div>
+      <p id="doom-quote" aria-hidden="true"><span></span><small>Avengers: Doomsday · 18. 12. 2026</small></p>
+      <div class="sunset" aria-hidden="true">
+        <div class="sunset-sun"></div>
+        <canvas id="sunset-palms"></canvas>
+        <div class="sunset-ground"></div>
+        <div class="sunset-word">SIDEKICK<small>WELCOME TO LEONIDA</small></div>
+        <div class="sunset-mini"></div>
+      </div>
+    </div>
+    <script src="/splash-palms.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

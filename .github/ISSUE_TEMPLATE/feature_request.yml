@@ -1,0 +1,20 @@
+name: Feature request
+description: An idea for something SideKick could do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: Seen elsewhere
+      description: If kick.com, Twitch or another app already does this, how.

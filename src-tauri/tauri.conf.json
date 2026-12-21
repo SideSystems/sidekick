@@ -1,0 +1,89 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SideKick",
+  "version": "0.8.41",
+  "identifier": "dev.kickdesktop.app",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SideKick",
+        "width": 1360,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 560,
+        "center": true,
+        "backgroundColor": "#0b0b0c",
+        "decorations": false,
+        "theme": "Dark",
+        "dragDropEnabled": false,
+        "create": false
+      }
+    ],
+    "security": {
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: emote: https://static-cdn.jtvnw.net https://cdn.betterttv.net https://cdn.frankerfacez.com https://kick.com https://*.kick.com https://cdn.7tv.app https://cdn.discordapp.com https://media.discordapp.net https://i.imgur.com https://ctrlv.cz https://ctrlv.link https://kappalol.com https://*.kappalol.com https://i.redd.it https://*.tenor.com https://*.giphy.com https://pbs.twimg.com https://i.scdn.co https://*.mzstatic.com https://images.shazam.com https://github.com https://avatars.githubusercontent.com",
+        "connect-src": "ipc: http://ipc.localhost wss://ws-us2.pusher.com https://*.live-video.net https://*.ttvnw.net https://gql.twitch.tv https://api.twitch.tv https://id.twitch.tv wss://irc-ws.chat.twitch.tv https://recent-messages.robotty.de https://api.betterttv.net https://api.frankerfacez.com https://stream.kick.com https://clips.kick.com https://web.kick.com https://d26yk4zpyhjeeq.cloudfront.net https://7tv.io https://api.7tv.app wss://events.7tv.io https://api.lanyard.rest",
+        "frame-src": "https://player.kick.com",
+        "font-src": "'self'",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "media-src": "'self' blob: https://kappalol.com https://*.kappalol.com",
+        "worker-src": "'self' blob:"
+      },
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: emote: https://static-cdn.jtvnw.net https://cdn.betterttv.net https://cdn.frankerfacez.com https://kick.com https://*.kick.com https://cdn.7tv.app https://cdn.discordapp.com https://media.discordapp.net https://i.imgur.com https://ctrlv.cz https://ctrlv.link https://kappalol.com https://*.kappalol.com https://i.redd.it https://*.tenor.com https://*.giphy.com https://pbs.twimg.com https://i.scdn.co https://*.mzstatic.com https://images.shazam.com https://github.com https://avatars.githubusercontent.com",
+        "connect-src": "ipc: http://ipc.localhost wss://ws-us2.pusher.com https://*.live-video.net https://*.ttvnw.net https://gql.twitch.tv https://api.twitch.tv https://id.twitch.tv wss://irc-ws.chat.twitch.tv https://recent-messages.robotty.de https://api.betterttv.net https://api.frankerfacez.com https://stream.kick.com https://clips.kick.com https://web.kick.com https://d26yk4zpyhjeeq.cloudfront.net https://7tv.io https://api.7tv.app wss://events.7tv.io https://api.lanyard.rest ws://localhost:1420 ws://localhost:1421",
+        "frame-src": "https://player.kick.com",
+        "font-src": "'self'",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "media-src": "'self' blob: https://kappalol.com https://*.kappalol.com",
+        "worker-src": "'self' blob:"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "Side Systems",
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "windows": {
+      "nsis": {
+        "template": "installer/installer.nsi",
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/sidebar.bmp",
+        "headerImage": "installer/header.bmp",
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "displayLanguageSelector": false
+      }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": {
+          "usr/lib/libmpv.so.2": "/usr/lib/x86_64-linux-gnu/libmpv.so.2"
+        }
+      },
+      "deb": {
+        "desktopTemplate": "linux/sidekick.desktop"
+      }
+    }
+  }
+}

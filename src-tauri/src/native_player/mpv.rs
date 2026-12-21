@@ -1,0 +1,574 @@
+//! One libmpv player core: options, observed properties delivered as [`MpvState`] snapshots, mpv's log routed
+//! through `log` with URLs and tokens masked, and an orderly shutdown.
+//!
+//! Threading: mpv's client API is thread-safe, so commands and properties are used from any thread. Only
+//! `mpv_wait_event` is single-reader; one event thread per session owns it. Shutdown (see [`MpvSession::shutdown`])
+//! stops that thread first (flag + `mpv_wakeup`, then join) and only then calls `mpv_terminate_destroy` from the
+//! shutting-down thread, so no call ever overlaps the destroy on the same handle (client.h: "it's not safe to call
+//! other functions concurrently on the same context").
+
+// Consumed by the player controller, which the next task adds.
+#![allow(dead_code)]
+
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, RwLock};
+use std::thread::JoinHandle;
+
+use regex::Regex;
+use serde::Serialize;
+
+use super::ffi::{self, libmpv, mpv_event_log_message, mpv_event_property, mpv_handle, Libmpv};
+use crate::browser::VideoDecode;
+
+/// The options every session starts with, set before `mpv_initialize`.
+pub fn mpv_options(decode: VideoDecode) -> Vec<(&'static str, &'static str)> {
+    let hwdec = match decode {
+        VideoDecode::Hardware => "auto-safe",
+        VideoDecode::Software => "no",
+    };
+    vec![
+        ("vo", "libmpv"),
+        ("hwdec", hwdec),
+        ("terminal", "no"),
+        ("keep-open", "yes"),
+        ("rebase-start-time", "no"),
+        ("cache", "yes"),
+        ("demuxer-readahead-secs", "30"),
+        ("demuxer-max-bytes", "64MiB"),
+        ("audio-pitch-correction", "yes"),
+        ("idle", "yes"),
+    ]
+}
+
+/// The observed properties, as of the last change mpv reported. `None` until mpv has a value (or while it has none,
+/// e.g. `time-pos` with nothing loaded).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MpvState {
+    pub paused: Option<bool>,
+    pub paused_for_cache: Option<bool>,
+    pub time_pos: Option<f64>,
+    pub demuxer_cache_duration: Option<f64>,
+    pub speed: Option<f64>,
+    pub volume: Option<f64>,
+    pub mute: Option<bool>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub estimated_vf_fps: Option<f64>,
+    pub frame_drop_count: Option<i64>,
+    pub idle_active: Option<bool>,
+    pub eof_reached: Option<bool>,
+}
+
+/// Receives the full state after every observed change, on the session's event thread. Keep it quick: mpv's event
+/// queue is drained by that thread.
+pub type StateCallback = Box<dyn Fn(&MpvState) + Send>;
+
+/// The observed properties, their typed formats and where they land; the index is the observation's reply id.
+const OBSERVED: [(&CStr, c_int); 13] = [
+    (c"pause", ffi::MPV_FORMAT_FLAG),
+    (c"paused-for-cache", ffi::MPV_FORMAT_FLAG),
+    (c"time-pos", ffi::MPV_FORMAT_DOUBLE),
+    (c"demuxer-cache-duration", ffi::MPV_FORMAT_DOUBLE),
+    (c"speed", ffi::MPV_FORMAT_DOUBLE),
+    (c"volume", ffi::MPV_FORMAT_DOUBLE),
+    (c"mute", ffi::MPV_FORMAT_FLAG),
+    (c"width", ffi::MPV_FORMAT_INT64),
+    (c"height", ffi::MPV_FORMAT_INT64),
+    (c"estimated-vf-fps", ffi::MPV_FORMAT_DOUBLE),
+    (c"frame-drop-count", ffi::MPV_FORMAT_INT64),
+    (c"idle-active", ffi::MPV_FORMAT_FLAG),
+    (c"eof-reached", ffi::MPV_FORMAT_FLAG),
+];
+
+/// Writes one property-change event into `state`. A format other than the requested one (mpv sends
+/// `MPV_FORMAT_NONE` when the property has no value) clears the field.
+///
+/// # Safety
+/// `prop.data` must point to a value of `prop.format`, as mpv guarantees for a property-change event.
+unsafe fn apply_change(state: &mut MpvState, index: u64, prop: &mpv_event_property) {
+    let flag = || {
+        (prop.format == ffi::MPV_FORMAT_FLAG && !prop.data.is_null())
+            .then(|| *(prop.data as *const c_int) != 0)
+    };
+    let double = || {
+        (prop.format == ffi::MPV_FORMAT_DOUBLE && !prop.data.is_null())
+            .then(|| *(prop.data as *const f64))
+    };
+    let int = || {
+        (prop.format == ffi::MPV_FORMAT_INT64 && !prop.data.is_null())
+            .then(|| *(prop.data as *const i64))
+    };
+    match index {
+        0 => state.paused = flag(),
+        1 => state.paused_for_cache = flag(),
+        2 => state.time_pos = double(),
+        3 => state.demuxer_cache_duration = double(),
+        4 => state.speed = double(),
+        5 => state.volume = double(),
+        6 => state.mute = flag(),
+        7 => state.width = int(),
+        8 => state.height = int(),
+        9 => state.estimated_vf_fps = double(),
+        10 => state.frame_drop_count = int(),
+        11 => state.idle_active = flag(),
+        12 => state.eof_reached = flag(),
+        _ => {}
+    }
+}
+
+static URL_QUERY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\b((?:https?|sidekick-hls)://[^\s?#"'<>]*)[?#][^\s"'<>]*"#)
+        .expect("valid regex")
+});
+
+/// An mpv log line made safe to keep: query strings and fragments of http(s) and `sidekick-hls` URLs dropped
+/// (scheme, host and path stay, which is what diagnosing needs; Kick's tokens live in the query), then the
+/// app's usual credential masking.
+pub fn redact_mpv_line(line: &str) -> String {
+    let line = URL_QUERY.replace_all(line, "${1}");
+    crate::diagnostics::redact(&line)
+}
+
+fn log_level(level: &str) -> log::Level {
+    match level {
+        "fatal" | "error" => log::Level::Error,
+        "warn" => log::Level::Warn,
+        "info" => log::Level::Info,
+        "trace" => log::Level::Trace,
+        _ => log::Level::Debug, // "v", "debug"
+    }
+}
+
+/// # Safety
+/// `msg` must be the data of a `MPV_EVENT_LOG_MESSAGE` event that is still current.
+unsafe fn log_message(msg: &mpv_event_log_message) {
+    let text = |p: *const c_char| {
+        if p.is_null() {
+            "".into()
+        } else {
+            CStr::from_ptr(p).to_string_lossy()
+        }
+    };
+    let line = text(msg.text);
+    let line = line.trim_end();
+    if line.is_empty() {
+        return;
+    }
+    log::log!(
+        log_level(&text(msg.level)),
+        "mpv[{}] {}",
+        text(msg.prefix),
+        redact_mpv_line(line)
+    );
+}
+
+fn error_string(lib: &Libmpv, code: c_int) -> String {
+    // SAFETY: mpv_error_string returns a static string for any code.
+    let s = unsafe { (lib.mpv_error_string)(code) };
+    if s.is_null() {
+        return format!("error {code}");
+    }
+    // SAFETY: non-null, NUL-terminated and static.
+    unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned()
+}
+
+/// The raw handle. SAFETY: mpv's client API is thread-safe for everything except `mpv_wait_event` (only the event
+/// thread calls it) and `mpv_terminate_destroy` (called by `shutdown` once the event thread is joined, under the
+/// write lock that keeps every other call out).
+#[derive(Clone, Copy)]
+struct Handle(*mut mpv_handle);
+unsafe impl Send for Handle {}
+unsafe impl Sync for Handle {}
+
+struct Shared {
+    state: Mutex<MpvState>,
+    callback: Mutex<Option<StateCallback>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// One mpv core and its event thread.
+///
+/// Shutdown contract: a render context created (and later freed) inside [`MpvSession::with_raw`] must be freed with
+/// `mpv_render_context_free` *before* [`MpvSession::shutdown`] runs (render.h: freeing it after the core is
+/// destroyed is undefined behaviour). Call `shutdown` explicitly after freeing it; `Drop` calls it too when it was
+/// not called, which is only safe when no render context exists.
+pub struct MpvSession {
+    lib: &'static Libmpv,
+    /// Null once shut down; every call takes the read lock, the destroy takes the write lock.
+    handle: RwLock<Handle>,
+    stop: Arc<AtomicBool>,
+    shared: Arc<Shared>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl MpvSession {
+    /// A session with [`mpv_options`] for `decode`.
+    pub fn new(decode: VideoDecode) -> Result<Self, String> {
+        Self::with_options(&mpv_options(decode))
+    }
+
+    /// A session with exactly `options` (tests swap the outputs for `null`).
+    pub fn with_options(options: &[(&str, &str)]) -> Result<Self, String> {
+        let lib = libmpv().ok_or("libmpv is not available")?;
+        // SAFETY: plain constructor; libmpv() already set LC_NUMERIC=C.
+        let raw = unsafe { (lib.mpv_create)() };
+        if raw.is_null() {
+            return Err("mpv_create failed".into());
+        }
+        let fail = |msg: String| {
+            // SAFETY: the handle is ours, no other thread has it yet.
+            unsafe { (lib.mpv_terminate_destroy)(raw) };
+            Err(msg)
+        };
+        for (name, value) in options {
+            let (Ok(cname), Ok(cvalue)) = (CString::new(*name), CString::new(*value)) else {
+                return fail(format!("mpv option {name} contains NUL"));
+            };
+            // SAFETY: valid handle and NUL-terminated strings.
+            let rc = unsafe { (lib.mpv_set_option_string)(raw, cname.as_ptr(), cvalue.as_ptr()) };
+            if rc < 0 {
+                return fail(format!(
+                    "mpv option {name}={value}: {}",
+                    error_string(lib, rc)
+                ));
+            }
+        }
+        // "info" rather than "warn": the hwdec choice and the stream/demuxer opening are logged at info, and those
+        // are what a playback report needs; "v" would flood the log with per-frame noise.
+        // SAFETY: valid handle, NUL-terminated literal.
+        unsafe { (lib.mpv_request_log_messages)(raw, c"info".as_ptr()) };
+        // SAFETY: valid handle.
+        let rc = unsafe { (lib.mpv_initialize)(raw) };
+        if rc < 0 {
+            return fail(format!("mpv_initialize: {}", error_string(lib, rc)));
+        }
+        for (index, (name, format)) in OBSERVED.iter().enumerate() {
+            // SAFETY: valid handle, NUL-terminated static name.
+            let rc =
+                unsafe { (lib.mpv_observe_property)(raw, index as u64, name.as_ptr(), *format) };
+            if rc < 0 {
+                return fail(format!("mpv observe {name:?}: {}", error_string(lib, rc)));
+            }
+        }
+
+        let handle = Handle(raw);
+        let stop = Arc::new(AtomicBool::new(false));
+        let shared = Arc::new(Shared {
+            state: Mutex::new(MpvState::default()),
+            callback: Mutex::new(None),
+        });
+        let thread = {
+            let (stop, shared) = (stop.clone(), shared.clone());
+            std::thread::Builder::new()
+                .name("mpv-events".into())
+                .spawn(move || event_loop(lib, handle, &stop, &shared))
+        };
+        let thread = match thread {
+            Ok(thread) => thread,
+            Err(e) => return fail(format!("mpv event thread: {e}")),
+        };
+        Ok(Self {
+            lib,
+            handle: RwLock::new(handle),
+            stop,
+            shared,
+            thread: Mutex::new(Some(thread)),
+        })
+    }
+
+    /// Sets the state callback and calls it once with the current state.
+    pub fn on_state(&self, callback: StateCallback) {
+        let snapshot = lock(&self.shared.state).clone();
+        let mut slot = lock(&self.shared.callback);
+        callback(&snapshot);
+        *slot = Some(callback);
+    }
+
+    /// The current state, without waiting for a change.
+    pub fn state(&self) -> MpvState {
+        lock(&self.shared.state).clone()
+    }
+
+    fn with_handle<T>(
+        &self,
+        f: impl FnOnce(*mut mpv_handle) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let handle = self.handle.read().unwrap_or_else(|e| e.into_inner());
+        if handle.0.is_null() {
+            return Err("mpv session is shut down".into());
+        }
+        f(handle.0)
+    }
+
+    /// Runs an mpv command (synchronously, as `mpv_command` does).
+    pub fn command(&self, args: &[&str]) -> Result<(), String> {
+        let args: Vec<CString> = args
+            .iter()
+            .map(|a| CString::new(*a))
+            .collect::<Result<_, _>>()
+            .map_err(|_| "mpv command contains NUL")?;
+        let mut ptrs: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        let name = args
+            .first()
+            .map(|a| a.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.with_handle(|h| {
+            // SAFETY: valid handle; NULL-terminated array of NUL-terminated strings that outlive the call.
+            let rc = unsafe { (self.lib.mpv_command)(h, ptrs.as_ptr()) };
+            if rc < 0 {
+                Err(format!("mpv {name}: {}", error_string(self.lib, rc)))
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    /// Replaces what is playing with `uri` (`loadfile <uri> replace`).
+    pub fn load(&self, uri: &str) -> Result<(), String> {
+        self.command(&["loadfile", uri])
+    }
+
+    /// Sets a property from its string form.
+    pub fn set(&self, name: &str, value: &str) -> Result<(), String> {
+        let (cname, cvalue) = (
+            CString::new(name).map_err(|_| "property name contains NUL")?,
+            CString::new(value).map_err(|_| "property value contains NUL")?,
+        );
+        self.with_handle(|h| {
+            // SAFETY: valid handle and NUL-terminated strings.
+            let rc =
+                unsafe { (self.lib.mpv_set_property_string)(h, cname.as_ptr(), cvalue.as_ptr()) };
+            if rc < 0 {
+                Err(format!("mpv set {name}: {}", error_string(self.lib, rc)))
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    /// A property's string form, `None` when it is unavailable or the session is shut down.
+    pub fn get(&self, name: &str) -> Option<String> {
+        let cname = CString::new(name).ok()?;
+        self.with_handle(|h| {
+            // SAFETY: valid handle and NUL-terminated name.
+            let value = unsafe { (self.lib.mpv_get_property_string)(h, cname.as_ptr()) };
+            if value.is_null() {
+                return Err(String::new());
+            }
+            // SAFETY: mpv returned a NUL-terminated string that we own until mpv_free.
+            let text = unsafe { CStr::from_ptr(value) }
+                .to_string_lossy()
+                .into_owned();
+            // SAFETY: allocated by mpv, freed once.
+            unsafe { (self.lib.mpv_free)(value as *mut c_void) };
+            Ok(text)
+        })
+        .ok()
+    }
+
+    /// The handle, null after [`MpvSession::shutdown`]. Nothing stops a concurrent shutdown from destroying it
+    /// right after this returns: use [`MpvSession::with_raw`] for anything that calls mpv with it (the render
+    /// context's create and free included).
+    pub fn raw(&self) -> *mut mpv_handle {
+        self.handle.read().unwrap_or_else(|e| e.into_inner()).0
+    }
+
+    /// Runs `f` with the live handle under the read lock, so the core can't be destroyed meanwhile; `None` once
+    /// shut down. Task 8 must create and free the render context through this.
+    pub(crate) fn with_raw<R>(&self, f: impl FnOnce(*mut mpv_handle) -> R) -> Option<R> {
+        let handle = self.handle.read().unwrap_or_else(|e| e.into_inner());
+        (!handle.0.is_null()).then(|| f(handle.0))
+    }
+
+    /// Stops the event thread and destroys the core (blocking until mpv has quit; open streams are cancelled, which
+    /// aborts their queues). Idempotent. Free any render context first: see the type's docs.
+    ///
+    /// Safe to call on the event thread itself (e.g. the last `Arc<MpvSession>` dropped inside the state
+    /// callback): that thread is between two `mpv_wait_event` calls, so it destroys the core directly instead of
+    /// joining itself, and the loop sees the stop flag before it would touch the handle again.
+    pub fn shutdown(&self) {
+        let Some(thread) = lock(&self.thread).take() else {
+            return;
+        };
+        self.stop.store(true, Ordering::SeqCst);
+        if thread.thread().id() != std::thread::current().id() {
+            // A wakeup with nobody waiting makes the next wait return at once, so the flag can't be missed.
+            let _ = self.with_raw(|h| {
+                // SAFETY: the handle is alive under the read lock; mpv_wakeup is thread-safe.
+                unsafe { (self.lib.mpv_wakeup)(h) };
+            });
+            if thread.join().is_err() {
+                log::error!("mpv: event thread panicked");
+            }
+        }
+        // On the event thread, `thread` is dropped here, which detaches it; it exits once the callback returns.
+        let mut handle = self.handle.write().unwrap_or_else(|e| e.into_inner());
+        if !handle.0.is_null() {
+            // SAFETY: the event thread is joined, or is this thread and won't call mpv again (stop is set); the
+            // write lock keeps every other call out.
+            unsafe { (self.lib.mpv_terminate_destroy)(handle.0) };
+            handle.0 = std::ptr::null_mut();
+        }
+    }
+}
+
+impl Drop for MpvSession {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &Shared) {
+    while !stop.load(Ordering::SeqCst) {
+        // SAFETY: this thread is the handle's only event reader, and shutdown destroys it only after joining us
+        // or, when it runs on this thread, after setting `stop`, which this check reads before every wait.
+        // The event stays valid until the next mpv_wait_event call.
+        let event = unsafe { &*(lib.mpv_wait_event)(handle.0, -1.0) };
+        match event.event_id {
+            ffi::MPV_EVENT_SHUTDOWN => break,
+            ffi::MPV_EVENT_LOG_MESSAGE if !event.data.is_null() => {
+                // SAFETY: a log-message event carries an mpv_event_log_message.
+                unsafe { log_message(&*(event.data as *const mpv_event_log_message)) };
+            }
+            ffi::MPV_EVENT_PROPERTY_CHANGE if !event.data.is_null() => {
+                let snapshot = {
+                    let mut state = lock(&shared.state);
+                    // SAFETY: a property-change event carries an mpv_event_property whose data matches its format.
+                    unsafe {
+                        apply_change(
+                            &mut state,
+                            event.reply_userdata,
+                            &*(event.data as *const mpv_event_property),
+                        )
+                    };
+                    state.clone()
+                };
+                if let Some(callback) = lock(&shared.callback).as_ref() {
+                    // A panicking callback must not stop the thread that drains mpv's event queue.
+                    if catch_unwind(AssertUnwindSafe(|| callback(&snapshot))).is_err() {
+                        log::error!("mpv: state callback panicked");
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dropping_the_last_session_inside_its_state_callback_destroys_the_core() {
+        if libmpv().is_none() {
+            eprintln!("skipped: no system libmpv");
+            return;
+        }
+        let mut options = mpv_options(VideoDecode::Software);
+        options.retain(|(k, _)| *k != "vo");
+        options.extend([("vo", "null"), ("ao", "null")]);
+        let session = Arc::new(MpvSession::with_options(&options).expect("mpv session"));
+        let slot: Arc<Mutex<Option<Arc<MpvSession>>>> = Arc::default();
+        let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let slot = slot.clone();
+            session.on_state(Box::new(move |state| {
+                if state.paused != Some(true) {
+                    return;
+                }
+                let Some(session) = lock(&slot).take() else {
+                    return;
+                };
+                assert!(!session.raw().is_null());
+                // The last strong reference: Drop -> shutdown runs on the event thread itself.
+                drop(session);
+                // Reached only if shutdown returned without panicking; its self-thread path always destroys.
+                let _ = tx.send(std::thread::current().name().map(str::to_owned));
+            }));
+        }
+        {
+            // The callback waits on the slot until the test's only reference is in it.
+            let mut guard = lock(&slot);
+            session.set("pause", "yes").expect("pause");
+            *guard = Some(session);
+        }
+        let thread = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("session dropped in its callback");
+        assert_eq!(thread.as_deref(), Some("mpv-events"));
+    }
+
+    #[test]
+    fn software_decode_disables_hwdec() {
+        let hw = mpv_options(VideoDecode::Hardware);
+        let sw = mpv_options(VideoDecode::Software);
+        assert!(hw.contains(&("hwdec", "auto-safe")));
+        assert!(sw.contains(&("hwdec", "no")));
+        assert!(!sw.contains(&("hwdec", "auto-safe")));
+        // Everything but hwdec is the same.
+        let rest = |o: &[(&'static str, &'static str)]| {
+            o.iter()
+                .filter(|(k, _)| *k != "hwdec")
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rest(&hw), rest(&sw));
+        for expected in [
+            ("vo", "libmpv"),
+            ("keep-open", "yes"),
+            ("rebase-start-time", "no"),
+            ("cache", "yes"),
+            ("demuxer-readahead-secs", "30"),
+            ("demuxer-max-bytes", "64MiB"),
+            ("audio-pitch-correction", "yes"),
+            ("idle", "yes"),
+        ] {
+            assert!(hw.contains(&expected), "missing {expected:?}");
+        }
+    }
+
+    #[test]
+    fn options_never_enable_terminal() {
+        for decode in [VideoDecode::Hardware, VideoDecode::Software] {
+            let terminal: Vec<_> = mpv_options(decode)
+                .into_iter()
+                .filter(|(k, _)| *k == "terminal")
+                .collect();
+            assert_eq!(terminal, vec![("terminal", "no")]);
+        }
+    }
+
+    #[test]
+    fn redacts_tokens_and_urls_in_mpv_lines() {
+        let line = "[ffmpeg] Opening 'https://stream.kick.example/live/abc/index.m3u8?token=eyJhbGciOiJIUzI1NiJ9.payload.sig&x=1' failed";
+        let out = redact_mpv_line(line);
+        assert!(
+            out.contains("https://stream.kick.example/live/abc/index.m3u8"),
+            "{out}"
+        );
+        assert!(!out.contains("eyJ"), "{out}");
+        assert!(!out.contains("x=1"), "{out}");
+        assert!(!out.contains('?'), "{out}");
+
+        let out = redact_mpv_line("Playing: sidekick-hls://7?secret=abc#frag");
+        assert_eq!(out, "Playing: sidekick-hls://7");
+
+        let out = redact_mpv_line("http://a.b/c?d=e and Authorization: Bearer abc.def");
+        assert!(out.starts_with("http://a.b/c and"), "{out}");
+        assert!(!out.contains("abc.def"), "{out}");
+
+        // A line without URLs or secrets is unchanged.
+        assert_eq!(
+            redact_mpv_line("Using hardware decoding (vaapi)."),
+            "Using hardware decoding (vaapi)."
+        );
+    }
+}

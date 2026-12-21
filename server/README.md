@@ -1,0 +1,96 @@
+# SideKick token proxy
+
+A single serverless function that adds the Kick **client secret** to token requests, so the secret
+never has to be part of the SideKick executable.
+
+## Deploy (Vercel)
+
+1. `cd server`, then `npx vercel` (first run links a new project; do not reuse another project).
+2. Add two environment variables (Production), then redeploy:
+   - `KICK_CLIENT_ID`
+   - `KICK_CLIENT_SECRET`
+3. The endpoint is `https://<project>.vercel.app/api/token`.
+4. Put it into `.env.local` in the repo root's `src-tauri/` as `KICK_AUTH_PROXY=https://<project>.vercel.app/api/token`
+   next to `KICK_CLIENT_ID=...` (no `KICK_CLIENT_SECRET` there) and build with `pnpm release`.
+
+## What it accepts
+
+Only `authorization_code` (with PKCE verifier and the fixed `http://localhost:51735/callback` redirect),
+`refresh_token` and `client_credentials`. Codes and refresh tokens are useless without the user's own
+login or PKCE verifier. Nothing is logged or stored.
+
+## If the secret ever leaked
+
+Regenerate it on https://kick.com/settings/developer and update `KICK_CLIENT_SECRET` in Vercel. Old
+SideKick builds keep working because they never contained it.
+
+## SideKick Partners (`/api/partners/<route>`)
+
+Streamers apply from the app; the admin approves in the app. Every route but `list` checks the user's Kick token with
+`api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. The Discord link is
+proven with a code in the streamer's Discord custom status, which the server reads from Lanyard itself.
+
+Environment variables (Production), next to the ones above:
+
+- `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (already used by `/api/ping`)
+- `PARTNER_ADMIN_IDS`: Kick user ids of the admins, comma separated
+
+Run once in the Supabase SQL editor:
+
+```sql
+create table sidekick_partners (
+  kick_user_id bigint primary key,
+  slug text not null,
+  name text not null,
+  avatar_url text,
+  status text not null check (status in ('pending', 'approved', 'rejected', 'revoked')),
+  discord_id text,
+  discord_code text,
+  discord_code_for text,
+  discord_code_expires timestamptz,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+alter table sidekick_partners enable row level security; -- only the service key (this server) reads and writes
+
+Tests for the pure functions: `cd server && npm test`.
+
+### Sign in with Discord (`discord-oauth`)
+
+Lets a partner connect Discord without Developer Mode. The app sends only the authorization code; the server exchanges it and reads the Discord id from Discord's `/users/@me`, so nobody can connect an account that isn't theirs.
+
+1. Discord Developer Portal → New Application. Under OAuth2, add the redirect `http://localhost:51736/discord` exactly.
+2. Set `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` in Vercel (Production), then redeploy.
+
+Without them `me` returns `discordClientId: null` and the app shows only the manual Discord ID.
+
+## SideKick Chat Badges (`/api/badges`)
+
+Public list of SideKick Dev, Staff and Community Manager badges shown in Kick and Twitch chat. Approved SideKick Partners automatically receive the **SideKick Partner** badge from `sidekick_partners` and do not need rows here.
+
+Run once in the Supabase SQL editor:
+
+```sql
+create table sidekick_badges (
+  id bigint generated always as identity primary key,
+  platform text not null check (platform in ('kick', 'twitch')),
+  user_id text not null,
+  username text,
+  role text not null check (role in ('dev', 'staff', 'cm')),
+  label text,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (platform, user_id, role)
+);
+alter table sidekick_badges enable row level security;
+
+-- Lets partners hide/show their own SideKick Partner chat badge from Chat Identity settings:
+alter table sidekick_partners add column if not exists badge_hidden boolean not null default false;
+```
+
+Example rows (you can also manage all badges directly inside SideKick under **Settings → SideKick Partner** as an admin):
+
+```sql
+insert into sidekick_badges (platform, user_id, username, role, label) values
+  ('kick', '41234567', 'NightOwl', 'dev', null);
+```

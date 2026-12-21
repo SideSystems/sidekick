@@ -1,0 +1,2 @@
+# Files that end up inside the Linux packages: a CR would break their keys (Exec=, Icon=).
+*.desktop text eol=lf

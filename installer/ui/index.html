@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SideKick Setup</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="lg-dim">
+        <feColorMatrix type="saturate" values="0" />
+        <feComponentTransfer><feFuncA type="linear" slope="0.35" /></feComponentTransfer>
+      </filter>
+      <symbol id="icon" viewBox="0 0 1024 1024">
+        <defs>
+          <linearGradient id="lg-bg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1c1c21" />
+            <stop offset="1" stop-color="#0b0b0e" />
+          </linearGradient>
+          <linearGradient id="lg-g" gradientUnits="userSpaceOnUse" x1="540" y1="525" x2="1390" y2="1405">
+            <stop offset="0" stop-color="#18f07f" />
+            <stop offset="1" stop-color="#00d866" />
+          </linearGradient>
+          <linearGradient id="lg-p" gradientUnits="userSpaceOnUse" x1="540" y1="525" x2="1390" y2="1405">
+            <stop offset="0" stop-color="#9333ff" />
+            <stop offset="1" stop-color="#7d2ef0" />
+          </linearGradient>
+          <path
+            id="lg-green"
+            fill-rule="evenodd"
+            d="M776.34 755.21 A150 150 0 0 1 990.27 688.22 L1237.19 836.38 A150 150 0 0 1 1237.19 1093.62 L807.21 1351.61 A150 150 0 0 1 593.28 1161.35 Z M891.14 821.75 A30 30 0 0 1 933.92 808.35 L1152.13 939.28 A30 30 0 0 1 1152.13 990.72 L772.15 1218.71 A30 30 0 0 1 729.37 1180.65 Z"
+          />
+          <path
+            id="lg-purple"
+            fill-rule="evenodd"
+            d="M807.21 578.39 A150 150 0 0 0 593.28 768.65 L776.34 1174.79 A150 150 0 0 0 990.27 1241.78 L1237.19 1093.62 A150 150 0 0 0 1237.19 836.38 Z M772.15 711.29 A30 30 0 0 0 729.37 749.35 L891.14 1108.25 A30 30 0 0 0 933.92 1121.65 L1152.13 990.72 A30 30 0 0 0 1152.13 939.28 Z"
+          />
+          <clipPath id="lg-leg">
+            <path d="M1468518.61 1651044.81 L-1467138.61 -1649720.81 L-3117521.42 -181892.21 L-181864.21 3118873.42 Z" />
+            <path d="M-5000 965 L5000 965 L5000 5000 L-5000 5000 Z" />
+          </clipPath>
+          <clipPath id="lg-beforeTuck">
+            <path d="M1795.75 1106.78 L930.72 1123.57 L930.72 -1876.43 L-3000 -3000 L-3000 4000 L1795.75 4106.78 Z" />
+          </clipPath>
+          <clipPath id="lg-onPurple">
+            <path
+              clip-rule="evenodd"
+              d="M807.21 578.39 A150 150 0 0 0 593.28 768.65 L776.34 1174.79 A150 150 0 0 0 990.27 1241.78 L1237.19 1093.62 A150 150 0 0 0 1237.19 836.38 Z M772.15 711.29 A30 30 0 0 0 729.37 749.35 L891.14 1108.25 A30 30 0 0 0 933.92 1121.65 L1152.13 990.72 A30 30 0 0 0 1152.13 939.28 Z"
+            />
+          </clipPath>
+          <clipPath id="lg-onGreen">
+            <path
+              clip-rule="evenodd"
+              d="M776.34 755.21 A150 150 0 0 1 990.27 688.22 L1237.19 836.38 A150 150 0 0 1 1237.19 1093.62 L807.21 1351.61 A150 150 0 0 1 593.28 1161.35 Z M891.14 821.75 A30 30 0 0 1 933.92 808.35 L1152.13 939.28 A30 30 0 0 1 1152.13 990.72 L772.15 1218.71 A30 30 0 0 1 729.37 1180.65 Z"
+            />
+          </clipPath>
+        </defs>
+        <rect width="1024" height="1024" rx="228" fill="url(#lg-bg)" />
+        <g transform="translate(30 -9) scale(0.73405) translate(-270 -255)">
+          <mask id="lg-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="2000" height="2000">
+            <rect width="2000" height="2000" fill="#fff" />
+            <g clip-path="url(#lg-onPurple)"><use href="#lg-green" fill="none" stroke="#000" stroke-width="32" /></g>
+            <use href="#lg-green" fill="#fff" />
+            <g clip-path="url(#lg-onGreen)">
+              <g clip-path="url(#lg-leg)">
+                <g clip-path="url(#lg-beforeTuck)"><use href="#lg-purple" fill="none" stroke="#000" stroke-width="32" /></g>
+              </g>
+              <g clip-path="url(#lg-onPurple)"><path d="M890.73 1124.34 L1235.85 1117.64" stroke="#000" stroke-width="16" /></g>
+            </g>
+            <g clip-path="url(#lg-leg)">
+              <g clip-path="url(#lg-beforeTuck)"><use href="#lg-purple" fill="#fff" /></g>
+            </g>
+          </mask>
+          <g mask="url(#lg-gaps)">
+            <use href="#lg-purple" fill="url(#lg-p)" />
+            <use href="#lg-green" fill="url(#lg-g)" />
+            <g clip-path="url(#lg-leg)">
+              <g clip-path="url(#lg-beforeTuck)"><use href="#lg-purple" fill="url(#lg-p)" /></g>
+            </g>
+          </g>
+        </g>
+      </symbol>
+      <symbol id="icon-dim" viewBox="0 0 1024 1024"><use href="#icon" filter="url(#lg-dim)" /></symbol>
+    </svg>
+    <div class="glow" aria-hidden="true"></div>
+
+    <header class="bar" data-tauri-drag-region>
+      <span class="bar-title" data-tauri-drag-region><span data-product data-tauri-drag-region>SideKick</span> Setup</span>
+      <div class="bar-btns">
+        <button id="btn-min" class="bar-btn" aria-label="Minimize">
+          <svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg>
+        </button>
+        <button id="btn-close" class="bar-btn close" aria-label="Close">
+          <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Welcome / install -->
+      <section id="s-welcome" class="screen">
+        <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#icon" /></svg>
+        <h1>Welcome to <span data-product>SideKick</span></h1>
+        <p id="w-sub" class="sub">Kick and Twitch, on your desktop.</p>
+
+        <div class="card">
+          <div class="row" id="row-dir">
+            <div class="row-text">
+              <span class="row-label">Install to</span>
+              <span class="row-value" id="dir-value"></span>
+            </div>
+            <button id="btn-change" class="link">Change</button>
+          </div>
+          <div class="row">
+            <span class="row-label big">Desktop shortcut</span>
+            <button class="switch" id="sw-desktop" role="switch" aria-checked="true"><i></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label big">Open <span data-product>SideKick</span> when finished</span>
+            <button class="switch" id="sw-launch" role="switch" aria-checked="true"><i></i></button>
+          </div>
+          <div class="row">
+            <span class="row-text"
+              ><span class="row-label big">Update automatically</span
+              ><span class="row-label">Never while you are watching a stream</span></span
+            >
+            <button class="switch" id="sw-autoupdate" role="switch" aria-checked="true"><i></i></button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="btn-install" class="btn primary">Install</button>
+          <button id="btn-remove" class="btn ghost tiny" hidden>Uninstall</button>
+        </div>
+      </section>
+
+      <!-- Uninstall confirm -->
+      <section id="s-confirm" class="screen">
+        <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#icon" /></svg>
+        <h1>Remove <span data-product>SideKick</span>?</h1>
+        <p class="sub">The app will be removed from this computer.</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label big">Also delete my settings and data</span>
+            <button class="switch" id="sw-data" role="switch" aria-checked="false"><i></i></button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="btn-confirm" class="btn danger">Uninstall</button>
+          <button id="btn-keep" class="btn ghost">Cancel</button>
+        </div>
+      </section>
+
+      <!-- Progress -->
+      <section id="s-progress" class="screen">
+        <div class="fill-logo" id="fill-logo">
+          <svg viewBox="0 0 1024 1024" aria-hidden="true">
+            <defs>
+              <clipPath id="fill-clip"><rect id="fill-rect" x="0" y="1024" width="1024" height="1024" /></clipPath>
+            </defs>
+            <use href="#icon-dim" />
+            <use href="#icon" clip-path="url(#fill-clip)" />
+          </svg>
+        </div>
+        <div class="pct"><span id="pct">0</span><small>%</small></div>
+        <div class="bar-track"><div class="bar-fill" id="bar"></div></div>
+        <p class="status" id="status">Preparing</p>
+      </section>
+
+      <!-- Done / error -->
+      <section id="s-done" class="screen">
+        <svg class="mark" id="mark" viewBox="0 0 96 96" aria-hidden="true">
+          <circle cx="48" cy="48" r="44" class="mark-ring" />
+          <path class="mark-ok" d="M30 50l13 13 24-28" />
+          <path class="mark-err" d="M34 34l28 28M62 34L34 62" />
+        </svg>
+        <h1 id="d-title">All set</h1>
+        <p class="sub" id="d-sub"></p>
+        <div class="actions">
+          <button id="btn-open" class="btn primary">Open <span data-product>SideKick</span></button>
+          <button id="btn-retry" class="btn primary" hidden>Try again</button>
+          <button id="btn-done" class="btn ghost">Close</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="credit">
+      <span>Made by a viewer, for viewers</span><i></i><b>AnakUn</b><i></i><span>Side Systems</span><i></i><span id="ver"></span>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

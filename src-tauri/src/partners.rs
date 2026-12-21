@@ -1,0 +1,259 @@
+//! SideKick Partners: calls to `server/api/partners/[route].js` on the same Vercel project as the token proxy.
+//! They go through Rust because the Kick access token never reaches the web view; the server checks whose token it is.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use reqwest::{Method, StatusCode};
+use serde_json::Value;
+use tauri::{AppHandle, State};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use url::Url;
+
+use crate::auth;
+use crate::error::{AppError, AppResult};
+use crate::AppState;
+
+/// Sign in with Discord lands here; registered verbatim in the Discord application and sent by the server
+/// (server/api/partners/[route].js). Its own port, so it never collides with a Kick sign-in on 51735.
+const DISCORD_PORT: u16 = 51736;
+const DISCORD_REDIRECT: &str = "http://localhost:51736/discord";
+const DISCORD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// Cancels the Discord sign-in still waiting when a new one starts.
+static DISCORD_CANCEL: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
+
+/// `.../api/token` -> `.../api/partners/<route>`.
+fn partners_url(proxy: &str, route: &str) -> Option<String> {
+    proxy.strip_suffix("/token").map(|base| format!("{base}/partners/{route}"))
+}
+
+/// `.../api/token` -> `.../api/badges`.
+fn badges_url(proxy: &str) -> Option<String> {
+    proxy.strip_suffix("/token").map(|base| format!("{base}/badges"))
+}
+
+fn url(route: &str) -> AppResult<String> {
+    option_env!("KICK_AUTH_PROXY")
+        .and_then(|proxy| partners_url(proxy, route))
+        .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))
+}
+
+/// A call with the user's token. 401 signs the token out; 409 carries the reason in `detail` (e.g. `code_missing`).
+async fn send(state: &AppState, method: Method, route: &str, body: Option<Value>) -> AppResult<Option<Value>> {
+    let token = state.auth.user_token(&state.http).await?.ok_or(AppError::Unauthorized)?;
+    let mut request = state.http.request(method, url(route)?).bearer_auth(token);
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await?;
+    let status = response.status();
+    if status == StatusCode::UNAUTHORIZED {
+        state.auth.invalidate(true).await;
+        return Err(AppError::Unauthorized);
+    }
+    if status == StatusCode::NO_CONTENT {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        let detail = response.json::<Value>().await.ok().and_then(|v| v["error"].as_str().map(str::to_owned));
+        return Err(AppError::Http { status: status.as_u16(), detail });
+    }
+    Ok(Some(response.json().await?))
+}
+
+async fn send_value(state: &AppState, method: Method, route: &str, body: Option<Value>) -> AppResult<Value> {
+    Ok(send(state, method, route, body).await?.unwrap_or(Value::Null))
+}
+
+/// Approved partners, public. An error (not an empty list) without a server, so the app keeps the list it saved.
+#[tauri::command]
+pub async fn partners_list(state: State<'_, AppState>) -> AppResult<Value> {
+    Ok(state.http.get(url("list")?).send().await?.error_for_status()?.json().await?)
+}
+
+/// SideKick Dev / Staff / Community Manager chat badges, public. Errors without a server so the app keeps its disk cache.
+#[tauri::command]
+pub async fn badges_list(state: State<'_, AppState>) -> AppResult<Value> {
+    let endpoint = option_env!("KICK_AUTH_PROXY")
+        .and_then(badges_url)
+        .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))?;
+    Ok(state.http.get(endpoint).send().await?.error_for_status()?.json().await?)
+}
+
+/// Helper for authenticated calls to `/api/badges` (POST/PUT/DELETE).
+async fn send_badges(state: &AppState, method: Method, body: Value) -> AppResult<Option<Value>> {
+    let endpoint = option_env!("KICK_AUTH_PROXY")
+        .and_then(badges_url)
+        .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))?;
+    let token = state.auth.user_token(&state.http).await?.ok_or(AppError::Unauthorized)?;
+    let response = state.http.request(method, endpoint).bearer_auth(token).json(&body).send().await?;
+    let status = response.status();
+    if status == StatusCode::UNAUTHORIZED {
+        state.auth.invalidate(true).await;
+        return Err(AppError::Unauthorized);
+    }
+    if status == StatusCode::NO_CONTENT {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        let detail = response.json::<Value>().await.ok().and_then(|v| v["error"].as_str().map(str::to_owned));
+        return Err(AppError::Http { status: status.as_u16(), detail });
+    }
+    Ok(Some(response.json().await?))
+}
+
+/// Lets the signed-in user hide or show one of their own SideKick chat badges globally (`dev`, `staff`, `cm`, `partner`).
+#[tauri::command]
+pub async fn badges_set_visibility(state: State<'_, AppState>, role: String, hidden: bool) -> AppResult<()> {
+    if !matches!(role.as_str(), "dev" | "staff" | "cm" | "partner") {
+        return Err(AppError::invalid_request("unknown badge role"));
+    }
+    send_badges(&state, Method::POST, serde_json::json!({ "role": role, "hidden": hidden })).await.map(drop)
+}
+
+/// Admin-only: grants or updates a SideKick badge (`dev`, `staff`, `cm`) for a Kick or Twitch user.
+#[tauri::command]
+pub async fn badges_admin_grant(
+    state: State<'_, AppState>,
+    platform: String,
+    user_id: String,
+    username: Option<String>,
+    role: String,
+    label: Option<String>,
+) -> AppResult<Value> {
+    if !matches!(platform.as_str(), "kick" | "twitch") {
+        return Err(AppError::invalid_request("unknown platform"));
+    }
+    if !matches!(role.as_str(), "dev" | "staff" | "cm") {
+        return Err(AppError::invalid_request("unknown badge role"));
+    }
+    if user_id.is_empty() || !user_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(AppError::invalid_request("user id must be numeric"));
+    }
+    let body = serde_json::json!({
+        "platform": platform,
+        "userId": user_id,
+        "username": username,
+        "role": role,
+        "label": label,
+    });
+    Ok(send_badges(&state, Method::PUT, body).await?.unwrap_or(Value::Null))
+}
+
+/// Admin-only: removes a SideKick badge (`dev`, `staff`, `cm`) from a Kick or Twitch user.
+#[tauri::command]
+pub async fn badges_admin_revoke(state: State<'_, AppState>, platform: String, user_id: String, role: String) -> AppResult<()> {
+    if !matches!(platform.as_str(), "kick" | "twitch") {
+        return Err(AppError::invalid_request("unknown platform"));
+    }
+    if !matches!(role.as_str(), "dev" | "staff" | "cm") {
+        return Err(AppError::invalid_request("unknown badge role"));
+    }
+    if user_id.is_empty() || !user_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(AppError::invalid_request("user id must be numeric"));
+    }
+    let body = serde_json::json!({ "platform": platform, "userId": user_id, "role": role });
+    send_badges(&state, Method::DELETE, body).await.map(drop)
+}
+
+#[tauri::command]
+pub async fn partners_me(state: State<'_, AppState>) -> AppResult<Value> {
+    send_value(&state, Method::GET, "me", None).await
+}
+
+#[tauri::command]
+pub async fn partners_apply(state: State<'_, AppState>) -> AppResult<Value> {
+    send_value(&state, Method::POST, "apply", None).await
+}
+
+#[tauri::command]
+pub async fn partners_pending(state: State<'_, AppState>) -> AppResult<Value> {
+    send_value(&state, Method::GET, "pending", None).await
+}
+
+#[tauri::command]
+pub async fn partners_decide(state: State<'_, AppState>, kick_user_id: u64, status: String) -> AppResult<()> {
+    let body = serde_json::json!({ "kickUserId": kick_user_id, "status": status });
+    send(&state, Method::POST, "decide", Some(body)).await.map(drop)
+}
+
+#[tauri::command]
+pub async fn partners_discord_start(state: State<'_, AppState>, discord_id: String) -> AppResult<Value> {
+    send_value(&state, Method::POST, "discord-start", Some(serde_json::json!({ "discordId": discord_id }))).await
+}
+
+#[tauri::command]
+pub async fn partners_discord_verify(state: State<'_, AppState>) -> AppResult<Value> {
+    send_value(&state, Method::POST, "discord-verify", None).await
+}
+
+#[tauri::command]
+pub async fn partners_discord_remove(state: State<'_, AppState>) -> AppResult<()> {
+    send(&state, Method::POST, "discord-remove", None).await.map(drop)
+}
+
+/// Sign in with Discord (scope `identify`): the browser goes to Discord, the code comes back to a loopback listener and goes to
+/// the server, which asks Discord whose account it is and connects it. Returns `{ id, username, avatarUrl }`.
+#[tauri::command]
+pub async fn partners_discord_oauth(app: AppHandle, state: State<'_, AppState>, client_id: String) -> AppResult<Value> {
+    if client_id.is_empty() || !client_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(AppError::invalid_request("bad Discord client id"));
+    }
+    let (cancel_tx, cancel_rx) = oneshot::channel();
+    let previous = DISCORD_CANCEL.lock().expect("lock poisoned").replace(cancel_tx);
+    if let Some(previous) = previous {
+        let _ = previous.send(());
+        // Let the previous attempt release the port.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let listener = TcpListener::bind(("127.0.0.1", DISCORD_PORT)).await.map_err(|e| AppError::AuthFailed {
+        message: format!("could not listen on port {DISCORD_PORT}: {e}"),
+    })?;
+    let csrf_state = auth::random_urlsafe(24);
+    let mut url = Url::parse("https://discord.com/oauth2/authorize").expect("static URL is valid");
+    url.query_pairs_mut()
+        .append_pair("response_type", "code")
+        .append_pair("client_id", &client_id)
+        .append_pair("redirect_uri", DISCORD_REDIRECT)
+        .append_pair("scope", "identify")
+        .append_pair("state", &csrf_state);
+    auth::open_in_browser(&app, url.into())?;
+    let outcome = tokio::select! {
+        code = auth::wait_for_redirect(
+            listener,
+            &csrf_state,
+            "/discord",
+            "Discord connected. You can close this tab and return to SideKick.",
+            "Connecting Discord failed. Return to SideKick and try again.",
+        ) => code,
+        _ = cancel_rx => Err(AppError::AuthCancelled),
+        _ = tokio::time::sleep(DISCORD_TIMEOUT) => Err(AppError::AuthTimeout),
+    };
+    auth::focus_main_window(&app);
+    let code = outcome?;
+    send_value(&state, Method::POST, "discord-oauth", Some(serde_json::json!({ "code": code }))).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{badges_url, partners_url};
+
+    #[test]
+    fn partners_url_replaces_the_token_route() {
+        assert_eq!(
+            partners_url("https://x.vercel.app/api/token", "list").as_deref(),
+            Some("https://x.vercel.app/api/partners/list")
+        );
+        assert_eq!(partners_url("https://x.vercel.app/api/other", "list"), None);
+    }
+
+    #[test]
+    fn badges_url_replaces_the_token_route() {
+        assert_eq!(
+            badges_url("https://x.vercel.app/api/token").as_deref(),
+            Some("https://x.vercel.app/api/badges")
+        );
+        assert_eq!(badges_url("https://x.vercel.app/api/other"), None);
+    }
+}

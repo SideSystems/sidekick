@@ -1,0 +1,51 @@
+import { t } from "@/i18n";
+
+/** Where the page sits, as words: the section, then the channel or category in it. */
+export function crumbsFor(location: string): string[] {
+  const [, first, second, third, fourth] = location.split("/").map(decodeURIComponent);
+  const words = (slug: string) => slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+  switch (first) {
+    case "":
+    case undefined:
+      return [t("Home")];
+    case "browse":
+      return [t("Browse")];
+    case "following":
+      return [t("Following")];
+    case "multi":
+      return [t("Multistream")];
+    case "reels":
+      return [t("Reels")];
+    case "events":
+      return second ? [t("Events"), words(second)] : [t("Events")];
+    case "partners":
+      return second ? [t("SideKick Partners"), t("All")] : [t("SideKick Partners")];
+    case "drops":
+      return [t("Drops")];
+    case "subscriptions":
+      return [t("Subscriptions")];
+    case "collectibles":
+      return [t("Collectibles")];
+    case "wrapped":
+      return [t("SideKick Wrapped")];
+    case "category":
+      return [t("Browse"), words((second ?? "").replace(/^twitch:/, ""))];
+    case "c":
+      if (third === "mod") return [second ?? "", t("Mod dashboard")];
+      if (third === "videos" && fourth) return [second ?? "", t("Video")];
+      return [second ?? ""];
+    case "t":
+      return [second ?? ""];
+    default:
+      return [t("Home")];
+  }
+}
+
+/** The page's address on its platform, for the pages that have one there: a channel and its videos. */
+export function pageUrlFor(location: string): string | null {
+  const [, first, slug, third, fourth] = location.split("/");
+  if (first === "t" && slug)
+    return third === "videos" && fourth ? `https://www.twitch.tv/videos/${fourth}` : `https://www.twitch.tv/${slug}`;
+  if (first !== "c" || !slug) return null;
+  return third === "videos" && fourth ? `https://kick.com/${slug}/videos/${fourth}` : `https://kick.com/${slug}`;
+}

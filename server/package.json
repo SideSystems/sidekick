@@ -1,0 +1,10 @@
+{
+  "name": "sidekick-token-proxy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Holds the Kick client secret so it never ships inside SideKick",
+  "scripts": {
+    "test": "node --test"
+  }
+}

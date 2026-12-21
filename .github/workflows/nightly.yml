@@ -1,0 +1,124 @@
+name: Nightly
+
+# Builds SideKick Nightly from the default branch every night and replaces the rolling `nightly` prerelease, which the
+# Nightly app updates from (src-tauri/src/updater.rs). A scheduled run skips when nothing changed since the last nightly;
+# a manual run always builds.
+#
+# Disabled until the repository is public: remove `false &&` from the `if:` of every job to turn it on.
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: ${{ false && github.repository_owner == 'SideSystems' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - name: Compare with the last nightly
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh release view nightly --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$last" = "$GITHUB_SHA" ]; then
+            echo "Nothing changed since the last nightly ($last)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+          # One build number for every job, so a run that crosses midnight UTC keeps one version.
+          echo "build=$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: ${{ false && needs.check.outputs.skip != 'true' }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    environment: release
+    env:
+      KICK_CLIENT_ID: ${{ vars.KICK_CLIENT_ID }}
+      TWITCH_CLIENT_ID: ${{ vars.TWITCH_CLIENT_ID }}
+      KICK_AUTH_PROXY: ${{ secrets.KICK_AUTH_PROXY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      SIDEKICK_BUILD: ${{ needs.check.outputs.build }}
+    steps:
+      - name: Require the signing key
+        shell: bash
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set: installed Nightly apps refuse unsigned updates."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            installer/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        shell: bash
+        run: node scripts/release.mjs --platform ${{ matrix.platform }} --nightly
+      - name: Keep this platform's manifest
+        shell: bash
+        run: mv release/latest.json release/latest.${{ matrix.platform }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.platform }}
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: ${{ false && github.repository_owner == 'SideSystems' }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Merge and verify latest.json
+        run: node scripts/ci-manifest.mjs artifacts/latest.json artifacts/latest.windows.json artifacts/latest.linux.json
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./artifacts/latest.json').version")
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly --prerelease --target "$GITHUB_SHA" --title "SideKick Nightly $version" \
+            --notes "Built from $GITHUB_SHA. Nightly builds are untested and may break." \
+            artifacts/SideKick-Nightly_* artifacts/latest.json

@@ -1,0 +1,88 @@
+[package]
+name = "sidekick"
+version = "0.8.41"
+description = "Desktop client for Kick and Twitch"
+edition = "2021"
+rust-version = "1.80"
+
+[lib]
+name = "sidekick_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-opener = "2"
+tauri-plugin-store = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-log = "2"
+log = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }
+keyring = { version = "3", features = ["windows-native"] }
+sha2 = "0.10"
+rand = "0.8"
+base64 = "0.22"
+minisign-verify = "0.2"
+url = "2"
+percent-encoding = "2"
+thiserror = "2"
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+chfft = "0.3"
+byteorder = "1"
+crc32fast = "1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# Zero-copy byte buffers (src/emote_cache.rs, src/native_player/hls/queue.rs); the version reqwest already uses.
+bytes = "1"
+image = { version = "0.25", default-features = false, features = ["gif", "webp", "png"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+# The window settings for graphics acceleration and memory pressure (src/browser.rs); the version wry already uses, so nothing extra is built.
+webkit2gtk = { version = "2.0.2", features = ["v2_34"] }
+# The native video on its own Wayland subsurface under the window, drawn with its own EGL context on a render thread
+# (src/native_player/subsurface/). wayland-backend shares GTK's libwayland-client connection.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-egl = "0.32"
+khronos-egl = { version = "6", features = ["dynamic"] }
+gdkwayland-sys = "0.18"
+# Reading the session cookie from the sign-in browser's profile (src/external_login.rs). SQLite is
+# bundled so the AppImage doesn't depend on the system's; the others undo Chromium's
+# cookie encryption. tempfile is the version already in Cargo.lock (native-tls uses it on macOS).
+rusqlite = { version = "0.40", features = ["bundled"] }
+aes = "0.8"
+cbc = "0.1"
+pbkdf2 = "0.12"
+sha1 = "0.10"
+tempfile = "3"
+# SIGTERM for the sign-in browser, so it quits like the user closed it; the version already in Cargo.lock.
+libc = "0.2"
+# Loads the system libmpv at runtime (src/native_player/ffi.rs), so the app starts without it; the AppImage can't bundle it next to the host's GPU drivers.
+libloading = "0.8"
+# The GtkGLArea under the WebView that mpv draws into (src/native_player/surface.rs); the versions tauri and wry already use.
+gtk = "0.18"
+glib = "0.18"
+
+# Win32 calls for the fullscreen fix (src/fullscreen_fix.rs); the version tao already uses, so nothing extra is built.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+# The same version wry uses, so its WebView2 handles fit (capture.rs).
+webview2-com = "0.39"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }
+
+[profile.release]
+codegen-units = 4
+lto = "thin"
+opt-level = "s"
+panic = "abort"
+strip = true

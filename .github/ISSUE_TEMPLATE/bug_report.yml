@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in SideKick does not work as it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a channel
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: SideKick version
+      description: Settings → About. Say if it is SideKick Nightly.
+      placeholder: 0.8.41
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-details
+    attributes:
+      label: Linux distribution and desktop
+      description: Only on Linux, for example "Fedora 41, KDE Plasma on Wayland".
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Settings → Advanced → Logs & diagnostics → Copy report. Tokens are already masked.
+      render: text

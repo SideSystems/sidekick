@@ -1,0 +1,43 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useUi } from "@/app/ui";
+import { useSettings } from "@/features/settings/settings";
+
+/**
+ * Player fullscreen = element fullscreen inside a fullscreen window. Doing both
+ * avoids depending on how the WebView maps element fullscreen to the window.
+ */
+/**
+ * Leaving fullscreen puts the window back as it was, maximised or not. (A frameless window has no title bar to draw over the
+ * app, so the old un-maximise and re-maximise is gone; it made the window jump. The taskbar strip a maximised frameless
+ * window kept in fullscreen is fixed natively, see src-tauri/src/fullscreen_fix.rs.)
+ */
+let leaving: Promise<void> | null = null;
+
+/** Whether something other than a video wants the window to stay fullscreen: F11 immersive, or Big Picture when set to fill the screen. */
+export function windowKeptFullscreen(): boolean {
+  const { immersive, bigPicture } = useUi.getState();
+  return immersive || (bigPicture && useSettings.getState().bigPictureFullscreen);
+}
+
+export function leaveWindowFullscreen(): Promise<void> {
+  // Esc fires both the toggle and the fullscreenchange path; run once.
+  leaving ??= (async () => {
+    const win = getCurrentWindow();
+    if (!(await win.isFullscreen())) return;
+    await win.setFullscreen(false);
+  })().finally(() => {
+    leaving = null;
+  });
+  return leaving;
+}
+
+export async function enterVideoFullscreen(element: HTMLElement): Promise<void> {
+  await getCurrentWindow().setFullscreen(true);
+  await element.requestFullscreen().catch(() => undefined);
+}
+
+export async function exitVideoFullscreen(): Promise<void> {
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+  // Immersive mode (F11) and a fullscreen Big Picture own window fullscreen; leave it alone then.
+  if (!windowKeptFullscreen()) await leaveWindowFullscreen();
+}

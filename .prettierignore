@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+release-notes/
+dist/
+src-tauri/
+node_modules/

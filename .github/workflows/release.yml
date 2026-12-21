@@ -1,0 +1,159 @@
+name: Release
+
+# A pushed tag vX.Y.Z builds, signs and publishes the release. A manual run is a dry run: it builds both platforms and keeps
+# the files as workflow artifacts, unsigned unless "sign" is ticked (then it uses the release environment's key).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with the release key (needs the release environment)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository_owner == 'SideSystems'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    environment: ${{ (github.event_name == 'push' || inputs.sign) && 'release' || '' }}
+    env:
+      # A dry run without the release environment builds with placeholders; a tag push without them fails in release.mjs.
+      KICK_CLIENT_ID: ${{ vars.KICK_CLIENT_ID || (github.event_name == 'workflow_dispatch' && 'dry-run' || '') }}
+      TWITCH_CLIENT_ID: ${{ vars.TWITCH_CLIENT_ID || (github.event_name == 'workflow_dispatch' && 'dry-run' || '') }}
+      KICK_AUTH_PROXY: ${{ secrets.KICK_AUTH_PROXY || (github.event_name == 'workflow_dispatch' && 'https://dry-run.invalid' || '') }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+    steps:
+      - name: Decide signing
+        shell: bash
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "SIGNING=" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "SIGNING=--unsigned" >> "$GITHUB_ENV"
+          else
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set: a tagged release is never published unsigned."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            installer/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        shell: bash
+        run: node scripts/release.mjs --platform ${{ matrix.platform }} $SIGNING
+      - name: Keep this platform's manifest
+        shell: bash
+        run: mv release/latest.json release/latest.${{ matrix.platform }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    if: github.repository_owner == 'SideSystems' && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Check the releases repository
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          node --input-type=module -e '
+            import { RELEASES_REPO } from "./scripts/repo.mjs";
+            if (RELEASES_REPO !== process.env.REPO) {
+              console.error(`src-tauri/src/updater.rs points to ${RELEASES_REPO}, not ${process.env.REPO}: installed apps would not see this release.`);
+              process.exit(1);
+            }'
+      - name: Merge and verify latest.json
+        run: node scripts/ci-manifest.mjs artifacts/latest.json artifacts/latest.windows.json artifacts/latest.linux.json
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "SideKick $version" --notes-file "release-notes/$version.md" \
+            artifacts/SideKick_* artifacts/latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: artifacts/latest.json
+          if-no-files-found: error
+
+  # Builds from before the move only accept updates from the old releases repository, so each stable release is copied there
+  # (scripts/mirror.mjs) until 2027-06-30. The release is created as a draft and shown only once every file is up.
+  mirror:
+    if: github.repository_owner == 'SideSystems' && github.event_name == 'push'
+    needs: publish
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Rewrite latest.json for the old repository
+        id: manifest
+        run: |
+          mkdir -p mirror
+          echo "result=$(node scripts/mirror.mjs artifacts/latest.json mirror/latest.json)" >> "$GITHUB_OUTPUT"
+      - name: Copy the release
+        if: steps.manifest.outputs.result == 'mirror'
+        env:
+          GH_TOKEN: ${{ secrets.LEGACY_RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::LEGACY_RELEASES_TOKEN is not set: users of builds from before the move would not get this update."
+            exit 1
+          fi
+          LEGACY=$(node --input-type=module -e "import { LEGACY_RELEASES_REPO } from './scripts/repo.mjs'; console.log(LEGACY_RELEASES_REPO)")
+          version="${GITHUB_REF_NAME#v}"
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$LEGACY" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$LEGACY" --draft --title "SideKick $version" --notes-file "release-notes/$version.md"
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$LEGACY" --clobber artifacts/SideKick_*
+          gh release upload "$GITHUB_REF_NAME" --repo "$LEGACY" --clobber mirror/latest.json
+          gh release edit "$GITHUB_REF_NAME" --repo "$LEGACY" --draft=false --latest

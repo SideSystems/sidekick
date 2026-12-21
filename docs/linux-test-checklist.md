@@ -1,0 +1,63 @@
+# Linux parity checklist (WebKitGTK)
+
+Walk this once. Columns: **AppImage** and **X11** (AppImage with `GDK_BACKEND=x11`).
+`[x]` means verified by the implementer and how; `[ ]` means the maintainer still has to check it.
+Sign in yourself (the implementer never enters credentials). With a real Kick account, test only things that are harmless
+or easy to undo: no bans, no mod actions on other people's channels, no purchases.
+
+Sign-in on Linux goes through the system browser: Kick's bot protection blocks its login form inside the app's built-in
+browser (WebKitGTK), so the app gets no kick.com session. Following sync, follow/unfollow on Kick and the other kick.com-only
+features (drops, collectibles, subscriptions, polls, predictions, muted users) show a "not available on Linux" note instead. That is
+expected, not a failure.
+
+## Launch commands
+
+- AppImage (Plasma Wayland): `release/SideKick_<version>_amd64.AppImage`
+- AppImage (X11): `GDK_BACKEND=x11 release/SideKick_<version>_amd64.AppImage`
+- Logs: `~/.local/share/dev.kickdesktop.app/logs`
+- Only one instance runs at a time (single-instance); close the other instance first.
+
+## Automated, verified
+
+- [x] `pnpm build` with `build.target: ["chrome120", "safari17"]` (build output)
+- [x] `pnpm typecheck && pnpm test && cargo test --manifest-path src-tauri/Cargo.toml` (494 frontend tests, 93 Rust tests)
+- [x] `pnpm release` (no `--publish`) produces the AppImage with the new target
+
+## Manual (Needs maintainer)
+
+| Item | AppImage | X11 |
+| --- | --- | --- |
+| App starts, window and tray icon appear, log has no errors | [ ] | [ ] |
+| Taskbar/dock groups the window under the SideKick icon (Wayland app_id matches the desktop file) | [ ] | n/a |
+| OAuth sign-in via system browser (loopback `localhost:51735`) | [ ] | [ ] |
+| Every "Sign in" opens the system browser; no kick.com sign-in window ever opens | [ ] | [ ] |
+| Settings → Account and the Rewards pages show the "not available on Linux" note, with no sign-in button for kick.com | [ ] | [ ] |
+| Subscribe / gift opens kick.com in the browser | [ ] | [ ] |
+| Live 1080p60 plays | [ ] | [ ] |
+| Quality switch | [ ] | [ ] |
+| DVR (seek back in a live stream) | [ ] | [ ] |
+| VOD playback | [ ] | [ ] |
+| Clips playback | [ ] | [ ] |
+| Clip download | [ ] | [ ] |
+| Audio enhancer | [ ] | [ ] |
+| Fullscreen enter / leave, including from maximised | [ ] | [ ] |
+| Big Picture | [ ] | [ ] |
+| Chat: send a message | [ ] | [ ] |
+| Chat: 7TV emotes render | [ ] | [ ] |
+| Chat: mod commands | [ ] | [ ] |
+| Chat pop-out | [ ] | [ ] |
+| SideChat window | [ ] | [ ] |
+| SideChat: desktop action "Open SideChat" | [ ] | [ ] |
+| SideChat: "start with only SideChat" | [ ] | [ ] |
+| SideChat: always-on-top (X11 only) | n/a | [ ] |
+| Tray: Open SideKick | [ ] | [ ] |
+| Tray: Open SideChat | [ ] | [ ] |
+| Tray: Quit | [ ] | [ ] |
+| Close button: ask / tray / quit each behave | [ ] | [ ] |
+| Second launch focuses the first instance | [ ] | [ ] |
+| Go-live notification while unfocused | [ ] | [ ] |
+| Each notification sound choice plays | [ ] | [ ] |
+| Diagnostics export reveals the file | [ ] | [ ] |
+| "Open log folder" opens the file manager (Dolphin) | [ ] | [ ] |
+| Window size and position remembered after restart | [ ] | [ ] |
+| Settings, Player: choices take effect after "Restart" (both GPUs listed) | [ ] | [ ] |

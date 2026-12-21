@@ -1,0 +1,30 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Least-privilege permissions for the main window, the popped-out chat, SideChat, the multistream's stream windows (pip-<channel>) and the clip window. Remote content (the embedded player) gets no IPC access. Links (panels, socials) open in the browser: https and mailto only.",
+  "windows": ["main", "chat-popout", "sidechat", "pip-*", "clip"],
+  "permissions": [
+    "core:app:allow-version",
+    "core:app:allow-identifier",
+    "core:event:default",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-is-maximized",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "core:window:allow-set-title",
+    "core:webview:allow-set-webview-zoom",
+    "store:default",
+    "notification:default",
+    "opener:allow-reveal-item-in-dir",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "mailto:*" }]
+    }
+  ]
+}

@@ -1,0 +1,2129 @@
+@import "tailwindcss" source("../src");
+@source "../index.html";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * KICK-inspired palette: near-black surfaces with a faint green cast, cool
+ * greys for structure, and Kick green as the brand accent — primary actions,
+ * live state, active navigation and focus. Text on green is always ink.
+ */
+@theme {
+  --color-ink: #0a0c0b;
+  --color-graphite: #111413;
+  --color-raised: #181c1a;
+  --color-hover: #202523;
+  --color-seam: #222725;
+  --color-seam-strong: #2e3431;
+  --color-fog: #858c88;
+  --color-mist: #b4bab6;
+  --color-paper: #eef1ef;
+
+  --color-signal: #53fc18;
+  --color-signal-hover: #74ff42;
+  --color-signal-dim: #3fbf12;
+  --color-signal-ink: #07150a;
+  --color-signal-soft: rgb(83 252 24 / 0.1);
+  --color-signal-line: rgb(83 252 24 / 0.35);
+
+  /* Page panels and the chat: graphite, except where a theme lets its moving sky show through (data-sky). */
+  --color-panel: var(--color-graphite);
+
+  --color-alert: #ff5f57;
+  --color-amber: #f5b13d;
+  /* "All is well" beside amber and alert. Themes leave it alone: their accent may be orange or red. */
+  --color-ok: #53fc18;
+  --color-ok-dim: #3fbf12;
+
+  --font-sans: "Geist Variable", "Segoe UI Variable Text", system-ui, sans-serif;
+  --font-display: "Geist Variable", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Cascadia Mono", Consolas, monospace;
+  /* The Doomsday theme's lettering (font-doom), loaded below. */
+  --font-doom: "Big Shoulders Display", system-ui, sans-serif;
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --ease-out-quick: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Spacing in px, text in rem: the text size setting (root font-size) scales
+     text without inflating padding and gaps. UI scale zooms everything. */
+  --spacing: 4px;
+
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-glow: 0 0 0 1px var(--color-signal-line), 0 0 24px -6px rgb(83 252 24 / 0.35);
+}
+
+/* The GTA VI theme's lettering (wordmark, countdown). Loaded only where used; OFL, see THIRD-PARTY-NOTICES.md. */
+@font-face {
+  font-family: "Bungee";
+  src: url("/themes/gta6/bungee.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* The Doomsday theme's lettering (wordmark, title, countdown). OFL, see THIRD-PARTY-NOTICES.md. */
+@font-face {
+  font-family: "Big Shoulders Display";
+  src: url("/themes/doomsday/bigshoulders.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/*
+ * The Ghost of Tsushima theme's lettering: Libre Baskerville for headings and the wordmark, Figtree for the rest. Both with the
+ * full Czech alphabet, which the Japanese fonts of a similar cut lack. Loaded only where used; OFL, see THIRD-PARTY-NOTICES.md.
+ */
+@font-face {
+  font-family: "Figtree";
+  src: url("/themes/tsushima/figtree-latin-ext.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("/themes/tsushima/figtree-latin.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Libre Baskerville";
+  src: url("/themes/tsushima/baskerville-latin-ext.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Libre Baskerville";
+  src: url("/themes/tsushima/baskerville-latin.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The Metro 2039 theme's lettering (headings, wordmark): Big Shoulders Stencil, with the full Czech alphabet. OFL, see THIRD-PARTY-NOTICES.md. */
+@font-face {
+  font-family: "Big Shoulders Stencil";
+  src: url("/themes/metro/stencil-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Big Shoulders Stencil";
+  src: url("/themes/metro/stencil-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The Doomsday lightning (DoomsdayStorm.tsx): a bolt strikes, flickers and dies; the sky it strikes lights up for a moment. */
+@keyframes doom-zap {
+  0% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0.25;
+  }
+  22% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* The storm behind the title bar (ThemeSky.tsx) drifts slowly from side to side. */
+@keyframes storm-drift {
+  from {
+    transform: translateX(-3%);
+  }
+  to {
+    transform: translateX(3%);
+  }
+}
+@keyframes doom-sky {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.55;
+  }
+  16% {
+    opacity: 0.1;
+  }
+  26% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The Ghost of Tsushima announcement (TsushimaWelcome.tsx): a blade cuts the leaf and the dark in two. */
+/* One frame of red with the leaf black on it, as the blade meets it. */
+@keyframes cut-impact {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cut-silhouette {
+  from {
+    filter: brightness(0);
+  }
+}
+/* Its tip runs down the cut, then its tail catches up. */
+@keyframes cut-blade {
+  from {
+    transform: translateX(var(--from, -100%));
+    animation-timing-function: ease-out;
+  }
+  40% {
+    transform: none;
+    animation-timing-function: ease-in;
+  }
+  to {
+    transform: translateX(var(--to, 100%));
+  }
+}
+@keyframes cut-ink {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes cut-drop {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--drop-x) var(--drop-y);
+  }
+}
+@keyframes cut-shake {
+  15% {
+    transform: translate(-7px, 10px);
+  }
+  45% {
+    transform: translate(4px, -5px);
+  }
+  70% {
+    transform: translate(-2px, 2px);
+  }
+}
+/* First the halves slip along the cut, then they slide away. */
+@keyframes cut-part {
+  from {
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  26% {
+    transform: translate(var(--slip-x), var(--slip-y));
+    animation-timing-function: cubic-bezier(0.7, 0, 0.25, 1);
+  }
+  to {
+    transform: translate(var(--part-x), var(--part-y));
+  }
+}
+@keyframes cut-leaf-half {
+  to {
+    transform: translate(var(--fall-x), 75vh) rotate(var(--fall-turn));
+  }
+}
+@keyframes cut-push {
+  from {
+    transform: scale(1.12);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes cut-words {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/*
+ * The Metro 2039 announcement (MetroWelcome.tsx), cut like a trailer. A white frame on every cut, gone at once.
+ */
+@keyframes metro-cut {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* A line of the story over the film: in, held, out, over the time it is given. */
+@keyframes metro-line {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(6px);
+  }
+  12%,
+  85% {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+/* The logo slams together: the camera jolts and settles. */
+@keyframes metro-slam {
+  0% {
+    translate: 0 0;
+  }
+  10% {
+    translate: -14px 9px;
+  }
+  22% {
+    translate: 11px -7px;
+  }
+  36% {
+    translate: -6px 5px;
+  }
+  52% {
+    translate: 4px -2px;
+  }
+  70% {
+    translate: -2px 1px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+/* Black and glowing as it lands, white hot in the flash, then as it is in the art. */
+@keyframes metro-logo {
+  from {
+    filter: brightness(1.8) drop-shadow(0 0 30px rgb(255 176 96 / 0.95));
+  }
+  to {
+    filter: brightness(1) drop-shadow(0 0 0 rgb(255 176 96 / 0));
+  }
+}
+/* Film grain: its tile jumps about every frame. */
+@keyframes metro-grain {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-97px, 61px);
+  }
+  50% {
+    transform: translate(53px, -113px);
+  }
+  75% {
+    transform: translate(-31px, -47px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+/* The welcome to Leonida: its picture creeps in, like a film's opening shot. */
+@keyframes leonida-drift {
+  from {
+    transform: scale(1.12) translateX(-2%);
+  }
+}
+
+/*
+ * GTA VI theme (Settings, Appearance): the same tokens, retinted to a Leonida
+ * sunset. Surfaces lean purple, the accent turns pink; text on it stays dark.
+ */
+:root[data-theme="gta6"] {
+  --color-ink: #120a1f;
+  --color-graphite: #170e2a;
+  --color-raised: #1f1536;
+  --color-hover: #291c45;
+  --color-seam: #2e2149;
+  --color-seam-strong: #3c2c5e;
+  --color-fog: #9d8dbd;
+  --color-mist: #cfc1e6;
+  --color-paper: #fbf1ff;
+
+  --color-signal: #ff5fae;
+  --color-signal-hover: #ff80c0;
+  --color-signal-dim: #d9468f;
+  --color-signal-ink: #22071a;
+  --color-signal-soft: rgb(255 95 174 / 0.12);
+  --color-signal-line: rgb(255 95 174 / 0.38);
+
+  --shadow-glow: 0 0 0 1px var(--color-signal-line), 0 0 24px -6px rgb(255 95 174 / 0.45);
+}
+
+/*
+ * Avengers: Doomsday theme: the same tokens, retinted to the storm in its key art. Surfaces lean
+ * green-black, the accent is the pale green of its lightning; text on it stays dark.
+ */
+:root[data-theme="doomsday"] {
+  --color-ink: #070a09;
+  --color-graphite: #0c110f;
+  --color-raised: #131a17;
+  --color-hover: #1a2420;
+  --color-seam: #1e2925;
+  --color-seam-strong: #2a3833;
+  --color-fog: #8f9d95;
+  --color-mist: #c5d1ca;
+  --color-paper: #eef4f0;
+
+  --color-signal: #7dffb4;
+  --color-signal-hover: #a3ffca;
+  --color-signal-dim: #4fd88c;
+  --color-signal-ink: #04140b;
+  --color-signal-soft: rgb(125 255 180 / 0.1);
+  --color-signal-line: rgb(125 255 180 / 0.34);
+
+  --shadow-glow: 0 0 0 1px var(--color-signal-line), 0 0 24px -6px rgb(125 255 180 / 0.4);
+}
+
+/*
+ * Night sky theme: near-black surfaces and neutral greys with no tint, the accent a pale sky blue; text on it stays dark.
+ * With its sky on (data-sky, src/app/appearance.ts) the page panels and chat turn see-through black so the stars show
+ * behind them. No blur: it would smear the stars.
+ */
+:root[data-theme="stargazing"] {
+  --color-ink: #050608;
+  --color-graphite: #0b0c0f;
+  --color-raised: #141519;
+  --color-hover: #1c1d22;
+  --color-seam: #1f2025;
+  --color-seam-strong: #2b2c33;
+  --color-fog: #8b8f99;
+  --color-mist: #b5b8c0;
+  --color-paper: #f3f4f6;
+
+  --color-signal: #8fd3ff;
+  --color-signal-hover: #b5e2ff;
+  --color-signal-dim: #5fb4e8;
+  --color-signal-ink: #04121c;
+  --color-signal-soft: rgb(143 211 255 / 0.1);
+  --color-signal-line: rgb(143 211 255 / 0.35);
+
+  --shadow-glow: 0 0 0 1px var(--color-signal-line), 0 0 24px -6px rgb(143 211 255 / 0.4);
+}
+:root[data-theme="stargazing"][data-sky] {
+  --color-panel: rgb(4 5 8 / 0.55);
+}
+
+/*
+ * Ghost of Tsushima theme: the ink black and paper of its key art, the accent the red of its maple leaves and crest. Edges are
+ * nearly square, as cut paper. With its art on (data-sky) the panels let a trace of it through (src/app/TsushimaScene.tsx).
+ */
+:root[data-theme="tsushima"] {
+  --color-ink: #09090a;
+  --color-graphite: #0f0f10;
+  --color-raised: #19191a;
+  --color-hover: #232324;
+  --color-seam: #262627;
+  --color-seam-strong: #363637;
+  --color-fog: #a9a6a1;
+  --color-mist: #d0cdc8;
+  --color-paper: #f4f1ec;
+
+  --color-signal: #f04b38;
+  --color-signal-hover: #ff6a55;
+  --color-signal-dim: #b3160f;
+  --color-signal-ink: #ffffff;
+  --color-signal-soft: rgb(240 75 56 / 0.13);
+  --color-signal-line: rgb(240 75 56 / 0.4);
+
+  --shadow-glow: 0 0 0 1px var(--color-signal-line), 0 0 24px -6px rgb(240 75 56 / 0.4);
+
+  --font-sans: "Figtree", "Segoe UI Variable Text", system-ui, sans-serif;
+  --font-display: "Libre Baskerville", Georgia, serif;
+
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 5px;
+  --radius-2xl: 6px;
+  --radius-3xl: 8px;
+
+  /* One unit of the key art (1600 × 900) as it covers the window: the same sum as artScale() in src/app/leafFall.ts. */
+  --art: max(100vw / 1600, 100vh / 900);
+}
+:root[data-theme="tsushima"][data-sky] {
+  --color-panel: rgb(11 11 12 / 0.9);
+}
+/* White on the accent as text is too faint: a fill with lettering on it takes the deeper red of the logo's crest. */
+:root[data-theme="tsushima"] .bg-signal.text-signal-ink {
+  --color-signal: #b3160f;
+  --color-signal-hover: #cc2319;
+}
+/* In the base layer, so a heading that asks for its own face or weight (the announcements, Wrapped) keeps it. */
+@layer base {
+  :root[data-theme="tsushima"] :is(h1, h2) {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+}
+:root[data-theme="tsushima"] [data-tsushima-home] h1 {
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.8);
+}
+:root[data-theme="tsushima"] [data-tsushima-home] h2 {
+  font-size: 1.125rem;
+}
+/* The sidebar's current page, with the art on: a red brush stroke, in the narrow sidebar drawn in from the window's edge. */
+:root[data-theme="tsushima"][data-sky] [data-rail-link][aria-current="page"] {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  color: #fff;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url("/themes/tsushima/ink_red.webp") 100% 50% / 100% 100% no-repeat;
+  }
+  &[data-rail-link="narrow"]::before {
+    inset: 1px -11px 1px -12px;
+    background-size: 108px 100%;
+  }
+}
+
+/*
+ * Metro 2039 theme: the cold blue-black of its frozen ruins, the accent the orange of the fire its soldier stands in. Edges
+ * are hard, as steel plate. With its art on (data-sky) the panels let a trace of it through (src/app/MetroScene.tsx).
+ */
+:root[data-theme="metro"] {
+  --color-ink: #0a0b0d;
+  --color-graphite: #101216;
+  --color-raised: #181b20;
+  --color-hover: #22262c;
+  --color-seam: #262a31;
+  --color-seam-strong: #363b44;
+  --color-fog: #9aa1ab;
+  --color-mist: #c9ced6;
+  --color-paper: #f1f3f6;
+
+  --color-signal: #ff7a1f;
+  --color-signal-hover: #ff9443;
+  --color-signal-dim: #d65e0c;
+  --color-signal-ink: #160800;
+  --color-signal-soft: rgb(255 122 31 / 0.12);
+  --color-signal-line: rgb(255 122 31 / 0.4);
+
+  --shadow-glow: 0 0 0 1px var(--color-signal-line), 0 0 24px -6px rgb(255 122 31 / 0.45);
+
+  --font-display: "Big Shoulders Stencil", "Bahnschrift", system-ui, sans-serif;
+
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 5px;
+  --radius-3xl: 6px;
+
+  /* One unit of the key art (1600 × 900) as it covers the window: artScale() in src/app/leafFall.ts. */
+  --art: max(100vw / 1600, 100vh / 900);
+}
+:root[data-theme="metro"][data-sky] {
+  --color-panel: rgb(10 11 13 / 0.9);
+}
+/* In the base layer, so a heading that asks for its own face or weight keeps it. */
+@layer base {
+  :root[data-theme="metro"] :is(h1, h2) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+}
+:root[data-theme="metro"] [data-metro-home] h1 {
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.8);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+    cursor: default;
+  }
+
+  /* Text people may want to copy stays selectable. */
+  input,
+  textarea,
+  [data-selectable] {
+    user-select: text;
+    cursor: auto;
+  }
+
+  /* Anything clickable says so (Tailwind's reset gives buttons the arrow). */
+  button,
+  [role="button"],
+  a[href],
+  summary,
+  select,
+  label:has(input[type="checkbox"], input[type="radio"], button),
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  [cmdk-item] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"],
+  input:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-signal) 28%, transparent);
+    color: var(--color-paper);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-seam-strong) transparent;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button {
+    opacity: 0.4;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Account menu banner fallback: a pixel field in Kick green, brightest top-right. */
+.account-banner {
+  background-color: var(--color-raised);
+  background-image:
+    linear-gradient(90deg, var(--color-raised) 1px, transparent 1px), linear-gradient(var(--color-raised) 1px, transparent 1px),
+    radial-gradient(circle at 85% 0%, rgb(83 252 24 / 0.55), transparent 65%),
+    linear-gradient(135deg, rgb(83 252 24 / 0.22), rgb(83 252 24 / 0.04) 60%, transparent);
+  background-size:
+    6px 6px,
+    6px 6px,
+    100% 100%,
+    100% 100%;
+}
+
+/* Home hero: the bar under the current spotlight counting down to the next. */
+@keyframes hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Gift leaderboard ticker: the list is rendered twice, so -50% loops seamlessly. */
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* The rate-limit toast (RateLimitToast) rises out of a blur at the bottom centre and sinks back; its tick pops once loaded. */
+@keyframes limit-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.9);
+    filter: blur(6px);
+  }
+}
+@keyframes limit-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+    filter: blur(4px);
+  }
+}
+@keyframes limit-tick-pop {
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+/* Notification toasts slide in from the right edge. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.98);
+  }
+}
+
+/* Tooltips (TooltipLayer) rise out of the side their arrow is on. */
+.tip {
+  animation: tip-in 140ms var(--ease-out-quick);
+}
+.tip[data-side="top"] {
+  --tip-from: translateY(3px);
+}
+.tip[data-side="bottom"] {
+  --tip-from: translateY(-3px);
+}
+.tip[data-side="left"] {
+  --tip-from: translateX(3px);
+}
+.tip[data-side="right"] {
+  --tip-from: translateX(-3px);
+}
+/* The "Copied" bubble over the pointer (ChatMessageRow): in, stays, out. */
+.copied-bubble {
+  animation: copied-bubble 1100ms var(--ease-out-quick) forwards;
+}
+@keyframes copied-bubble {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -100%) translateY(4px) scale(0.96);
+  }
+  14%,
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -100%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -100%) translateY(-6px);
+  }
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: var(--tip-from) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    animation-duration: 1ms;
+  }
+}
+
+/* The progress ring of the now-playing record: an angle that can be animated (a plain custom property would jump). */
+@property --ring {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* The now-playing hover card: drops in from its trigger, a sound wave that breathes, a cover that sways with the beat. */
+.np-card {
+  animation: np-card-in 220ms var(--ease-out-quick);
+}
+.np-card[data-side="top"] {
+  --np-from: translateY(6px);
+}
+.np-wave-bar {
+  transform-origin: center;
+  animation: np-wave ease-in-out infinite alternate;
+}
+.np-cover {
+  animation: np-sway 2.4s ease-in-out infinite;
+}
+@keyframes np-card-in {
+  from {
+    opacity: 0;
+    transform: var(--np-from, translateY(-6px)) scale(0.96);
+  }
+}
+@keyframes np-wave {
+  0% {
+    transform: scaleY(0.18);
+  }
+  45% {
+    transform: scaleY(0.75);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+@keyframes np-sway {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-card,
+  .np-wave-bar,
+  .np-cover {
+    animation: none;
+  }
+}
+
+/* Equalizer bar of the now-playing card. */
+@keyframes eq-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes signal-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* The rings of the Shazam card's sonar leave the logo and fade out; the logo itself breathes. */
+@keyframes sonar-ring {
+  from {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(3.1);
+    opacity: 0;
+  }
+}
+@keyframes sonar-breathe {
+  50% {
+    transform: scale(1.1);
+    filter: drop-shadow(0 0 10px rgb(0 136 255 / 0.7));
+  }
+}
+
+/** A soft green glow around an icon itself (not its button) that breathes: draws the eye to something the user has not tried yet. */
+/* Run it with steps(12): color and filter recalc style on every frame, ~30 % of the main thread at 165 Hz (measured 2026-12-19). */
+@keyframes hint-glow {
+  0%,
+  100% {
+    color: inherit;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    color: var(--color-signal);
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--color-signal) 90%, transparent))
+      drop-shadow(0 0 8px color-mix(in srgb, var(--color-signal) 50%, transparent));
+  }
+}
+
+/* A demo pointer's click: down and up once (feature tips). */
+@keyframes pointer-press {
+  40% {
+    scale: 0.82;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Select lists unfold from their trigger: down below it, up above it. */
+@keyframes select-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes select-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Player OSD: the chevrons nudge in the direction of a step through time. */
+@keyframes osd-nudge-left {
+  from {
+    transform: translateX(4px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes osd-nudge-right {
+  from {
+    transform: translateX(-4px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* A panel opened behind the current one (TabStrip.tsx) drops into the strip, then a green ring spreads from it once. */
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.9);
+  }
+}
+@keyframes tab-land {
+  from {
+    box-shadow: 0 0 0 0 rgb(83 252 24 / 0.6);
+  }
+  to {
+    box-shadow: 0 0 0 10px rgb(83 252 24 / 0);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    /* A message still waiting for Kick settles at its dimmed opacity instead of flashing to full. */
+    opacity: var(--msg-opacity, 1);
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The chat input's own caret pulses softly instead of snapping on and off. */
+@keyframes caret-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.1;
+  }
+}
+
+/* Flying emotes rise through the chat and fade; only transform and opacity animate. */
+@keyframes fly-up {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  15% {
+    opacity: 0.55;
+    transform: translateY(-15%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-110cqh) scale(1.1);
+  }
+}
+
+/* The combo count bumps on every increment. */
+@keyframes combo-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* A message that Shift+click replies to shows the pointer while Shift is held (ChatList sets the class). */
+body.shift-held [data-shift-reply]:hover {
+  cursor: pointer;
+}
+/* Likewise a message that Ctrl+click copies, with the copy cursor. */
+body.ctrl-held:not(.shift-held) [data-ctrl-copy]:hover {
+  cursor: copy;
+}
+
+/* Daily reward case opening (CaseOpening). */
+@keyframes reveal-flash {
+  0% {
+    opacity: 0;
+    scale: 0.2;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 2.4;
+  }
+}
+@keyframes rays-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes rays-in {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes spark {
+  0% {
+    translate: 0 0;
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+/* A reward box with no reel: the sealed card waits, then shakes while it opens. */
+@keyframes sealed-bob {
+  50% {
+    translate: 0 -6px;
+  }
+}
+@keyframes sealed-shake {
+  25% {
+    rotate: -3deg;
+  }
+  75% {
+    rotate: 3deg;
+  }
+}
+@keyframes card-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(70px) scale(0.35) rotateY(180deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-12px) scale(1.06) rotateY(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes glow-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.9;
+    scale: 1.08;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+/* The composer's error floats up from the box and settles above it. */
+@keyframes error-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Setup tour: a step's text glides in from the side it came from (--wiz-dx), its picture rises and settles. */
+@keyframes wiz-in {
+  from {
+    opacity: 0;
+    translate: var(--wiz-dx, 24px) 8px;
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+  }
+}
+@keyframes wiz-stage-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    translate: 0 14px;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+    filter: blur(0);
+  }
+}
+@keyframes wiz-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.965;
+    translate: 0 14px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+@keyframes wiz-dialog-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.975;
+    translate: 0 8px;
+  }
+}
+@keyframes wiz-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes wiz-toast {
+  0% {
+    opacity: 0;
+    translate: 36px 0;
+    scale: 0.96;
+  }
+  12%,
+  82% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 24px 0;
+    scale: 0.98;
+  }
+}
+@keyframes wiz-drift {
+  0%,
+  100% {
+    translate: -8% -4%;
+  }
+  50% {
+    translate: 10% 6%;
+  }
+}
+@keyframes wiz-eq {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes wiz-draw {
+  from {
+    stroke-dashoffset: 60;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wiz-ring {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@keyframes wiz-pulse-ring {
+  0% {
+    scale: 1;
+    opacity: 0.45;
+  }
+  100% {
+    scale: 1.9;
+    opacity: 0;
+  }
+}
+
+/* Sign-in celebration */
+@keyframes welcome-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes welcome-card {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes welcome-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes welcome-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes welcome-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(0.4);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1);
+  }
+}
+
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes welcome-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Rich event tickets: one lands in a quick, firm move; its stub flashes once; its icon pops in. */
+@keyframes event-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes event-flash {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes event-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A raid's Hog Rider charges in from the left, overshoots a little and settles. */
+@keyframes raid-charge {
+  0% {
+    opacity: 0;
+    transform: translateX(-56px) rotate(-8deg) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(6px) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The message box knocks: Tab had no further argument of the command to go to. */
+@keyframes knock {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+/* Big Picture (opt-in, see features/bigpicture): whatever has the keyboard focus is unmistakable from the couch. The ring only shows
+   while the keyboard was used last (data-bp-keys); a mouse user sees none of it. The ring is always there, transparent, so it fades in
+   on the thing you move to and out of the thing you leave. */
+[data-bp] a,
+[data-bp] button,
+[data-bp] [data-bp-row],
+[data-bp] [data-bp-own-arrows] {
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  transition:
+    outline-color 200ms var(--ease-out-quick),
+    box-shadow 200ms var(--ease-out-quick),
+    scale 200ms var(--ease-out-quick),
+    background-color 150ms,
+    color 150ms,
+    translate 150ms;
+}
+
+[data-bp][data-bp-keys] :focus-visible {
+  outline-color: var(--color-signal);
+  scroll-margin: 6rem;
+  z-index: 2;
+}
+
+/* Round faces (data-bp-round): no box around the face and its name, only a ring round the face. */
+[data-bp] [data-bp-round]:focus-visible {
+  outline-color: transparent;
+}
+
+[data-bp] .bp-face {
+  transition: box-shadow 200ms var(--ease-out-quick);
+}
+
+[data-bp][data-bp-keys] [data-bp-round]:focus-visible .bp-face {
+  box-shadow:
+    0 0 0 3px var(--color-ink),
+    0 0 0 5px var(--color-signal);
+}
+
+[data-bp]:not([data-bp-keys]) :focus-visible:not(input, textarea, [contenteditable]) {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-bp][data-bp-keys] a:focus-visible,
+  [data-bp][data-bp-keys] button:focus-visible {
+    scale: 1.03;
+  }
+
+  [data-bp][data-bp-keys] [data-bp-round]:focus-visible {
+    scale: 1.06;
+  }
+}
+
+/* Big Picture: the mouse pointer hides after a few seconds without moving (data-bp-idle) and returns with the mouse. */
+[data-bp][data-bp-idle],
+[data-bp][data-bp-idle] * {
+  cursor: none !important;
+}
+
+/* A hidden pointer hovers nothing: whatever it was left resting on stops lighting up, and a tile does not start playing under it while
+   the keyboard moves the page. Moving the mouse brings the hover back. */
+[data-bp][data-bp-idle] * {
+  pointer-events: none !important;
+}
+
+/* Big Picture: the player's controls are drawn larger, for a screen seen from a distance. */
+[data-bp] [data-player-controls] {
+  padding-inline: 2rem;
+  padding-bottom: 1.25rem;
+  gap: 0.5rem;
+}
+
+[data-bp] [data-player-controls] button {
+  min-width: 3rem;
+  min-height: 3rem;
+  font-size: 1.0625rem;
+}
+
+[data-bp] [data-player-controls] button svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Big Picture settings (BigPictureSettings): the regular controls, drawn larger and with room to move between them. */
+[data-settings] section {
+  gap: 1.25rem;
+  padding: 1.75rem;
+  border-radius: 1.5rem;
+}
+
+[data-settings] section > h2 {
+  font-size: 1.375rem;
+}
+
+[data-settings] .text-\[0\.8125rem\] {
+  font-size: 1.3rem;
+  line-height: 1.4;
+}
+
+[data-settings] .text-2xs,
+[data-settings] .text-xs {
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+[data-settings] [role="radiogroup"] {
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 0.25rem;
+  border-radius: 1rem;
+  padding: 0.375rem;
+}
+
+[data-settings] [role="radiogroup"] button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  padding-inline: 1rem;
+  font-size: 1rem;
+}
+
+[data-settings] [role="switch"] {
+  transform: scale(1.5);
+  transform-origin: right center;
+  margin-right: 0.25rem;
+}
+
+[data-settings] input[type="text"],
+[data-settings] input[type="password"],
+[data-settings] input:not([type]),
+[data-settings] select,
+[data-settings] textarea {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+[data-settings] section button:not([role="radio"], [role="switch"]) {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+[data-settings] input[type="range"] {
+  width: 12rem;
+  height: 1.5rem;
+}
+
+/* Big Picture: a focused choice in a segmented row (settings, pills) is marked inside its own pill, not around it, so it never
+   overlaps the neighbouring value. On the selected (green) one the mark is dark. */
+[data-bp] [role="radiogroup"] [role="radio"] {
+  outline-offset: -3px;
+}
+
+[data-bp][data-bp-keys] [role="radiogroup"] [role="radio"]:focus-visible {
+  scale: 1;
+}
+
+[data-bp][data-bp-keys] [role="radiogroup"] [role="radio"][aria-checked="true"]:focus-visible {
+  outline-color: var(--color-signal-ink);
+}
+
+/* Big Picture cards (streams, categories, clips): the keyboard focus lifts the picture, lights it with a soft glow and a thin edge, and turns the
+   title green. No box round the whole card with its text. */
+[data-bp] .bp-card:focus-visible {
+  outline-color: transparent;
+}
+
+[data-bp] .bp-card .bp-thumb {
+  transition:
+    translate 220ms var(--ease-out-quick),
+    scale 220ms var(--ease-out-quick),
+    box-shadow 220ms var(--ease-out-quick);
+}
+
+[data-bp][data-bp-keys] .bp-card:focus-visible {
+  scale: 1;
+}
+
+[data-bp][data-bp-keys] .bp-card:focus-visible .bp-thumb {
+  translate: 0 -0.5rem;
+  scale: 1.04;
+  box-shadow:
+    0 0 0 2px var(--color-signal),
+    0 26px 60px -18px color-mix(in srgb, var(--color-signal) 60%, transparent);
+}
+
+[data-bp][data-bp-keys] .bp-card:focus-visible .bp-title {
+  color: var(--color-signal);
+}
+
+/* Big Picture chat. Both styles: larger lines, and the message the keyboard is on is marked inside the row (a bar and a wash), never by a
+   box. Captions (data-bp-chat="captions") shows the keys under that message; the detail panel style (data-bp-chat="detail") keeps the lines
+   compact and reads the message in a panel below (ChatDetailDock). */
+[data-bp] [data-bp-zone="chat"] [data-bp-row] {
+  border-left-width: 4px;
+  padding: calc(0.5rem * var(--bp-chat-gap, 1)) 1.25rem calc(0.5rem * var(--bp-chat-gap, 1)) 1.5rem;
+  font-size: calc(1.3125rem * var(--bp-chat-scale, 1));
+  line-height: 1.4;
+  transition:
+    background-color 200ms var(--ease-out-quick),
+    border-color 200ms var(--ease-out-quick);
+}
+
+[data-bp] [data-bp-zone="chat"] [data-bp-row]:focus-visible {
+  outline-color: transparent;
+}
+
+/* Compact chat: small text and rows close together, like a dense feed. */
+[data-bp][data-bp-chat-size="compact"] [data-bp-zone="chat"] [data-bp-row] {
+  border-left-width: 3px;
+  padding: calc(0.125rem * var(--bp-chat-gap, 1)) 0.75rem calc(0.125rem * var(--bp-chat-gap, 1)) 1rem;
+  line-height: 1.25;
+}
+
+[data-bp][data-bp-keys] [data-bp-zone="chat"] [data-bp-row]:focus-visible {
+  border-left-color: var(--color-signal);
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-signal) 16%, transparent), transparent 92%);
+}
+
+/* The mouse's hover toolbar would sit on top of the text; the keyboard has its keys instead. */
+[data-bp][data-bp-keys] [data-bp-zone="chat"] [data-bp-row] > .absolute {
+  display: none !important;
+}
+
+.bp-acts {
+  display: none;
+}
+
+[data-bp][data-bp-keys][data-bp-chat="captions"] [data-bp-zone="chat"] [data-bp-row]:focus-visible .bp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--color-mist);
+}
+
+.bp-acts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bp-acts kbd,
+.bp-dock kbd {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-paper);
+  background: var(--color-raised);
+  padding: 2px 7px;
+  border-radius: 7px;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 2px 0 rgb(0 0 0 / 0.5);
+}
+
+[data-bp][data-bp-chat="detail"] [data-bp-zone="chat"] [data-bp-row] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding-block: calc(0.3rem * var(--bp-chat-gap, 1));
+  font-size: calc(1.0625rem * var(--bp-chat-scale, 1));
+  color: var(--color-mist);
+}
+
+[data-bp][data-bp-chat="detail"] [data-bp-zone="chat"] [data-bp-row]:focus-visible {
+  color: var(--color-paper);
+}
+
+.bp-dock-body > div {
+  border: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  font-size: calc(1.5rem * var(--bp-chat-scale, 1));
+  line-height: 1.35;
+}
+
+/* Big Picture chat: the frame around the messages. A taller header with a real title and none of the small window buttons (the keyboard
+   has no use for pop-out or chat settings here), the gift board a little larger, and the message box as a big pill. */
+[data-bp] [data-chat-head] {
+  height: 4.25rem;
+  padding-inline: 1.5rem;
+}
+
+[data-bp] [data-chat-head] h2 {
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+[data-bp] [data-chat-head] :is([aria-label="Pop out chat"], [aria-label="Chat settings"]) {
+  display: none;
+}
+
+[data-bp] [data-chat-bar] {
+  zoom: 1.2;
+}
+
+[data-bp] [data-chat-reply] {
+  margin-bottom: calc(0.375rem * var(--bp-ui-scale, 1));
+  border-radius: 0.875rem;
+  padding: calc(0.25rem * var(--bp-ui-scale, 1)) 0.25rem calc(0.25rem * var(--bp-ui-scale, 1)) calc(0.875rem * var(--bp-ui-scale, 1));
+  font-size: calc(0.9375rem * var(--bp-ui-scale, 1));
+}
+
+[data-bp] [data-chat-reply] svg {
+  width: calc(1rem * var(--bp-ui-scale, 1));
+  height: calc(1rem * var(--bp-ui-scale, 1));
+}
+
+[data-bp] [data-chat-composer] {
+  min-height: calc(3rem * var(--bp-ui-scale, 1));
+  align-items: center;
+  gap: calc(0.5rem * var(--bp-ui-scale, 1));
+  border-color: transparent;
+  border-radius: 0.875rem;
+  background-color: var(--color-raised);
+  padding: 0.25rem 0.25rem 0.25rem calc(1.25rem * var(--bp-ui-scale, 1));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  transition:
+    box-shadow 200ms var(--ease-out-quick),
+    background-color 200ms var(--ease-out-quick);
+}
+
+[data-bp] [data-chat-composer]:focus-within {
+  border-color: transparent;
+  background-color: var(--color-raised);
+  box-shadow: 0 0 0 2px var(--color-signal);
+}
+
+[data-bp] [data-chat-composer] [contenteditable] {
+  min-height: calc(2.25rem * var(--bp-ui-scale, 1));
+  padding-block: calc(0.375rem * var(--bp-ui-scale, 1));
+  font-size: calc(1.25rem * var(--bp-ui-scale, 1));
+  line-height: calc(1.5rem * var(--bp-ui-scale, 1));
+}
+
+[data-bp] [data-chat-composer] > button {
+  width: calc(2.5rem * var(--bp-ui-scale, 1));
+  height: calc(2.5rem * var(--bp-ui-scale, 1));
+  border-radius: 0.625rem;
+}
+
+[data-bp] [data-chat-composer] > button svg {
+  width: calc(1.375rem * var(--bp-ui-scale, 1));
+  height: calc(1.375rem * var(--bp-ui-scale, 1));
+}
+
+/* The row under the box (points, daily reward, chat settings) scales as one with the box. */
+[data-bp] [data-bp-chat-footer] {
+  /* Half as strong as the box, so the small points and rewards text stays readable on the compact size. */
+  zoom: calc(0.5 + var(--bp-ui-scale, 1) * 0.5);
+}
+
+[data-bp] [data-bp-chat-footer] .text-xs {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+
+[data-bp] [data-bp-chat-footer] .h-7 {
+  height: 2rem;
+}
+
+[data-bp] [data-bp-chat-footer] .size-4 {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Big Picture: Follow, Subscribe and Gift subs in the player's top bar, drawn for a screen seen from a distance. */
+[data-bp] [data-bp-actions] > *,
+[data-bp] [data-bp-actions] button {
+  min-height: 3rem;
+  min-width: 3rem;
+  border-radius: 0.75rem;
+  padding-inline: 1.25rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+[data-bp] [data-bp-actions] button svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+/* The icon-only button (Gift subs) keeps its square: no side padding squeezing the icon. */
+[data-bp] [data-bp-actions] button[aria-label] {
+  width: 3rem;
+  padding-inline: 0;
+}
+
+[data-bp] [data-bp-actions] button svg {
+  flex-shrink: 0;
+}
+
+/* Big Picture, Drops / Collectibles / Subscriptions (data-bp-page): the small text of these pages grows, and every button is a big target. */
+[data-bp] [data-bp-page] .text-2xs,
+[data-bp] [data-bp-page] .text-xs {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+[data-bp] [data-bp-page] .text-\[0\.8125rem\] {
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+[data-bp] [data-bp-page] button:not([role="tab"], [role="radio"], .bp-card) {
+  min-height: 3rem;
+  border-radius: 0.75rem;
+  padding-inline: 1.5rem;
+  font-size: 1.0625rem;
+}
+
+[data-bp] [data-bp-page] a[href^="#/c/"]:not(.bp-card),
+[data-bp] [data-bp-page] a[href^="#/category/"] {
+  border-radius: 0.75rem;
+}
+
+/* Big Picture Home: the text of the spotlight rises into place, one line after the next. */
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* The text area of the message box never draws outside its own space, so a long message cannot leave the text cursor hanging below. */
+[data-bp] [data-chat-composer] > .min-w-0.flex-1 {
+  overflow: clip;
+}
+
+[data-bp] [data-chat-composer] [contenteditable] {
+  max-height: 8.5rem;
+}
+
+/* Big Picture: the menus that open from the player's buttons (quality, Shazam) are frosted glass that rises from the bar. */
+[data-bp] [data-player-popout] {
+  bottom: 4.75rem;
+  min-width: 17rem;
+  padding: 0.5rem;
+  border-radius: 1.75rem;
+  border-color: rgb(255 255 255 / 0.1);
+  background: color-mix(in srgb, var(--color-graphite) 72%, transparent);
+  backdrop-filter: blur(32px) saturate(1.5);
+  box-shadow:
+    0 40px 90px -20px rgb(0 0 0 / 0.85),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  transform-origin: bottom right;
+  animation: bp-popout 240ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+[data-bp] [data-player-popout][role="dialog"] {
+  padding: 0;
+}
+
+@keyframes bp-popout {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+}
+
+/* The picked quality is lit; the one the cursor is on is lifted. */
+[data-bp] [data-player-popout] [role="menuitemradio"][aria-checked="true"] {
+  background: var(--color-signal-soft);
+  color: var(--color-signal);
+}
+
+[data-bp] [data-player-popout] [role="menuitemradio"] svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+[data-bp] [data-player-popout] [role="menuitemradio"]:focus-visible,
+[data-bp] [data-player-popout] [role="menuitemradio"]:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* Inside a popout the buttons are the menu's own, not the bar's tall keycaps. */
+[data-bp] [data-player-controls] [data-player-popout] button {
+  min-width: 0;
+  min-height: 0;
+}
+
+@keyframes bp-wave {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* SideChat, the streamer's chat window: the space between messages, and the Overview layout (name above the message, time on the right). */
+[data-sidechat] [data-bp-row] {
+  padding-block: var(--sc-gap, 4px);
+}
+/* The streamer's own sizes for badges and the time. The chat elsewhere keeps its fixed ones: these are set on SideChat's window alone. */
+[data-sidechat] [data-badge] {
+  width: var(--sc-badge);
+  height: var(--sc-badge);
+  vertical-align: middle;
+}
+[data-sidechat] [data-badge="wide"] {
+  width: auto;
+}
+[data-sidechat] [data-clock] {
+  font-size: var(--sc-time);
+}
+[data-sidechat="overview"] [data-bp-row] {
+  padding-inline: 1rem;
+}
+[data-sidechat="overview"] [data-who] {
+  display: block;
+  font-size: 0.88em;
+}
+[data-sidechat="overview"] [data-sep] {
+  display: none;
+}
+[data-sidechat="overview"] [data-txt] {
+  display: block;
+}
+[data-sidechat="overview"] [data-bp-row] > time {
+  float: right;
+  margin: 0.15em 0 0 0.5rem;
+}
+
+/* A channel dropped from the sidebar slides in beside the stream it joins (MultiDropOverlay). */
+@keyframes drop-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Multistream tiles swapping places glide to them (a view transition per tile, see MultiStreamPage). */
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A finished clip: the picture blurs and darkens behind its end screen, whose parts rise in one after another (each sets its delay). */
+@keyframes clip-end-veil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes clip-end-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.clip-end {
+  background-color: rgb(0 0 0 / 0.72);
+  backdrop-filter: blur(12px) saturate(1.2);
+  animation: clip-end-veil 360ms var(--ease-out-quick) both;
+}
+.clip-end-rise {
+  animation: clip-end-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clip-end,
+  .clip-end-rise {
+    animation: none;
+  }
+}
+
+/* The live card's avatar: rings that leave it and fade close by. */
+@keyframes live-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+/*
+ * Linux (WebKitGTK):
+ * 1. Under WebKitGTK 2.46+ Skia, wrapping the whole chat scroll area in `mask-image` forces it into an offscreen
+ *    alpha-masked GPU layer and a 6px black `text-shadow` on solid dark backgrounds creates a muddy halo around glyphs.
+ *    Keep `body`'s `-webkit-font-smoothing: antialiased` and drop both the chat mask and solid-bg text-shadow on Linux.
+ * 2. backdrop-filter blurs trigger expensive per-frame compositor readbacks, especially over playing video or canvases.
+ *    Drop backdrop blur on Linux and compensate with slightly firmer translucent fills.
+ * 3. Isolate chat scrollport and row layout/style recalculations so high-velocity chat does not trigger full-page
+ *    relayout alongside video playback. Keep `paint` containment on the scrollport only (rows can carry a centered
+ *    hover action pill taller than a single line).
+ */
+/* Isolate chat scrollport and row layout/style recalculations on all platforms so high-velocity chat
+   does not trigger full-page relayout alongside video playback. Keep paint containment on the scrollport only. */
+[role="log"] {
+  contain: layout style paint;
+}
+
+[role="log"] > div > * {
+  contain: layout style;
+}
+
+[data-platform="linux"] [role="log"] {
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+}
+
+:root[data-platform="linux"]:not([data-sky]) [data-chat-plain] {
+  text-shadow: none !important;
+}
+
+/*
+ * Decorative animations that never end (live dots, status pings, now-playing bars) keep WebKit repainting at the display's
+ * refresh rate, and on GTK3 every repaint re-composites the whole window on the CPU: on a 5120×1440 window that is most of a
+ * core for a pulsing dot. On Linux they stand still. Transient spinners and skeletons keep moving.
+ */
+[data-platform="linux"] [data-decor-anim],
+[data-platform="linux"] .np-wave-bar,
+[data-platform="linux"] .np-cover {
+  animation: none !important;
+}
+
+[data-platform="linux"] .backdrop-blur-xs,
+[data-platform="linux"] .backdrop-blur-sm,
+[data-platform="linux"] .backdrop-blur,
+[data-platform="linux"] .backdrop-blur-md,
+[data-platform="linux"] .backdrop-blur-lg,
+[data-platform="linux"] .backdrop-blur-xl,
+[data-platform="linux"] .backdrop-blur-2xl,
+[data-platform="linux"] .backdrop-blur-3xl,
+[data-platform="linux"] [data-bp] [data-player-popout],
+[data-platform="linux"] .clip-end {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-platform="linux"] [data-bp] [data-player-popout] {
+  background: color-mix(in srgb, var(--color-graphite) 94%, transparent);
+}
+
+@keyframes clip-end-veil-linux {
+  from {
+    background-color: rgb(0 0 0 / 0);
+  }
+  to {
+    background-color: rgb(0 0 0 / 0.86);
+  }
+}
+
+@keyframes clip-end-rise-linux {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-platform="linux"] .clip-end {
+  background-color: rgb(0 0 0 / 0.86);
+  animation-name: clip-end-veil-linux;
+}
+
+[data-platform="linux"] .clip-end-rise {
+  animation-name: clip-end-rise-linux;
+}
+
+/*
+ * The video hole (Linux, native player; src/features/player/videoHole.ts sets data-video-hole on <html> while mpv plays): the
+ * picture is drawn under the transparent WebView, so nothing on the way down to it may paint. html, body and the boxes on the
+ * path to the player slot and the mini player ([data-hole-path]) go see-through; what they painted lives in decoration layers,
+ * which videoHole.ts cuts around the player. Nothing changes while no hole is open (the WebKit player, Windows).
+ */
+html[data-video-hole],
+html[data-video-hole] body,
+html[data-video-hole] [data-hole-path] {
+  background: transparent !important;
+}
+
+/* Animations and transitions that move the player without a resize: nothing would tell the backend where it went. */
+html[data-video-hole] [data-hole-still] {
+  animation: none !important;
+  transition: none !important;
+}
+
+/*
+ * Fullscreen: the player's box is the whole screen and see-through, so the page behind it would show; everything outside the
+ * fullscreen element hides. What is inside it (the controls, the chat over the video) stays.
+ */
+html[data-video-hole] :fullscreen,
+html[data-video-hole] ::backdrop {
+  background: transparent !important;
+}
+
+html[data-video-hole]:has(:fullscreen) body *:not(:fullscreen):not(:fullscreen *) {
+  visibility: hidden !important;
+}
+
+html[data-video-hole] :fullscreen {
+  visibility: visible !important;
+}

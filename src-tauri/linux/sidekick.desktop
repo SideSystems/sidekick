@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=SideKick
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Network;AudioVideo;Video;
+PrefersNonDefaultGPU=true
+Actions=sidechat;
+
+[Desktop Action sidechat]
+Name=Open SideChat
+Exec={{exec}} --sidechat

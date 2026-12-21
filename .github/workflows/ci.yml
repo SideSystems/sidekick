@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev squashfs-tools
+      - run: pnpm install --frozen-lockfile
+      - name: Format
+        if: runner.os == 'Linux'
+        run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Token proxy tests
+        if: runner.os == 'Linux'
+        working-directory: server
+        run: npm test
+      # tauri-build checks that frontendDist exists, and the tests do not need a real build.
+      - run: mkdir -p dist
+        shell: bash
+      - run: cargo test --manifest-path src-tauri/Cargo.toml

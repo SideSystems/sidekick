@@ -1,6 +1,6 @@
 // The GitHub repository that holds the releases: installers, latest.json and changelogs.
 // Every installed SideKick only accepts updates from the URLs compiled into src-tauri/src/updater.rs, so this must match them.
-export const RELEASES_REPO = "AnakUn69/sidekick-releases";
+export const RELEASES_REPO = "SideSystems/sidekick";
 
 // Where every SideKick released before the move to SideSystems/sidekick looks for updates. Stable releases are mirrored there
 // (scripts/mirror.mjs) until MIRROR_UNTIL, so users who update late still reach a version that knows the new repository.

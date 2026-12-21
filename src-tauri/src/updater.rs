@@ -27,10 +27,10 @@ use tauri::{AppHandle, State};
 use crate::error::{AppError, AppResult};
 use crate::{kick, AppState};
 
-const MANIFEST_URL: &str = "https://github.com/AnakUn69/sidekick-releases/releases/latest/download/latest.json";
-const RELEASES_URL: &str = "https://api.github.com/repos/AnakUn69/sidekick-releases/releases?per_page=30";
-const DOWNLOAD_PREFIX: &str = "https://github.com/AnakUn69/sidekick-releases/releases/download/";
-const RELEASE_PAGE_PREFIX: &str = "https://github.com/AnakUn69/sidekick-releases/releases/tag/v";
+const MANIFEST_URL: &str = "https://github.com/SideSystems/sidekick/releases/latest/download/latest.json";
+const RELEASES_URL: &str = "https://api.github.com/repos/SideSystems/sidekick/releases?per_page=30";
+const DOWNLOAD_PREFIX: &str = "https://github.com/SideSystems/sidekick/releases/download/";
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/SideSystems/sidekick/releases/tag/v";
 /// SideKick Nightly (channel.rs) updates from the rolling `nightly` prerelease, which stable builds never see.
 const NIGHTLY_MANIFEST_URL: &str = "https://github.com/SideSystems/sidekick/releases/download/nightly/latest.json";
 const NIGHTLY_DOWNLOAD_PREFIX: &str = "https://github.com/SideSystems/sidekick/releases/download/nightly/";

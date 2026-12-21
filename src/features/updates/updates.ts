@@ -69,7 +69,7 @@ export function previewUpdate(): void {
       version: "9.9.9",
       notes: "A preview of the release notes.\nNothing is installed.",
       installable: true,
-      downloadPage: "https://github.com/AnakUn69/sidekick-releases/releases",
+      downloadPage: "https://github.com/SideSystems/sidekick/releases",
       preview: true,
     },
     error: null,

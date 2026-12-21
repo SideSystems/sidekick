@@ -41,7 +41,7 @@ describe("oldNews", () => {
   });
 
   it("skips the themes too on a new user's first update", () => {
-    expect(oldNews("0.8.41", []).sort()).toEqual(Object.keys(ANNOUNCEMENTS).sort());
+    expect(oldNews("0.9.0", []).sort()).toEqual(Object.keys(ANNOUNCEMENTS).sort());
   });
 
   it("leaves what is still waiting to someone who has seen some", () => {

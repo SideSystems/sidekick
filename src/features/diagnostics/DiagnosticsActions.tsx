@@ -33,7 +33,7 @@ export function DiagnosticsActions({ size = "sm" }: { size?: "sm" | "md" }) {
         <Button size={size} variant="ghost" onClick={run(openLogFolder, "")}>
           {t("Open log folder")}
         </Button>
-        {(platform === "windows" || platform === "macos") &&
+        {platform === "windows" &&
           (confirmReset ? (
             <Button size={size} variant="primary" onClick={run(resetBrowserCache, t("Clearing browser cache and restarting…"))}>
               {t("Confirm cache reset & restart")}
@@ -44,11 +44,9 @@ export function DiagnosticsActions({ size = "sm" }: { size?: "sm" | "md" }) {
             </Button>
           ))}
       </div>
-      {confirmReset && (
+      {confirmReset && platform === "windows" && (
         <p className="text-xs text-fog">
-          {platform === "windows"
-            ? t("Clears WebView2 cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.")
-            : t("Clears the webview cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.")}
+          {t("Clears WebView2 cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.")}
         </p>
       )}
       {status.kind !== "idle" && status.text && (

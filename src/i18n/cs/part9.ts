@@ -506,6 +506,8 @@ export const part9: Readonly<Record<string, string>> = {
   "Clearing browser cache and restarting…": "Čistím cache prohlížeče a restartuji…",
   "Clears WebView2 cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.":
     "Vymaže cache WebView2 a restartuje SideKick. Opraví zaseknuté přihlášení bez ztráty nastavení nebo uložených účtů.",
+  "Clears the webview cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.":
+    "Vymaže cache webového pohledu a restartuje SideKick. Opraví zaseknuté přihlášení bez ztráty nastavení nebo uložených účtů.",
   "SideKick badges": "SideKick odznaky",
   "Show SideKick Dev, Staff and Partner badges in chat": "Zobrazovat v chatu odznaky SideKick Dev, Staff a Partner",
   "SideKick Dev": "SideKick Dev",

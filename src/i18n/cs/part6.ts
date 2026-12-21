@@ -51,4 +51,16 @@ export const part6: Readonly<Record<string, string>> = {
   "Install Nightly": "Nainstalovat Nightly",
   "Downloading…": "Stahuji…",
   "Update previews": "Náhledy aktualizací",
+  "SideKick is now open source": "SideKick je teď open source",
+  "Over 1000 of you. Thank you.": "Je vás přes 1000. Děkujeme.",
+  "The new SideKick logo, made of you": "Nové logo SideKicku, poskládané z vás",
+  "SideKick started as a small side project. Today more than a thousand people use it, and as a thank-you all of its code is now public on GitHub, under the GPL-3.0 license.":
+    "SideKick začínal jako malý vedlejší projekt. Dnes ho používá přes tisíc lidí, a jako poděkování je teď celý jeho kód veřejně na GitHubu pod licencí GPL-3.0.",
+  "Open on GitHub": "Otevřít na GitHubu",
+  "Open code": "Otevřený kód",
+  "Anyone can read it and check what the app does.": "Kdokoli si ho může přečíst a ověřit, co aplikace dělá.",
+  "Build it with us": "Tvoř s námi",
+  "Report a bug, suggest an idea or send a fix.": "Nahlas chybu, navrhni nápad nebo pošli opravu.",
+  "Nothing changes for you": "Pro tebe se nic nemění",
+  "Same app, same settings. Updates keep coming.": "Stejná aplikace, stejné nastavení. Aktualizace chodí dál.",
 };

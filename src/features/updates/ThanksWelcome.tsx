@@ -54,23 +54,19 @@ function themeColors(el: Element): { signal: string; light: string; paper: strin
   };
 }
 
-/** Exactly `count` points on an even, staggered grid inside "500" set in the theme's display face, filling a `w`×`h` box. */
-function numberPoints(w: number, h: number, font: string, count: number): { x: number; y: number }[] {
+type ShapePoint = { x: number; y: number; color: string };
+
+/** Exactly `count` points on an even, staggered grid inside whatever `paint` draws in a `w`×`h` box, each with the colour under it. */
+function shapePoints(w: number, h: number, count: number, paint: (g: CanvasRenderingContext2D) => void): ShapePoint[] {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext("2d", { willReadFrequently: true });
   if (!g) return [];
-  let size = h * 0.92;
-  g.font = `800 ${size}px ${font}`;
-  const measured = g.measureText("500").width;
-  if (measured > w * 0.9) size *= (w * 0.9) / measured;
-  g.font = `800 ${size}px ${font}`;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText("500", w / 2, h / 2);
-  const alpha = g.getImageData(0, 0, w, h).data;
-  const inside = (x: number, y: number) => (alpha[(Math.round(y) * w + Math.round(x)) * 4 + 3] ?? 0) > 150;
+  paint(g);
+  const data = g.getImageData(0, 0, w, h).data;
+  const at = (x: number, y: number) => (Math.round(y) * w + Math.round(x)) * 4;
+  const inside = (x: number, y: number) => (data[at(x, y) + 3] ?? 0) > 150;
 
   // The widest grid that still has room for every dot, so they sit evenly spaced through the strokes.
   let points: { x: number; y: number }[] = [];
@@ -84,7 +80,36 @@ function numberPoints(w: number, h: number, font: string, count: number): { x: n
   if (points.length === 0) return [];
   while (points.length > count) points.splice(Math.floor(Math.random() * points.length), 1);
   while (points.length < count) points.push({ ...points[Math.floor(Math.random() * points.length)]! });
-  return points;
+  return points.map((p) => {
+    const i = at(p.x, p.y);
+    return { ...p, color: `rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]})` };
+  });
+}
+
+/** `text` set in the theme's display face, as large as fits. */
+function paintText(text: string, font: string, w: number, h: number) {
+  return (g: CanvasRenderingContext2D) => {
+    let size = h * 0.92;
+    g.font = `800 ${size}px ${font}`;
+    const measured = g.measureText(text).width;
+    if (measured > w * 0.9) size *= (w * 0.9) / measured;
+    g.font = `800 ${size}px ${font}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(text, w / 2, h / 2);
+  };
+}
+
+/** A square image, as tall as the box, in its middle. */
+function paintImage(image: HTMLImageElement, w: number, h: number) {
+  return (g: CanvasRenderingContext2D) => g.drawImage(image, (w - h) / 2, 0, h, h);
+}
+
+async function loadImage(src: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
 }
 
 /** A spark: a streak along its velocity while it flies, a round dot once it slows down. */
@@ -134,15 +159,25 @@ type Dot = {
 };
 
 const RISE_MS = 620;
-const LAUNCH_AT = [250, 520, 790];
+/** When the rocket under the character at `i` leaves the ground. */
+const launchAt = (i: number) => 250 + i * 270;
 /** How long the sparks of a burst fly free before they head for their place in the number. */
 const FREE_MS = 520;
 
 /**
- * The number 500 made of 500 dots, one for each user. Three rockets climb from below, one under each digit; each bursts into the
- * sparks that then gather into its digit and twinkle. The pointer pushes the dots aside and they spring back.
+ * A number made of `count` dots, one for each user. A rocket climbs from below under each character; each bursts into the
+ * sparks that then gather into its character and twinkle. The pointer pushes the dots aside and they spring back. With `morph`,
+ * at `morph.at` ms the dots burst again and gather into that square image, in its colours.
  */
-function DotNumber() {
+export function DotNumber({
+  text = String(USERS),
+  count = USERS,
+  morph,
+}: {
+  text?: string;
+  count?: number;
+  morph?: { src: string; at: number };
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -153,16 +188,17 @@ function DotNumber() {
     let frame = 0;
     const pointer = { x: -1e4, y: -1e4 };
     const onMove = (event: PointerEvent) => {
+      // In the canvas's own pixels, also while a transform scales it on screen.
       const box = canvas.getBoundingClientRect();
-      pointer.x = event.clientX - box.left;
-      pointer.y = event.clientY - box.top;
+      pointer.x = ((event.clientX - box.left) * canvas.offsetWidth) / box.width;
+      pointer.y = ((event.clientY - box.top) * canvas.offsetHeight) / box.height;
     };
     const onLeave = () => {
       pointer.x = pointer.y = -1e4;
     };
 
     // The display face may still be loading; sampling the fallback would give the number the wrong shape.
-    void document.fonts.ready.then(() => {
+    void Promise.all([document.fonts.ready, morph ? loadImage(morph.src).catch(() => null) : null]).then(([, image]) => {
       if (cancelled) return;
       const box = canvas.getBoundingClientRect();
       const w = Math.round(box.width);
@@ -173,12 +209,34 @@ function DotNumber() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const colors = themeColors(canvas);
       const font = getComputedStyle(canvas).getPropertyValue("--font-display").trim() || "serif";
-      const points = numberPoints(w, Math.round(h * 0.78), font, USERS).map((p) => ({ x: p.x, y: p.y + h * 0.1 }));
+      const shapeH = Math.round(h * 0.78);
+      const lift = (p: ShapePoint) => ({ ...p, y: p.y + h * 0.1 });
+      const points = shapePoints(w, shapeH, count, paintText(text, font, w, shapeH)).map(lift);
+      // Shuffled, so every dot flies somewhere else in the image.
+      const imagePoints = (image ? shapePoints(w, shapeH, count, paintImage(image, w, shapeH)).map(lift) : []).sort(
+        () => Math.random() - 0.5,
+      );
+      let morphed = false;
+      const morphNow = (elapsed: number) => {
+        morphed = true;
+        dots.forEach((d, i) => {
+          const target = imagePoints[i];
+          if (!target) return;
+          d.tx = target.x;
+          d.ty = target.y;
+          d.color = Math.random() < 0.08 ? colors.paper : target.color;
+          const angle = Math.atan2(d.y - h / 2, d.x - w / 2) + (Math.random() - 0.5);
+          const speed = 3 + Math.random() * 5;
+          d.vx += Math.cos(angle) * speed;
+          d.vy += Math.sin(angle) * speed;
+          d.gatherAt = elapsed + FREE_MS * 0.7 + Math.random() * 420;
+        });
+      };
       const pick = () => {
         const roll = Math.random();
         return roll < 0.78 ? colors.signal : roll < 0.92 ? colors.light : colors.paper;
       };
-      // Left to right, so splitting them in three gives each rocket one digit.
+      // Left to right, so splitting them by character count gives each rocket one character.
       points.sort((a, b) => a.x - b.x);
       const dots: Dot[] = points.map((p) => ({
         x: p.x,
@@ -193,12 +251,12 @@ function DotNumber() {
         r: 1.5 + Math.random() * 0.9,
         phase: Math.random() * Math.PI * 2,
       }));
-      const third = Math.ceil(dots.length / 3);
-      const groups = [0, 1, 2].map((i) => dots.slice(i * third, (i + 1) * third));
+      const share = Math.ceil(dots.length / text.length);
+      const groups = [...text].map((_, i) => dots.slice(i * share, (i + 1) * share));
       const rockets = groups.map((group, i) => {
         const cx = group.reduce((sum, d) => sum + d.tx, 0) / Math.max(1, group.length);
         const cy = group.reduce((sum, d) => sum + d.ty, 0) / Math.max(1, group.length);
-        return { x: cx, fromY: h + 12, toY: cy, at: LAUNCH_AT[i] ?? 0, burst: false, group };
+        return { x: cx, fromY: h + 12, toY: cy, at: launchAt(i), burst: false, group };
       });
 
       const draw = (now: number, twinkle: boolean) => {
@@ -211,7 +269,8 @@ function DotNumber() {
       };
 
       if (reducedMotion()) {
-        for (const d of dots) d.live = true;
+        if (imagePoints.length) morphNow(0);
+        for (const d of dots) Object.assign(d, { live: true, x: d.tx, y: d.ty, vx: 0, vy: 0 });
         draw(0, false);
         return;
       }
@@ -225,6 +284,7 @@ function DotNumber() {
         const f = Math.min(3, (now - last) / 16.67);
         last = now;
         ctx.clearRect(0, 0, w, h);
+        if (morph && !morphed && imagePoints.length && elapsed >= morph.at) morphNow(elapsed);
 
         for (const rocket of rockets) {
           if (rocket.burst || elapsed < rocket.at) continue;
@@ -262,7 +322,7 @@ function DotNumber() {
           d.x += d.vx * f;
           d.y += d.vy * f;
         }
-        draw(now, elapsed > (LAUNCH_AT[2] ?? 0) + RISE_MS + 1400);
+        draw(now, elapsed > launchAt(text.length - 1) + RISE_MS + 1400);
         frame = requestAnimationFrame(step);
       });
     });
@@ -273,7 +333,7 @@ function DotNumber() {
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
     };
-  }, []);
+  }, [text, count, morph?.src, morph?.at]);
 
   return <canvas ref={canvasRef} aria-hidden className="absolute inset-0 size-full" />;
 }
@@ -285,7 +345,7 @@ type Spark = { x: number; y: number; vx: number; vy: number; life: number; decay
 type Rocket = { x: number; y: number; vx: number; vy: number; color: string };
 
 /** Fireworks over the whole window, in the theme's colours: once the number has formed, rockets rise and burst behind the card. */
-function Fireworks() {
+export function Fireworks() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

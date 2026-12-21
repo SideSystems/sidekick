@@ -13,9 +13,10 @@ const SAMPLE_RATE = 16_000;
 /** Quieter than this the clip is silence (muted player, or nothing playing). */
 const SILENCE = 0.002;
 
-interface CapturingVideo extends HTMLVideoElement {
+/** An intersection, because newer DOM typings declare `captureStream` as always present. */
+type CapturingVideo = HTMLVideoElement & {
   captureStream?: () => MediaStream;
-}
+};
 
 export class ListenError extends Error {}
 

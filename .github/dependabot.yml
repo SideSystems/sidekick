@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Stay within the ranges of the manifest: breaking updates are done by hand.
+    versioning-strategy: lockfile-only
     groups:
       npm:
         patterns: ["*"]
@@ -11,6 +13,8 @@ updates:
     directories: [/src-tauri, /installer/src-tauri]
     schedule:
       interval: weekly
+    # Stay within the ranges of the manifest: breaking updates are done by hand.
+    versioning-strategy: lockfile-only
     groups:
       cargo:
         patterns: ["*"]

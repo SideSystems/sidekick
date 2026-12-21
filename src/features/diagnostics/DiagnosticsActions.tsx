@@ -44,7 +44,7 @@ export function DiagnosticsActions({ size = "sm" }: { size?: "sm" | "md" }) {
             </Button>
           ))}
       </div>
-      {confirmReset && (
+      {confirmReset && platform === "windows" && (
         <p className="text-xs text-fog">
           {t("Clears WebView2 cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.")}
         </p>

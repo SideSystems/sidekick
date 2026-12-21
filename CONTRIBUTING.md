@@ -5,8 +5,8 @@ agree on the approach before you spend time on it.
 
 ## Setting up
 
-Follow [Building from source](README.md#building-from-source) in the README. You need your own Kick developer app to sign in
-(see [Your own Kick developer app](README.md#your-own-kick-developer-app)); it takes a few minutes and nothing is shared
+Follow [Building from source](docs/building.md). You need your own Kick developer app to sign in
+(see [Your own Kick developer app](docs/building.md#your-own-kick-developer-app)); it takes a few minutes and nothing is shared
 with the project.
 
 `pnpm tauri dev` starts the app with the frontend reloading on save. Use your own channel when you try out anything that
@@ -59,7 +59,7 @@ with `--force-with-lease`.
 ## Releases
 
 Maintainers release by pushing a tag `vX.Y.Z`; GitHub Actions builds, signs and publishes it (see
-[Releases](README.md#releases)). SideKick Nightly is built from `main` every night. You do not need to bump versions or
+[Releasing](docs/releasing.md)). SideKick Nightly is built from `main` every night. You do not need to bump versions or
 write release notes in a pull request.
 
 ## Conduct

@@ -4,7 +4,6 @@ name: Nightly
 # Nightly app updates from (src-tauri/src/updater.rs). A scheduled run skips when nothing changed since the last nightly;
 # a manual run always builds.
 #
-# Disabled until the repository is public: remove `false &&` from the `if:` of every job to turn it on.
 on:
   schedule:
     - cron: "0 2 * * *"
@@ -19,7 +18,7 @@ concurrency:
 
 jobs:
   check:
-    if: ${{ false && github.repository_owner == 'SideSystems' }}
+    if: ${{ github.repository_owner == 'SideSystems' }}
     runs-on: ubuntu-24.04
     outputs:
       skip: ${{ steps.check.outputs.skip }}
@@ -42,7 +41,7 @@ jobs:
 
   build:
     needs: check
-    if: ${{ false && needs.check.outputs.skip != 'true' }}
+    if: ${{ needs.check.outputs.skip != 'true' }}
     strategy:
       fail-fast: true
       matrix:
@@ -97,7 +96,7 @@ jobs:
 
   publish:
     needs: build
-    if: ${{ false && github.repository_owner == 'SideSystems' }}
+    if: ${{ github.repository_owner == 'SideSystems' }}
     runs-on: ubuntu-24.04
     environment: release
     permissions:

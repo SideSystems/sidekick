@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AUDIO_PRESETS, NO_CHANGE, SharedAudioLifecycle, audioValues, compressorFor } from "./audioEnhancer";
+import { AUDIO_PRESETS, NO_CHANGE, SharedAudioLifecycle, audioValues, compressorFor, nativeAudioShape } from "./audioEnhancer";
 
 describe("audioValues", () => {
   it("takes a preset's own values and ignores the sliders", () => {
@@ -88,5 +88,18 @@ describe("SharedAudioLifecycle", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("nativeAudioShape", () => {
+  it("sends the same compressor as the Web Audio path", () => {
+    const values = AUDIO_PRESETS.find((p) => p.id === "voice")!.values;
+    const shape = nativeAudioShape(values);
+    const compressor = compressorFor(values);
+    expect(shape).toEqual({ bass: values.bass, treble: values.treble, ...compressor });
+  });
+
+  it("is flat for no change", () => {
+    expect(nativeAudioShape(NO_CHANGE)).toMatchObject({ bass: 0, treble: 0, threshold: 0, ratio: 1 });
   });
 });

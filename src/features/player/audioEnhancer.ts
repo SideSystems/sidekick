@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSettings, type Settings } from "@/features/settings/settings";
 import { t } from "@/i18n";
+import type { MpvEngine, NativeAudioShape } from "./mpvEngine";
 
 /** How a stream's sound is shaped: bass and treble in dB, and how hard loud parts are pulled towards quiet ones (0–1). */
 export interface AudioValues {
@@ -287,4 +288,50 @@ export function useAudioEnhancer(video: HTMLVideoElement | null): void {
       if (chains.has(video)) releaseIfGone(video);
     };
   }, [video]);
+}
+
+/** What the native player's filter chain gets for `values`: the same shelves and compressor as the Web Audio path. */
+export function nativeAudioShape(values: AudioValues): NativeAudioShape {
+  const compressor = compressorFor(values);
+  return {
+    bass: values.bass,
+    treble: values.treble,
+    threshold: compressor.threshold,
+    ratio: compressor.ratio,
+    makeupDb: compressor.makeupDb,
+  };
+}
+
+/** Slider drags are sent this long after the last move: each change rebuilds mpv's audio chain (a short gap in the sound). */
+const NATIVE_SEND_DELAY_MS = 150;
+
+/**
+ * The enhancer for the native player (Linux, mpv: no `<video>` for Web Audio to wire): the settings become mpv's audio filters.
+ * Off removes them, so unlike the Web Audio path it leaves the sound exactly as it was.
+ */
+export function useNativeAudioEnhancer(engine: MpvEngine | null): void {
+  const on = useSettings((s) => s.audioOn);
+  const preset = useSettings((s) => s.audioPreset);
+  const bass = useSettings((s) => s.audioBass);
+  const treble = useSettings((s) => s.audioTreble);
+  const compression = useSettings((s) => s.audioCompression);
+  const sent = useRef<string | null>(null);
+
+  useEffect(() => {
+    sent.current = null;
+  }, [engine]);
+
+  useEffect(() => {
+    if (!engine) return;
+    const shape = on ? nativeAudioShape(audioValues(preset, { bass, treble, compression })) : null;
+    const key = JSON.stringify(shape);
+    if (key === sent.current) return;
+    // The first send for an engine (and turning it on or off) goes at once; only slider moves wait.
+    const delay = sent.current === null || (sent.current === "null") !== (shape === null) ? 0 : NATIVE_SEND_DELAY_MS;
+    const timer = setTimeout(() => {
+      sent.current = key;
+      engine.setAudio(shape);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [engine, on, preset, bass, treble, compression]);
 }

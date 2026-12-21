@@ -441,6 +441,7 @@ pub fn run() {
             native_player::commands::native_player_close,
             native_player::commands::native_player_set_rect,
             native_player::commands::native_player_set,
+            native_player::commands::native_player_set_audio,
             native_player::commands::native_player_set_quality,
             native_player::commands::native_player_seek_wall,
             native_player::commands::native_player_go_live,

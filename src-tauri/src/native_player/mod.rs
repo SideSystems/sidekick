@@ -1,6 +1,9 @@
 //! The native Linux live player: libmpv drawing under the WebView. Off Linux the commands exist but report the
 //! player unavailable.
 
+#[cfg(target_os = "linux")]
+pub mod audio_filter;
+
 pub mod backend;
 
 pub mod commands;

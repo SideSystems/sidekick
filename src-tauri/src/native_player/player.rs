@@ -408,6 +408,11 @@ pub fn open(
         // pause and speed outlive a file in mpv; a new channel starts playing at normal speed.
         core.set("pause", "no")?;
         core.set("speed", "1")?;
+        let af = lock(&AUDIO_FILTER).clone();
+        if let Err(e) = core.set("af", &af) {
+            // A missing ffmpeg filter must not stop the stream: it plays without the enhancer.
+            log::warn!("native player: could not set the sound enhancer: {e}");
+        }
         start(&core, &mut lock(&PLAYBACK), source, StartAt::LiveEdge)
     })?
 }
@@ -451,6 +456,28 @@ pub fn set(
         core.set("speed", &rate.to_string())?;
     }
     Ok(())
+}
+
+/// The enhancer's `af` value; mpv's `af` outlives files but not the core, so each open sets it again.
+static AUDIO_FILTER: Mutex<String> = Mutex::new(String::new());
+
+pub fn set_audio(audio: Option<super::audio_filter::AudioShape>) -> Result<(), String> {
+    let chain = match audio {
+        Some(shape) => super::audio_filter::af_chain(&shape)?,
+        None => String::new(),
+    };
+    {
+        let mut current = lock(&AUDIO_FILTER);
+        if *current == chain {
+            return Ok(());
+        }
+        *current = chain.clone();
+    }
+    // Before the first open there is no core yet: `open` applies the stored chain.
+    match surface::core() {
+        Some(core) => core.set("af", &chain),
+        None => Ok(()),
+    }
 }
 
 pub fn set_quality(preference: Option<u32>, audio_only: Option<u32>) -> Result<(), String> {

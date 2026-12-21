@@ -29,6 +29,15 @@ export interface NativeStatePayload {
   bufferAheadS: number | null;
 }
 
+/** The enhancer as the backend builds mpv's `af` from it: shelves and compressor in dB (threshold 0 = no compressor). */
+export interface NativeAudioShape {
+  bass: number;
+  treble: number;
+  threshold: number;
+  ratio: number;
+  makeupDb: number;
+}
+
 /** What the engine knows of mpv's playback, folded from its state events. */
 export interface MpvSnapshot {
   paused: boolean;
@@ -260,6 +269,11 @@ export class MpvEngine implements PlaybackEngine {
     if (this.volumeSent?.volume === scaled && this.volumeSent.muted === muted) return;
     this.volumeSent = { volume: scaled, muted };
     this.send("native_player_set", { volume: scaled, muted });
+  }
+
+  /** The sound enhancer's filter chain in mpv (`null`: off). The backend keeps it for later opens, so it can be sent anytime. */
+  setAudio(shape: NativeAudioShape | null): void {
+    this.send("native_player_set_audio", { audio: shape });
   }
 
   setRate(rate: number): void {

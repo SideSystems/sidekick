@@ -49,7 +49,7 @@ import { useLiveRecording } from "@/features/channel/channelMediaQueries";
 import { useSettled } from "@/hooks/useSettled";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { steppedVolume } from "./volumeStep";
-import { useAudioEnhancer } from "./audioEnhancer";
+import { useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
 import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStore";
 import { t } from "@/i18n";
 import { useWatchActivity } from "@/features/wrapped/useWatchActivity";
@@ -341,6 +341,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
   // The rewound chat replay follows the <video>, or with the native player (no <video>) the engine's clock.
   const mpvEngine = engine?.kind === "mpv" ? engine : null;
+  // No <video> with mpv, so the enhancer works through mpv's own audio filters there.
+  useNativeAudioEnhancer(engine instanceof MpvEngine ? engine : null);
   useEffect(() => {
     if (background) return;
     publishClock(video ? videoClock(video) : mpvEngine ? engineClock(mpvEngine) : null);

@@ -5,6 +5,12 @@
 use super::surface::CssRect;
 
 #[cfg(target_os = "linux")]
+pub use super::audio_filter::AudioShape;
+/// Off Linux the command takes the same shape and ignores it.
+#[cfg(not(target_os = "linux"))]
+pub type AudioShape = serde_json::Value;
+
+#[cfg(target_os = "linux")]
 use super::player as imp;
 #[cfg(not(target_os = "linux"))]
 use other as imp;
@@ -50,6 +56,12 @@ pub fn native_player_set(
     rate: Option<f64>,
 ) -> Result<(), String> {
     imp::set(paused, volume, muted, rate)
+}
+
+/// The sound enhancer's settings (`None`: off). Kept for later opens; applied at once if a stream plays.
+#[tauri::command]
+pub fn native_player_set_audio(audio: Option<AudioShape>) -> Result<(), String> {
+    imp::set_audio(audio)
 }
 
 /// Changes the quality preference (as in `native_player_open`); applies from the next segment.
@@ -106,6 +118,9 @@ mod other {
         _muted: Option<bool>,
         _rate: Option<f64>,
     ) -> Result<(), String> {
+        Err(LINUX_ONLY.into())
+    }
+    pub fn set_audio(_audio: Option<super::AudioShape>) -> Result<(), String> {
         Err(LINUX_ONLY.into())
     }
     pub fn set_quality(_preference: Option<u32>, _audio_only: Option<u32>) -> Result<(), String> {

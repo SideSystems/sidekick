@@ -15,7 +15,9 @@ import { HoverPreview, hoverPreviewDelayMs } from "@/features/player/HoverPrevie
 import { ClipModal } from "./ClipModal";
 import { ChannelAbout } from "./ChannelAbout";
 import { ChannelPanels } from "./ChannelPanels";
+import { OfflineHome } from "./OfflineChannel";
 import { useChannelClips, useChannelVideos } from "./channelMediaQueries";
+import { WatchedBar } from "./recordingParts";
 import { ClipRangePicker, type DateRange } from "./ClipRangePicker";
 import { useSession } from "@/features/auth/session";
 import { useWebChannel } from "./useWebChannel";
@@ -37,11 +39,13 @@ const lastTab = new Map<string, Tab>();
 
 /**
  * Under the stream (or the offline banner): Home (bio, panels, recent categories), Videos and Clips.
- * A Twitch channel (by its key) has no Home and opens on Videos.
+ * A Twitch channel (by its key) has a Home only while offline, for its latest recording; live it opens on Videos.
  */
-export function ChannelMedia({ slug, name }: { slug: string; name: string }) {
+export function ChannelMedia({ slug, name, offline = false }: { slug: string; name: string; offline?: boolean }) {
+  const home = offline || isKickKey(slug);
   // Home (bio) first on Kick: the lists of videos and clips load only when opened, which spares Kick's rate limit.
-  const [tab, setTab] = useState<Tab>(() => lastTab.get(slug) ?? (isKickKey(slug) ? "about" : "videos"));
+  const [chosen, setTab] = useState<Tab | undefined>(() => lastTab.get(slug));
+  const tab = chosen === "about" && !home ? "videos" : (chosen ?? (home ? "about" : "videos"));
   const [clip, setClip] = useState<ChannelClip | null>(null);
   const select = (next: Tab) => {
     lastTab.set(slug, next);
@@ -55,7 +59,7 @@ export function ChannelMedia({ slug, name }: { slug: string; name: string }) {
         aria-label={t("{name} sections", { name: name })}
         className="flex gap-1 border-b border-seam [[data-bp]_&]:gap-3 [[data-bp]_&]:border-b-0 [[data-bp]_&]:p-1"
       >
-        {TABS.filter((item) => item.id !== "about" || isKickKey(slug)).map((item) => (
+        {TABS.filter((item) => item.id !== "about" || home).map((item) => (
           <button
             key={item.id}
             type="button"
@@ -85,8 +89,12 @@ export function ChannelMedia({ slug, name }: { slug: string; name: string }) {
       >
         {tab === "about" && (
           <div className="flex flex-col gap-8">
-            <ChannelAbout slug={slug} name={name} />
-            <ChannelPanels slug={slug} />
+            {offline ? (
+              <OfflineHome slug={slug} name={name} onAllVideos={() => select("videos")} fallback={<Videos slug={slug} name={name} />} />
+            ) : (
+              <ChannelAbout slug={slug} name={name} />
+            )}
+            {isKickKey(slug) && <ChannelPanels slug={slug} />}
             <RecentCategories slug={slug} />
           </div>
         )}
@@ -189,6 +197,7 @@ function VideoCard({ slug, video, now }: { slug: string; video: ChannelVideo; no
       thumbnailUrl={video.thumbnailUrl}
       fallbackThumbnailUrl={video.fallbackThumbnailUrl}
       duration={video.durationSeconds}
+      progress={<WatchedBar slug={slug} video={video} />}
       title={video.title}
       meta={[
         video.startedAt ? formatAgo(video.startedAt, now) : null,
@@ -392,6 +401,8 @@ type CardProps = {
   /** Marked "Subscribers only"; `locked` also covers the thumbnail with a lock (the viewer isn't a sub). */
   subOnly?: boolean;
   locked?: boolean;
+  /** How far the viewer got (WatchedBar), over the thumbnail. */
+  progress?: ReactNode;
 } & ({ href: string; onClick?: never } | { onClick(): void; href?: never });
 
 /** Thumbnail card for a video or clip; same hover language as the live cards. */
@@ -405,6 +416,7 @@ export function MediaCard({
   detail,
   subOnly = false,
   locked = false,
+  progress,
   href,
   onClick,
 }: CardProps) {
@@ -450,6 +462,7 @@ export function MediaCard({
             {formatDuration(duration)}
           </span>
         )}
+        {progress}
       </div>
       <div className="mt-2.5 min-w-0 text-left">
         <p

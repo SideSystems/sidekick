@@ -30,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import type { PlaybackEngine, Quality, QualityPreference } from "./playbackEngine";
 import { formatDuration } from "@/lib/format";
+import { useHotkeyHint } from "@/app/hotkeys";
 import { openSettings, toggleTheater, useUi } from "@/app/ui";
 import { LiveTimeline } from "./LiveTimeline";
 import { BigPictureSong } from "@/features/bigpicture/BigPictureSong";
@@ -325,6 +326,7 @@ function AmbientToggle() {
 export function TheaterToggle() {
   const theater = useUi((s) => s.theater);
   const bigPicture = useUi((s) => s.bigPicture);
+  const hint = useHotkeyHint("theater");
   // Big Picture is always in the theatre, and the channel has its own button in the top bar (and the I key): none here.
   if (bigPicture) return null;
   return (
@@ -333,7 +335,7 @@ export function TheaterToggle() {
       className={cn(ICON_BUTTON, theater && "text-signal hover:text-signal")}
       aria-label={t("Theatre mode")}
       aria-pressed={theater}
-      title={t("Theatre mode (T)")}
+      title={t("Theatre mode") + hint}
       onClick={toggleTheater}
     >
       <RectangleHorizontal className="size-[18px]" />

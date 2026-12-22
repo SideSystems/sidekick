@@ -22,6 +22,7 @@ import { KickMark } from "@/components/PlatformMark";
 import { SocialIcon } from "@/components/SocialIcon";
 import { holeClip } from "@/features/player/videoHole";
 import { crumbsFor, pageUrlFor } from "./crumbs";
+import { hotkeyParts, useHotkey, useHotkeyHint } from "./hotkeys";
 import { useTabs } from "@/features/tabs/tabs";
 
 const TabStrip = lazy(() => import("./TabStrip").then((m) => ({ default: m.TabStrip })));
@@ -32,73 +33,91 @@ const KEYCAP =
 
 /** Back and forward: quiet until hovered, faded when there is nowhere to go. */
 const NAV_BUTTON =
-  "flex size-8 items-center justify-center rounded-lg text-mist transition-colors duration-150 hover:bg-hover hover:text-paper disabled:pointer-events-none disabled:opacity-35";
+  "flex size-8 shrink-0 items-center justify-center rounded-lg text-mist transition-colors duration-150 hover:bg-hover hover:text-paper disabled:pointer-events-none disabled:opacity-35";
 
 /**
  * The toolbar over the page, beside the sidebar: back and forward with where you are, search in the middle, the account on
  * the right (the account itself is at the foot of the sidebar). The window has no Windows frame, so this is also its title bar: any empty spot drags it, and it ends in the
  * window buttons.
+ *
+ * It fits its own width (the container `bar`, so the open sidebar counts too): the search shrinks first, then the chips on the right lose
+ * their words, and at last the search is an icon. The left side always keeps room for its buttons.
  */
 export function TopBar() {
+  const searchKeys = useHotkey("search");
   const tabbed = useTabs((s) => s.tabs.length > 1);
   const art = useSettings((s) => (s.themeArt ? s.theme : "kick"));
   const welcome = art === "gta6";
   return (
     // Above the page so the account menu can drop over it.
-    // Three columns keep the search centred whatever the sides hold.
-    <header
-      ref={holeClip}
-      data-tauri-drag-region
-      className={cn(
-        "relative z-30 grid h-14 shrink-0 items-center gap-4 pr-3",
-        // With panels the left column takes the room the search can spare.
-        tabbed ? "grid-cols-[minmax(0,1fr)_minmax(0,400px)_auto]" : "grid-cols-[1fr_minmax(0,520px)_1fr]",
-      )}
-    >
-      <History />
-      <button
-        type="button"
-        onClick={() => setPaletteOpen(true)}
+    <header ref={holeClip} className="@container/bar relative z-30 shrink-0">
+      {/* Three columns keep the search centred while there is room for it. */}
+      <div
+        data-tauri-drag-region
         className={cn(
-          "group flex h-9 w-full items-center gap-2.5 rounded-lg bg-white/[0.045] [view-transition-name:top-search] px-3.5 text-[0.8125rem] text-fog shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] ring-1 ring-white/[0.07] transition-colors duration-150 hover:bg-white/[0.07] hover:text-mist",
-          // Over the Ghost of Tsushima theme's bright sky, or Metro 2039's fire.
-          (art === "tsushima" || art === "metro") && "bg-ink/60 text-mist ring-white/[0.12] hover:bg-ink/80 hover:text-paper",
+          "grid h-14 items-center gap-4 pr-3 @max-[900px]/bar:gap-2",
+          // With panels the left column takes the room the search can spare.
+          tabbed
+            ? "grid-cols-[minmax(14rem,1fr)_minmax(2.25rem,400px)_max-content] @max-[1280px]/bar:grid-cols-[minmax(0,1fr)_2.25rem_max-content]"
+            : "grid-cols-[minmax(11rem,1fr)_minmax(2.25rem,520px)_minmax(max-content,1fr)]",
+          "@max-[900px]/bar:grid-cols-[minmax(0,1fr)_2.25rem_max-content]",
         )}
       >
-        <Search animateOnHover animateOnTap className="size-4 transition-colors group-hover:text-signal" />
-        <span className="flex-1 truncate text-left">{t("Search channels, streams, categories")}</span>
-        <span className="flex items-center gap-1" aria-label={t("Ctrl+K")}>
-          <kbd className={KEYCAP}>{t("Ctrl")}</kbd>
-          <kbd className={KEYCAP}>K</kbd>
-        </span>
-      </button>
-      <div data-tauri-drag-region className="flex h-full items-center justify-end gap-2">
-        {/* The GTA VI theme's Lucia and Jason, cut out (transparent), beside the search as the VI logo is on its other side; their shoulders fade out at the bottom. */}
-        {welcome && (
-          <img
-            src="/themes/gta6/heads.webp"
-            alt=""
-            draggable={false}
-            data-tauri-drag-region
-            className="mr-auto hidden h-14 w-auto shrink-0 self-end [mask-image:linear-gradient(#000_88%,transparent)] min-[1400px]:block"
-          />
-        )}
-        {/* The Doomsday theme's Doom in the same spot, cut out from the chest up; his crossed arms fade out at the bottom. */}
-        {art === "doomsday" && (
-          <img
-            src="/themes/doomsday/doom.webp"
-            alt=""
-            draggable={false}
-            data-tauri-drag-region
-            className="mr-auto hidden h-14 w-auto shrink-0 self-end [mask-image:linear-gradient(#000_70%,transparent)] min-[1400px]:block"
-          />
-        )}
-        <ServiceStatusChips />
-        <UpdateChip />
-        <TopBarPartnerBadge />
-        <DiscordButton />
-        <Account />
-        <WindowControls />
+        <History />
+        <div className="@container/search min-w-0">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label={t("Search channels, streams, categories")}
+            className={cn(
+              "group flex h-9 w-full min-w-0 items-center gap-2.5 @max-[100px]/search:justify-center @max-[100px]/search:px-0 rounded-lg bg-white/[0.045] [view-transition-name:top-search] px-3.5 text-[0.8125rem] text-fog shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] ring-1 ring-white/[0.07] transition-colors duration-150 hover:bg-white/[0.07] hover:text-mist",
+              // Over the Ghost of Tsushima theme's bright sky, or Metro 2039's fire.
+              (art === "tsushima" || art === "metro") && "bg-ink/60 text-mist ring-white/[0.12] hover:bg-ink/80 hover:text-paper",
+            )}
+          >
+            <Search animateOnHover animateOnTap className="size-4 shrink-0 transition-colors group-hover:text-signal" />
+            <span className="flex-1 truncate text-left @max-[100px]/search:hidden">{t("Search channels, streams, categories")}</span>
+            {searchKeys && (
+              <span className="flex items-center gap-1 @max-[340px]/search:hidden">
+                {hotkeyParts(searchKeys).map((key) => (
+                  <kbd key={key} className={KEYCAP}>
+                    {key}
+                  </kbd>
+                ))}
+              </span>
+            )}
+          </button>
+        </div>
+        <div data-tauri-drag-region className="flex h-full items-center justify-end gap-2">
+          {/* The GTA VI theme's Lucia and Jason, cut out (transparent), beside the search as the VI logo is on its other side; their shoulders fade out at the bottom. */}
+          {welcome && (
+            <img
+              src="/themes/gta6/heads.webp"
+              alt=""
+              draggable={false}
+              data-tauri-drag-region
+              className="mr-auto hidden h-14 w-auto shrink-0 self-end [mask-image:linear-gradient(#000_88%,transparent)] @min-[1400px]/bar:block"
+            />
+          )}
+          {/* The Doomsday theme's Doom in the same spot, cut out from the chest up; his crossed arms fade out at the bottom. */}
+          {art === "doomsday" && (
+            <img
+              src="/themes/doomsday/doom.webp"
+              alt=""
+              draggable={false}
+              data-tauri-drag-region
+              className="mr-auto hidden h-14 w-auto shrink-0 self-end [mask-image:linear-gradient(#000_70%,transparent)] @min-[1400px]/bar:block"
+            />
+          )}
+          <ServiceStatusChips />
+          <UpdateChip />
+          <TopBarPartnerBadge />
+          <span className="contents @max-[900px]/bar:hidden">
+            <DiscordButton />
+          </span>
+          <Account />
+          <WindowControls />
+        </div>
       </div>
     </header>
   );
@@ -109,6 +128,8 @@ type NavigationApi = EventTarget & { canGoBack: boolean; canGoForward: boolean }
 const navigation = (window as Window & { navigation?: NavigationApi }).navigation;
 
 function History() {
+  const backHint = useHotkeyHint("back");
+  const forwardHint = useHotkeyHint("forward");
   const [location] = useLocation();
   const [, rerender] = useState(0);
   useEffect(() => {
@@ -122,13 +143,13 @@ function History() {
   const art = useSettings((s) => (s.themeArt ? s.theme : "kick"));
   const welcome = art === "gta6";
   return (
-    <div data-tauri-drag-region className="flex h-full min-w-0 items-center gap-0.5">
+    <div data-tauri-drag-region className="flex h-full min-w-0 items-center gap-0.5 overflow-hidden">
       <button
         type="button"
         onClick={() => history.back()}
         disabled={navigation ? !navigation.canGoBack : false}
         aria-label={t("Back")}
-        title={t("Back (Alt+←)")}
+        title={t("Back") + backHint}
         className={NAV_BUTTON}
       >
         <ArrowLeft className="size-[17px]" />
@@ -138,7 +159,7 @@ function History() {
         onClick={() => history.forward()}
         disabled={navigation ? !navigation.canGoForward : false}
         aria-label={t("Forward")}
-        title={t("Forward (Alt+→)")}
+        title={t("Forward") + forwardHint}
         className={NAV_BUTTON}
       >
         <ArrowRight className="size-[17px]" />
@@ -153,7 +174,7 @@ function History() {
           <nav
             data-tauri-drag-region
             aria-label={t("You are here")}
-            className="ml-2 flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium text-fog"
+            className="ml-2 flex min-w-0 items-center gap-1.5 overflow-hidden text-[0.8125rem] font-medium text-fog"
           >
             <PageMark location={location} />
             {crumbs.map((crumb, i) => (
@@ -171,7 +192,7 @@ function History() {
               alt=""
               draggable={false}
               data-tauri-drag-region
-              className="ml-auto hidden h-9 w-auto shrink-0 pl-4 min-[1400px]:block"
+              className="ml-auto hidden h-9 w-auto shrink-0 pl-4 @min-[1400px]/bar:block"
             />
           )}
           {/* The Doomsday theme's title in the same spot: the film's logo without the studio line (public/themes/doomsday/title.webp). */}
@@ -181,7 +202,7 @@ function History() {
               alt=""
               draggable={false}
               data-tauri-drag-region
-              className="ml-auto hidden h-11 w-auto shrink-0 pl-4 drop-shadow-[0_2px_10px_rgb(0_0_0/0.8)] min-[1400px]:block"
+              className="ml-auto hidden h-11 w-auto shrink-0 pl-4 drop-shadow-[0_2px_10px_rgb(0_0_0/0.8)] @min-[1400px]/bar:block"
             />
           )}
           {/* The Ghost of Tsushima theme's logo in the same spot, on every page but Home, which has it big. */}
@@ -191,7 +212,7 @@ function History() {
               alt=""
               draggable={false}
               data-tauri-drag-region
-              className="ml-auto hidden h-9 w-auto shrink-0 pl-4 min-[1400px]:block"
+              className="ml-auto hidden h-9 w-auto shrink-0 pl-4 @min-[1400px]/bar:block"
             />
           )}
           {/* The Metro 2039 theme's logo likewise; Home has it in its key art. */}
@@ -201,7 +222,7 @@ function History() {
               alt=""
               draggable={false}
               data-tauri-drag-region
-              className="ml-auto hidden h-8 w-auto shrink-0 pl-4 drop-shadow-[0_2px_10px_rgb(0_0_0/0.8)] min-[1400px]:block"
+              className="ml-auto hidden h-8 w-auto shrink-0 pl-4 drop-shadow-[0_2px_10px_rgb(0_0_0/0.8)] @min-[1400px]/bar:block"
             />
           )}
         </>
@@ -240,7 +261,7 @@ function CopyPageLink({ location }: { location: string }) {
       }
       aria-label={t("Copy link")}
       title={copied ? t("Link copied") : `${t("Copy link")} · ${url}`}
-      className="ml-1 flex size-6 items-center justify-center rounded-md text-fog transition-colors duration-150 hover:bg-hover hover:text-paper"
+      className="ml-1 flex size-6 shrink-0 items-center justify-center rounded-md text-fog transition-colors duration-150 hover:bg-hover hover:text-paper"
     >
       {copied ? <Check className="size-3.5 text-signal" /> : <Link className="size-3.5" />}
     </button>
@@ -266,7 +287,9 @@ function Account() {
     return (
       <div className="flex items-center gap-2 text-xs text-fog">
         <span className="size-3 animate-spin rounded-full border-[1.5px] border-seam-strong border-t-signal" />
-        {finishHint}
+        <span className="truncate @max-[1100px]/bar:max-w-36" title={finishHint}>
+          {finishHint}
+        </span>
         <Button size="sm" variant="ghost" onClick={cancelSignIn}>
           {t("Cancel")}
         </Button>
@@ -283,7 +306,7 @@ function Account() {
   return (
     <div className="flex items-center gap-3">
       {error && (
-        <span className="max-w-[280px] truncate text-xs text-alert" title={describeError(error)}>
+        <span className="max-w-[280px] truncate text-xs text-alert @max-[1100px]/bar:max-w-24" title={describeError(error)}>
           {describeError(error)}
         </span>
       )}

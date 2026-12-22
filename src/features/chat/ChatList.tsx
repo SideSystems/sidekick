@@ -460,7 +460,7 @@ function useBesideBox(anchor: RefObject<HTMLElement | null>) {
  * One conversation in a window beside the chat (over the video): the first
  * message and every reply to it or to its replies, live. Chat stays visible.
  */
-function ThreadPanel({
+export function ThreadPanel({
   anchor,
   fontSize,
   messages,

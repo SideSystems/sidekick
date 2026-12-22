@@ -93,6 +93,10 @@ const SettingsSchema = z.object({
   showLatency: z.boolean(),
   chatFontSize: z.enum(["small", "medium", "large"]),
   chatWidth: z.number().min(280).max(560),
+  /** Beside the video or under it; `auto` puts it under in a window taller than wide. */
+  chatPlace: z.enum(["auto", "side", "below"]),
+  /** The chat's part of the height under the video; null = what the video leaves at full width. */
+  chatShare: z.number().min(0.2).max(0.8).nullable(),
   /** Render and offer 7TV emotes (global and the channel's set). */
   emotes7tv: z.boolean(),
   /** Highlight messages that mention you. */
@@ -278,6 +282,8 @@ const SettingsSchema = z.object({
   /** Leaving a stream keeps it playing in a floating mini player. */
   miniPlayer: z.boolean(),
   /** The mini player snaps to a corner of the window; width in px (16:9). */
+  /** Shortcuts the user changed (app/hotkeys.ts): the action's id and its keys, null = none. */
+  hotkeys: z.record(z.string(), z.string().nullable()),
   miniPlayerLayout: z.object({
     corner: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]),
     width: z.number().min(240).max(960),
@@ -302,6 +308,7 @@ export const DEFAULT_MINI_PLAYER_LAYOUT: Settings["miniPlayerLayout"] = { corner
 
 export const CHAT_WIDTH_RANGE = { min: 280, max: 560 } as const;
 export const DEFAULT_CHAT_WIDTH = 340;
+export const CHAT_SHARE_RANGE = { min: 0.2, max: 0.8 } as const;
 
 const DEFAULT_SETTINGS: Settings = {
   language: systemLanguage(),
@@ -356,6 +363,8 @@ const DEFAULT_SETTINGS: Settings = {
   showLatency: true,
   chatFontSize: "medium",
   chatWidth: DEFAULT_CHAT_WIDTH,
+  chatPlace: "auto",
+  chatShare: null,
   emotes7tv: true,
   mentionHighlight: true,
   sevenTvCosmetics: true,
@@ -466,6 +475,7 @@ const DEFAULT_SETTINGS: Settings = {
   themeArt: true,
   miniPlayer: true,
   miniPlayerLayout: DEFAULT_MINI_PLAYER_LAYOUT,
+  hotkeys: {},
 };
 
 const STORAGE_KEY = "settings";

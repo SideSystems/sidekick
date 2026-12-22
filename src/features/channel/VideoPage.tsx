@@ -6,14 +6,15 @@ import { Avatar } from "@/components/Avatar";
 import { ErrorScene } from "@/components/ErrorScene";
 import { Skeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/cn";
-import { formatAgo, formatDuration, formatViewers } from "@/lib/format";
+import { formatDuration, formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
-import type { ChannelVideo } from "@/kick/unofficial/channelMedia";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { openClipCreator } from "@/features/clips/clipEditorStore";
 import { useKickSession } from "@/features/auth/kickSession";
 import { useChannelVideos, useStoryboard, useVideoSource } from "./channelMediaQueries";
 import { VodChat } from "./VodChat";
+import { VideoRow } from "./recordingParts";
+import { leftLiveAt } from "@/features/player/resumePosition";
 import { useChannelIdentity } from "@/platforms/useChannelIdentity";
 import { useQuery } from "@tanstack/react-query";
 import { channelHref, isKickKey } from "@/lib/channelKey";
@@ -21,7 +22,8 @@ import { getTwitchVideo, SUB_ONLY } from "@/platforms/twitch/media";
 import { t } from "@/i18n";
 import { useUi } from "@/app/ui";
 import { WindowControls } from "@/app/WindowControls";
-import { useChatResize } from "./chatResize";
+import { TheaterWindowControls } from "./ChannelPage";
+import { CHAT_BELOW_PAGE, useChatResize } from "./chatResize";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
 
@@ -38,10 +40,10 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
   const [now] = useState(Date.now);
   const [playerVideo, setPlayerVideo] = useState<HTMLVideoElement | null>(null);
   const [tab, setTab] = useState<"chat" | "videos">(kick ? "chat" : "videos");
-  const { width: chatWidth, dragging, grip } = useChatResize();
   const theater = useUi((s) => (s.theater || s.immersive) && !s.bigPicture);
+  const { style: chatStyle, dragging, grip, below } = useChatResize({ theater, infoRow: 132 });
   // Theatre hides the top bar, so the side header is the window's handle and carries its buttons (not in fullscreen).
-  const framelessControls = useUi((s) => s.theater && !s.immersive && !s.bigPicture);
+  const framelessControls = useUi((s) => s.theater && !s.immersive && !s.bigPicture) && !below;
   const name = identity?.name ?? slug;
   // ?t=seconds: open at a moment (a clip's), not where the viewer stopped.
   // Hash navigation keeps the search for later pages, so it is read once and cleared.
@@ -86,8 +88,14 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
   }
 
   return (
-    <div className={cn("flex h-full min-h-0 [--info-row:132px] [[data-bp]_&]:[--info-row:16px]", theater ? "gap-0" : "gap-3")}>
-      <div className="relative min-w-0 flex-1 [--video-w:min(100cqw,calc((100cqh-var(--info-row))*16/9))] [container-type:size]">
+    <div
+      className={cn(
+        "flex h-full min-h-0 [--info-row:132px] [[data-bp]_&]:[--info-row:16px]",
+        theater ? "gap-0" : "gap-3",
+        below && CHAT_BELOW_PAGE,
+      )}
+    >
+      <div className="relative min-h-0 min-w-0 flex-1 [--video-w:min(100cqw,calc((100cqh-var(--info-row))*16/9))] [container-type:size]">
         <div className={cn("absolute inset-0 [scrollbar-width:none]", theater ? "overflow-hidden" : "overflow-y-auto")}>
           <div className="flex flex-col items-center gap-4">
             <div
@@ -102,6 +110,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
                   src={source.src}
                   storyboard={storyboard}
                   resumeKey={String(video.id)}
+                  leftLive={leftLiveAt(slug, video)}
                   // Its own volume: changing it must not change the live stream playing in the mini player.
                   ownSound
                   duckable
@@ -157,7 +166,9 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
         </div>
       </div>
 
-      <div className="group/chat relative flex shrink-0" style={{ width: chatWidth }}>
+      {below && theater && <TheaterWindowControls chatHidden={false} />}
+
+      <div className="group/chat relative flex shrink-0" style={chatStyle}>
         {grip}
         <aside
           aria-label={t("More from {name}", { name: name })}
@@ -228,52 +239,5 @@ function BackLink({ slug, name, compact = false }: { slug: string; name: string;
       <ArrowLeft animateOnHover animateOnTap className="size-3.5" />
       {compact ? t("Channel") : t("Back to {name}", { name: name })}
     </Link>
-  );
-}
-
-function RowThumbnail({ video }: { video: ChannelVideo }) {
-  const [failed, setFailed] = useState(false);
-  const src = failed ? video.fallbackThumbnailUrl : video.thumbnailUrl;
-  return src ? (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      onError={() => setFailed(true)}
-      className="size-full object-cover"
-    />
-  ) : null;
-}
-
-function VideoRow({ slug, video, active, now }: { slug: string; video: ChannelVideo; active: boolean; now: number }) {
-  return (
-    <li>
-      <Link
-        href={`${channelHref(slug)}/videos/${video.id}`}
-        aria-current={active ? "page" : undefined}
-        className={cn("group flex gap-3 rounded-lg p-2 transition-colors duration-150", active ? "bg-signal-soft" : "hover:bg-hover")}
-      >
-        <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-raised">
-          <RowThumbnail video={video} />
-          {video.durationSeconds > 0 && (
-            <span className="absolute right-1 bottom-1 rounded-[3px] bg-black/75 px-1 font-mono text-[0.625rem] text-paper tabular">
-              {formatDuration(video.durationSeconds)}
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className={cn("line-clamp-2 text-xs leading-snug font-medium", active ? "text-signal" : "text-paper group-hover:text-signal")}>
-            {video.title}
-          </p>
-          <p className="mt-1 truncate text-2xs text-fog">
-            {[video.startedAt ? formatAgo(video.startedAt, now) : null, t("{count} views", { count: formatViewers(video.views) })]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </div>
-      </Link>
-    </li>
   );
 }

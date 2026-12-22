@@ -2,22 +2,32 @@ import { KEY_BASE, KEY_NEUTRAL } from "@/components/buttonStyles";
 import { BadgeCheck } from "@/components/animate-ui/icons/badge-check";
 import { openExternal } from "@/lib/open";
 import { SOCIAL_NAMES, SocialIcon } from "@/components/SocialIcon";
+import { cn } from "@/lib/cn";
 import { formatViewers } from "@/lib/format";
 import type { ChannelAbout as About } from "@/kick/unofficial/webChannel";
 import { useWebChannel } from "./useWebChannel";
 import { t } from "@/i18n";
 
-/** The "About" card under the stream: banner, bio, socials and stream details. */
-export function ChannelAbout({ slug, name }: { slug: string; name: string }) {
+/**
+ * The "About" card under the stream: banner, bio, socials and stream details. `plain` is just the text, for the offline page, which
+ * shows the picture and the followers at its top.
+ */
+export function ChannelAbout({ slug, name, plain = false }: { slug: string; name: string; plain?: boolean }) {
   const about = useWebChannel(slug).data?.about;
   if (!about || !hasContent(about)) return null;
-  const { bio, followers, verified, bannerUrl, socials, language, tags, mature } = about;
+  const { bio, verified, socials, language, tags, mature } = about;
+  const followers = plain ? null : about.followers;
+  const bannerUrl = plain ? null : about.bannerUrl;
+  if (plain && !bio && socials.length === 0) return null;
   const details = language !== null || tags.length > 0 || mature;
 
   return (
     <section
       aria-label={t("About {name}", { name: name })}
-      className="overflow-hidden rounded-2xl bg-graphite ring-1 ring-white/[0.05] motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]"
+      className={cn(
+        "motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]",
+        !plain && "overflow-hidden rounded-2xl bg-graphite ring-1 ring-white/[0.05]",
+      )}
     >
       {bannerUrl && (
         <div className="relative h-28 overflow-hidden">
@@ -25,7 +35,7 @@ export function ChannelAbout({ slug, name }: { slug: string; name: string }) {
           <div className="absolute inset-0 bg-gradient-to-b from-transparent to-graphite" />
         </div>
       )}
-      <div className={bannerUrl ? "-mt-8 px-5 pb-5" : "p-5"}>
+      <div className={bannerUrl ? "-mt-8 px-5 pb-5" : plain ? undefined : "p-5"}>
         <div className="relative flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="flex items-center gap-1.5 font-display text-base font-semibold tracking-[-0.01em]">
             {t("About {name}", { name })}

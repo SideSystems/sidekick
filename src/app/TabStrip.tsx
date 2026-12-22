@@ -13,6 +13,7 @@ import { keyOf } from "@/lib/channelKey";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { crumbsFor, pageUrlFor } from "./crumbs";
+import { useHotkeyHint } from "./hotkeys";
 
 const PAGE_ICONS: Record<string, typeof House> = {
   "": House,
@@ -27,11 +28,16 @@ const PAGE_ICONS: Record<string, typeof House> = {
 /** The panels, where the page's name sits in the top bar while there is only one. */
 export function TabStrip() {
   const tabs = useTabs((s) => s.tabs);
+  const newHint = useHotkeyHint("newPanel");
   // A click switches; only a press that moves drags.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const onDragEnd = ({ active, over }: DragEndEvent) => over && moveTab(Number(active.id), Number(over.id));
   return (
-    <div role="tablist" aria-label={t("Panels")} className="ml-1.5 flex min-w-0 flex-1 items-center gap-1">
+    <div
+      role="tablist"
+      aria-label={t("Panels")}
+      className="ml-1.5 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]"
+    >
       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[alongTheStrip]} onDragEnd={onDragEnd}>
         <SortableContext items={tabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
           {tabs.map((tab) => (
@@ -43,7 +49,7 @@ export function TabStrip() {
         type="button"
         onClick={newTab}
         aria-label={t("New panel")}
-        title={`${t("New panel")} (Ctrl+T)`}
+        title={t("New panel") + newHint}
         className="flex size-8 shrink-0 items-center justify-center rounded-lg text-fog transition-colors duration-150 hover:bg-hover hover:text-paper"
       >
         <Plus className="size-4" />
@@ -69,6 +75,7 @@ function useChannelOf(path: string) {
 
 function TabItem({ tab }: { tab: Tab }) {
   const active = useTabs((s) => s.active === tab.id);
+  const closeHint = useHotkeyHint("closePanel");
   const flash = useTabs((s) => s.flash === tab.id);
   const single = useTabs((s) => s.tabs.length < 2);
   const muted = useSettings((s) => s.muted);
@@ -141,7 +148,7 @@ function TabItem({ tab }: { tab: Tab }) {
             closeTab(tab.id);
           }}
           aria-label={t("Close panel {title}", { title })}
-          title={`${t("Close panel")} (Ctrl+W)`}
+          title={t("Close panel") + closeHint}
           className={cn(
             "flex size-5 shrink-0 items-center justify-center rounded-[5px] text-fog transition-[opacity,background-color] hover:bg-white/10 hover:text-paper",
             active ? "opacity-100" : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",

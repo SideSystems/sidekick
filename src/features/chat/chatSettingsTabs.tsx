@@ -132,6 +132,16 @@ export const CHAT_TABS: SettingsTab[] = [
             label={t("Chat background")}
             hint={t("Off: the messages sit straight on the page, without a card around them")}
           />
+          <ChoiceSetting
+            setting="chatPlace"
+            label={t("Chat position")}
+            hint={t("Automatic puts the chat under the video when the window is taller than wide, as on a rotated monitor")}
+            options={[
+              { value: "auto", label: t("Automatic") },
+              { value: "side", label: t("Beside the video") },
+              { value: "below", label: t("Under the video") },
+            ]}
+          />
           <StepperSetting
             setting="chatWidth"
             label={t("Chat width")}
@@ -521,27 +531,9 @@ const SHORTCUTS: Array<{ group: string; keys: Array<[string[], string]> }> = [
       [["/"], "Commands: /timeout /ban /unban /delete /clear"],
     ],
   },
-  {
-    group: "Player",
-    keys: [
-      [["Space"], "Play / pause"],
-      [["M"], "Mute"],
-      [["F"], "Fullscreen"],
-      [["Alt", "C"], "Chat over video (fullscreen)"],
-      [["T"], "Theatre mode"],
-    ],
-  },
-  {
-    group: "App",
-    keys: [
-      [["Ctrl", "K"], "Search"],
-      [["Ctrl", "L"], "Go to the message box"],
-      [["F11"], "Immersive mode"],
-      [["Ctrl", "Shift", "B"], "Big Picture mode"],
-    ],
-  },
 ];
 
+/** The chat's keys and clicks; the app's own shortcuts can be changed (HotkeySettings). */
 export function ShortcutsTab() {
   return SHORTCUTS.map(({ group, keys }) => (
     <Section key={group} title={group}>
@@ -999,6 +991,8 @@ const CHAT_SETTING_KEYS: Array<keyof Settings> = [
   "uploaderCustomJsonPath",
   "audioModeQuality",
   "chatWidth",
+  "chatPlace",
+  "chatShare",
   "fullscreenChat",
   "fullscreenChatOpacity",
   "fullscreenChatLayout",

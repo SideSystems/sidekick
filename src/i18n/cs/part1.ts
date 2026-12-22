@@ -182,7 +182,6 @@ export const part1: Readonly<Record<string, string>> = {
   "Betting time": "Doba sázení",
   "Big Picture": "Big Picture",
   "Big Picture mode": "Režim Big Picture",
-  "Big Picture mode (Ctrl+Shift+B)": "Režim Big Picture (Ctrl+Shift+B)",
   "Big Picture takes the window fullscreen. Off keeps it in its window, with the same look.":
     "Big Picture zaplní celou obrazovku. Vypnuto ho nechá v okně, se stejným vzhledem.",
   "Big tiles, arrow keys to move, Enter to open. The regular layout stays as it is. Ctrl+Shift+B switches it on and off.":

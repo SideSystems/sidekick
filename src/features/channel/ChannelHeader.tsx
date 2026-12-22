@@ -42,7 +42,7 @@ export function ChannelHeader({
 }: {
   channel: Channel;
   identity: ChannelIdentity;
-  /** Offline, this line (followers, last live) replaces the stream title. */
+  /** Offline, this line (followers, last live) replaces the stream title, and the face and the name are larger. */
   offlineDetail?: ReactNode;
 }) {
   const slug = channel.slug.toLowerCase();
@@ -71,10 +71,12 @@ export function ChannelHeader({
 
   return (
     <div className="flex shrink-0 items-center gap-4 px-1 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]">
-      <Avatar src={identity.avatarUrl} name={identity.name} size={52} live={live !== null} />
+      <Avatar src={identity.avatarUrl} name={identity.name} size={offlineDetail ? 84 : 52} live={live !== null} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="font-display text-xl leading-tight font-semibold tracking-[-0.02em]">{identity.name}</h1>
+          <h1 className={cn("font-display leading-tight font-semibold tracking-[-0.02em]", offlineDetail ? "text-3xl" : "text-xl")}>
+            {identity.name}
+          </h1>
           {partner && (
             <Link
               href="/partners"

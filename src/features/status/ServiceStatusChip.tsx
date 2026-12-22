@@ -38,7 +38,7 @@ function StatusPill({ platform, issue }: { platform: ServicePlatform; issue: Ser
       trigger={(open) => (
         <span
           className={cn(
-            "flex h-7 items-center gap-2 rounded-full pr-3 pl-2.5 text-xs font-semibold transition-colors duration-150",
+            "flex h-7 items-center gap-2 rounded-full pr-3 pl-2.5 text-xs font-semibold whitespace-nowrap @max-[900px]/bar:pr-2.5 transition-colors duration-150",
             outage
               ? "bg-gradient-to-r from-alert/20 to-alert/[0.06] text-alert hover:from-alert/30"
               : "bg-gradient-to-r from-amber/20 to-amber/[0.06] text-amber hover:from-amber/30",
@@ -46,7 +46,9 @@ function StatusPill({ platform, issue }: { platform: ServicePlatform; issue: Ser
           )}
         >
           <StatusDot outage={outage} />
-          {name} {state}
+          <span className="@max-[900px]/bar:hidden">
+            {name} <span className="@max-[1280px]/bar:hidden">{state}</span>
+          </span>
         </span>
       )}
     >

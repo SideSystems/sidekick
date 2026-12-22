@@ -73,7 +73,6 @@ export const part3: Readonly<Record<string, string>> = {
   "Leaderboards returned an unexpected shape": "Žebříčky vrátily neočekávaný tvar",
   Leave: "Odejít",
   "Leave Big Picture": "Opustit Big Picture",
-  "Leave Big Picture (Ctrl+Shift+B)": "Opustit Big Picture (Ctrl+Shift+B)",
   left: "zbývá",
   Left: "Vlevo",
   "Let's go": "Jdeme na to",

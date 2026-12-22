@@ -105,7 +105,7 @@ export function TopBarPartnerBadge() {
       <svg viewBox="0 0 5 5" aria-hidden className="size-2" shapeRendering="crispEdges">
         <path d={SPARKLE} fill="currentColor" />
       </svg>
-      {t("SideKick Partner")}
+      <span className="@max-[1000px]/bar:sr-only">{t("SideKick Partner")}</span>
     </button>
   );
 }

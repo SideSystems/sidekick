@@ -31,7 +31,11 @@ export function TabStrip() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const onDragEnd = ({ active, over }: DragEndEvent) => over && moveTab(Number(active.id), Number(over.id));
   return (
-    <div role="tablist" aria-label={t("Panels")} className="ml-1.5 flex min-w-0 flex-1 items-center gap-1">
+    <div
+      role="tablist"
+      aria-label={t("Panels")}
+      className="ml-1.5 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]"
+    >
       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[alongTheStrip]} onDragEnd={onDragEnd}>
         <SortableContext items={tabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
           {tabs.map((tab) => (

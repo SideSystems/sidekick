@@ -31,11 +31,13 @@ export function UpdateChip() {
       ) : (
         <Download animateOnHover animateOnTap className="size-3.5" />
       )}
-      {installing
-        ? t("Updating…")
-        : info.installable
-          ? t("Update {version}", { version: info.version })
-          : t("Download {version}", { version: info.version })}
+      <span className="whitespace-nowrap @max-[1280px]/bar:sr-only">
+        {installing
+          ? t("Updating…")
+          : info.installable
+            ? t("Update {version}", { version: info.version })
+            : t("Download {version}", { version: info.version })}
+      </span>
     </button>
   );
 }

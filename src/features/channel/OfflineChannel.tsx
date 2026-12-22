@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Play } from "@/components/animate-ui/icons/play";
 import { KEY_BASE, KEY_PRIMARY } from "@/components/buttonStyles";
@@ -15,7 +15,9 @@ import { useChannelVideos } from "./channelMediaQueries";
 import { RecordingThumbnail, resumeSeconds, VideoRow, WatchedBar } from "./recordingParts";
 import { useWebChannel } from "./useWebChannel";
 
-/** Recordings listed beside the latest one; about its height. */
+/** Recordings are what an offline page is for: they wait only for someone flicking through channels to stop, not the usual SETTLE_MS. */
+const RECORDINGS_SETTLE_MS = 400;
+/** Recordings listed beside the main one; about its height. */
 const MORE_RECORDINGS = 4;
 
 /**
@@ -48,7 +50,7 @@ export function OfflineHero({ slug, avatarUrl, children }: { slug: string; avata
   );
 }
 
-/** What there is to do on an offline channel: play its latest recording, or another one, and read about it. */
+/** What there is to do on an offline channel: finish a recording or play the latest one, and read about it. */
 export function OfflineHome({
   slug,
   name,
@@ -61,21 +63,24 @@ export function OfflineHome({
   /** Shown on Twitch, which has no About to show, when no recording can be played. */
   fallback: ReactNode;
 }) {
-  const videos = useChannelVideos(slug, useSettled(slug));
+  const videos = useChannelVideos(slug, useSettled(slug, RECORDINGS_SETTLE_MS));
   const subAccess = useChannelMe(slug).data?.subAccess === true;
   const [now] = useState(Date.now);
-  // Twitch plays no sub-only recording here.
-  const playable = (video: ChannelVideo) => !video.subOnly || (isKickKey(slug) && subAccess);
-  const latest = videos.data?.find(playable);
-  const more = videos.data?.filter((v) => v !== latest && playable(v)).slice(0, MORE_RECORDINGS) ?? [];
-  const listed = more.length > 0 || !latest;
+  // The one the viewer hasn't finished comes first, else the latest; beside it the newest of the others.
+  const { main, more } = useMemo(() => {
+    // Twitch plays no sub-only recording here.
+    const playable = (videos.data ?? []).filter((v) => !v.subOnly || (isKickKey(slug) && subAccess));
+    const first = playable.find((v) => resumeSeconds(slug, v) > 0) ?? playable[0];
+    return { main: first, more: playable.filter((v) => v !== first).slice(0, MORE_RECORDINGS) };
+  }, [videos.data, slug, subAccess]);
+  const listed = more.length > 0 || !main;
   const about = <ChannelAbout slug={slug} name={name} plain />;
 
-  if (!latest && !videos.isPending) return isKickKey(slug) ? about : fallback;
+  if (!main && !videos.isPending) return isKickKey(slug) ? about : fallback;
   return (
     // The columns follow the page's width (its size container): one, two, and the About beside them once there is room.
     <div className="grid items-start gap-x-8 gap-y-8 @min-[720px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] @min-[1300px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
-      {latest ? <LatestRecording slug={slug} video={latest} now={now} /> : <Skeleton className="aspect-video w-full rounded-2xl" />}
+      {main ? <MainRecording slug={slug} video={main} now={now} /> : <Skeleton className="aspect-video w-full rounded-2xl" />}
       {listed && (
         <section className="min-w-0">
           <div className="mb-1 flex items-center justify-between gap-3 px-2">
@@ -89,7 +94,7 @@ export function OfflineHome({
             </button>
           </div>
           <ul className="flex flex-col">
-            {latest
+            {main
               ? more.map((video) => <VideoRow key={video.id} slug={slug} video={video} active={false} now={now} />)
               : Array.from({ length: MORE_RECORDINGS }, (_, i) => (
                   <li key={i} className="flex gap-3 p-2" aria-hidden>
@@ -105,8 +110,8 @@ export function OfflineHome({
   );
 }
 
-/** The latest recording as the page's main picture, with the way into it on the picture itself. */
-function LatestRecording({ slug, video, now }: { slug: string; video: ChannelVideo; now: number }) {
+/** A recording as the page's main picture, with the way into it on the picture itself. */
+function MainRecording({ slug, video, now }: { slug: string; video: ChannelVideo; now: number }) {
   const seconds = resumeSeconds(slug, video);
   return (
     <Link

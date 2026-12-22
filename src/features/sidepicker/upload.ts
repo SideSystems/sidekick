@@ -11,14 +11,8 @@ export interface UploadResult {
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
-/**
- * Temporarily keeps uploads on ctrlv.cz and hides the uploader switcher in Settings until the chat overlay is updated.
- * Flip to `true` (and switch `DEFAULT_SETTINGS.uploaderPreset` to `"kappalol"`) to re-enable.
- */
-export const UPLOADER_SWITCHER_ENABLED = false;
-
 function activePreset() {
-  return UPLOADER_SWITCHER_ENABLED ? useSettings.getState().uploaderPreset : ("ctrlv" as const);
+  return useSettings.getState().uploaderPreset;
 }
 
 async function invokeUpload(bytes: Uint8Array, filename: string, mime: string): Promise<UploadResult> {
@@ -49,20 +43,21 @@ export async function uploadImageBytes(bytes: Uint8Array, filename = "image.png"
   return result.link;
 }
 
-/** Any picture the browser can decode, re-encoded as PNG (what ctrlv.cz takes). */
-async function pngBytes(image: Blob): Promise<Uint8Array> {
+/** Any picture the browser can decode, re-encoded: as PNG (what ctrlv.cz takes) or another type. Nothing but the picture is kept. */
+async function reencoded(image: Blob, type = "image/png"): Promise<Uint8Array> {
   const bitmap = await createImageBitmap(image);
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("no canvas");
   context.drawImage(bitmap, 0, 0);
   bitmap.close();
-  return new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+  return new Uint8Array(await (await canvas.convertToBlob({ type, quality: 0.95 })).arrayBuffer());
 }
 
 /**
  * Uploads a pasted or dropped image/video file with the configured uploader.
- * Keeps original GIF/WebP/video bytes on kappalol.com and custom uploaders; converts to PNG for ctrlv.cz.
+ * Keeps original GIF/WebP/video bytes on kappalol.com and custom uploaders; converts to PNG for ctrlv.cz
+ * and strips a JPEG's metadata for kappalol.com.
  */
 export async function uploadMediaFile(file: File | Blob, fallbackName = "upload"): Promise<string> {
   const preset = activePreset();
@@ -72,10 +67,12 @@ export async function uploadMediaFile(file: File | Blob, fallbackName = "upload"
     if (mime.startsWith("video/")) {
       throw new Error(t("ctrlv.cz only supports images. Switch uploader to kappalol.com in Settings to upload videos."));
     }
-    const png = mime === "image/png" ? new Uint8Array(await file.arrayBuffer()) : await pngBytes(file);
+    const png = mime === "image/png" ? new Uint8Array(await file.arrayBuffer()) : await reencoded(file);
     return uploadImageBytes(png, "image.png", "image/png");
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  // The link is public and a photo's JPEG often says where it was taken.
+  const strip = preset === "kappalol" && mime === "image/jpeg";
+  const bytes = strip ? await reencoded(file, mime) : new Uint8Array(await file.arrayBuffer());
   return uploadImageBytes(bytes, name, mime);
 }
 
@@ -84,7 +81,7 @@ export async function reuploadDiscordImage(url: string): Promise<string> {
   const bytes = new Uint8Array(await call<ArrayBuffer>("fetch_discord_image", { url }));
   const preset = activePreset();
   if (preset === "ctrlv") {
-    return uploadImageBytes(await pngBytes(new Blob([bytes])), "discord.png", "image/png");
+    return uploadImageBytes(await reencoded(new Blob([bytes])), "discord.png", "image/png");
   }
   const ext = /\.(png|jpe?g|webp|gif)(?:\?|$)/i.exec(url)?.[1]?.toLowerCase() ?? "png";
   const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`;
@@ -103,7 +100,7 @@ let lastClipboard: { key: string; link: string } | null = null;
 /** Uploads a picture from the clipboard; the same picture again (opening the dialog twice) gives its first link. */
 export async function uploadClipboardImage(image: Blob): Promise<string> {
   const preset = activePreset();
-  const bytes = preset === "ctrlv" ? await pngBytes(image) : new Uint8Array(await image.arrayBuffer());
+  const bytes = preset === "ctrlv" ? await reencoded(image) : new Uint8Array(await image.arrayBuffer());
   const key = `${preset}:${fingerprint(bytes)}`;
   if (lastClipboard?.key === key) return lastClipboard.link;
   const mime = preset === "ctrlv" ? "image/png" : image.type || "image/png";

@@ -44,7 +44,7 @@ export const GUIDES = {
   }),
   paste: guide({
     title: "Paste a picture into chat",
-    text: "Copy a picture or a screenshot and press Ctrl+V in the chat box. SideKick puts it on ctrlv.cz and its link waits in the box until you send it.",
+    text: "Copy a picture or a screenshot and press Ctrl+V in the chat box. SideKick uploads it and its link waits in the box until you send it.",
     steps: ["Copy a picture or a screenshot", "Press Ctrl+V in the chat box", "Press Enter: chat sees the picture"],
     acts: PASTE_ACTS,
     final: "posted",

@@ -402,8 +402,8 @@ export const part9: Readonly<Record<string, string>> = {
   "Like Chatterino, only better and made for Kick: your channel's chat in a small window that stays on top of your game or OBS.":
     "Jako Chatterino, jen lepší a dělaný pro Kick: chat tvého kanálu v malém okně, které zůstane nad hrou nebo OBS.",
   "Paste a picture into chat": "Vlož obrázek do chatu",
-  "Copy a picture or a screenshot and press Ctrl+V in the chat box. SideKick puts it on ctrlv.cz and its link waits in the box until you send it.":
-    "Zkopíruj obrázek nebo screenshot a v poli chatu zmáčkni Ctrl+V. SideKick ho nahraje na ctrlv.cz a odkaz počká v poli, dokud ho neodešleš.",
+  "Copy a picture or a screenshot and press Ctrl+V in the chat box. SideKick uploads it and its link waits in the box until you send it.":
+    "Zkopíruj obrázek nebo screenshot a v poli chatu zmáčkni Ctrl+V. SideKick ho nahraje a odkaz počká v poli, dokud ho neodešleš.",
   "SidePicker: your pictures and GIFs": "SidePicker: tvoje obrázky a GIFy",
   "Keep the pictures and GIFs you send often. Save one under the chat box's picture preview, then pick it again with one click.":
     "Měj po ruce obrázky a GIFy, které posíláš často. Ulož si je pod náhledem obrázku v poli chatu a pak je vybereš jedním kliknutím.",

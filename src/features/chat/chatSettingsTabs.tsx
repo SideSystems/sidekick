@@ -25,7 +25,6 @@ import {
   Toggle,
 } from "@/features/settings/controls";
 import { DEFAULT_OVERLAY_LAYOUT, resetSettings, updateSettings, useSettings, type Settings } from "@/features/settings/settings";
-import { UPLOADER_SWITCHER_ENABLED } from "@/features/sidepicker/upload";
 import { ModActionPicker } from "./ModActionRow";
 import type { SettingsTab } from "@/features/settings/settingsTab";
 import { useKickSessionPossible, noKickSessionOnLinuxHint, useKickSession } from "@/features/auth/kickSession";
@@ -106,18 +105,14 @@ export const CHAT_TABS: SettingsTab[] = [
           <ChoiceSetting
             setting="chatImages"
             label={t("Images in chat")}
-            hint={
-              UPLOADER_SWITCHER_ENABLED
-                ? t("Links to imgur, ctrlv, kappalol, Tenor, Giphy, Reddit, Discord and Twitter media")
-                : t("Links to imgur, ctrlv, Tenor, Giphy, Reddit, Discord and Twitter images")
-            }
+            hint={t("Links to imgur, ctrlv, kappalol, Tenor, Giphy, Reddit, Discord and Twitter media")}
             options={[
               { value: "show", label: "Show" },
               { value: "blur", label: t("Blur until hover") },
               { value: "off", label: t("Links only") },
             ]}
           />
-          {UPLOADER_SWITCHER_ENABLED && <UploaderSettings />}
+          <UploaderSettings />
           <Toggle
             setting="chatLinkTitles"
             label={t("Titles and icons in links")}
@@ -188,6 +183,15 @@ export const CHAT_TABS: SettingsTab[] = [
             setting="modQuickActions"
             label={t("Quick actions on messages")}
             hint={t("Pin, timeout, ban and delete icons on a message when you hover it · Right-click the timeout icon for other lengths")}
+          />
+          <ChoiceSetting
+            setting="modActionsPlace"
+            label={t("Position of quick actions")}
+            hint={t("Above the message they leave its text readable; in the row they cover its end")}
+            options={[
+              { value: "above", label: "Above the message" },
+              { value: "row", label: "In the message row" },
+            ]}
           />
           <Toggle
             setting="modShortcuts"
@@ -1026,7 +1030,7 @@ function ModerationResetSection() {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => resetSettings(["modQuickActions", "modShortcuts", "quickTimeoutMinutes", "modActionsHidden"])}
+          onClick={() => resetSettings(["modQuickActions", "modActionsPlace", "modShortcuts", "quickTimeoutMinutes", "modActionsHidden"])}
         >
           {t("Reset")}
         </Button>

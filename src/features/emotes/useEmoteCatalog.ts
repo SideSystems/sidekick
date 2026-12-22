@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo } from "react";
 import { loadTwitchEmoteSets } from "@/platforms/twitch/emotes";
+import { useTwitchScope, useTwitchSession } from "@/platforms/twitch/session";
+import { EMOTES_SCOPE, loadTwitchUserEmotes } from "@/platforms/twitch/userEmotes";
 import { parseChannelKey, type Platform } from "@/lib/channelKey";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
@@ -82,6 +84,15 @@ export function useEmoteCatalog(slug: string, broadcasterUserId: number | null, 
     enabled: !isKick && broadcasterUserId !== null,
     staleTime: EMOTES_STALE_MS,
   });
+  // The viewer's own Twitch emotes: subs, follower emotes and Twitch's global ones.
+  const twitchUserId = useTwitchSession((s) => (s.phase === "signed-in" ? s.userId : null));
+  const canReadEmotes = useTwitchScope(EMOTES_SCOPE);
+  const twitchOwn = useQuery({
+    queryKey: ["emotes", "twitch-own", twitchUserId, broadcasterUserId],
+    queryFn: () => loadTwitchUserEmotes(twitchUserId as string, String(broadcasterUserId)),
+    enabled: !isKick && broadcasterUserId !== null && twitchUserId !== null && canReadEmotes,
+    staleTime: EMOTES_STALE_MS,
+  });
 
   // The channel's 7TV set changes live (the streamer adds an emote mid-stream): apply at once, or resync directly from /emote-sets/{id}.
   const sevenTvSetId = use7tv ? channel7tv.data?.remoteId : undefined;
@@ -133,11 +144,12 @@ export function useEmoteCatalog(slug: string, broadcasterUserId: number | null, 
       ...own,
       ...(use7tv && channel7tv.data ? [channel7tv.data] : []),
       ...(twitchSets.data ?? []),
+      ...(twitchOwn.data ?? []),
       ...otherKick,
       ...(use7tv && global7tv.data ? [global7tv.data] : []),
     ];
     return sets.length ? buildCatalog(sets) : EMPTY_CATALOG;
-  }, [kick.data, channel7tv.data, global7tv.data, twitchSets.data, use7tv]);
+  }, [kick.data, channel7tv.data, global7tv.data, twitchSets.data, twitchOwn.data, use7tv]);
 }
 
 export const EmoteCatalogContext = createContext<EmoteCatalog>(EMPTY_CATALOG);

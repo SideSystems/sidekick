@@ -33,6 +33,7 @@ mod shazam;
 mod partners;
 mod telemetry;
 mod twitch;
+mod twitch_web;
 mod uploader;
 mod updater;
 mod watch;
@@ -303,6 +304,8 @@ fn navigation_guard<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .on_navigation(|webview, url| {
             let allowed = if web_session::is_login_window(webview.label()) {
                 web_session::is_login_url(url)
+            } else if twitch_web::is_twitch_window(webview.label()) {
+                twitch_web::is_twitch_url(url)
             } else if web_session::is_kick_page_window(webview.label()) {
                 web_session::is_kick_page_url(url)
             } else if kick_follow::is_follow_window(webview.label()) {
@@ -383,6 +386,7 @@ pub fn run() {
             #[cfg(not(target_os = "linux"))]
             if let Ok(data) = app.path().app_local_data_dir() {
                 web_session::remove_stale_login_profiles(&data);
+                twitch_web::forget_signed_out_profile(&data);
             }
             // SideChat alone when asked on the command line or in its settings; the main window comes from the tray or SideChat's button.
             let args: Vec<String> = std::env::args().collect();
@@ -455,6 +459,8 @@ pub fn run() {
             twitch::twitch_sign_out,
             twitch::twitch_chat_token,
             twitch::twitch_helix,
+            twitch::twitch_set_color,
+            twitch_web::open_twitch_chat,
             twitch::twitch_vod_fetch,
             realtime_socket::realtime_open,
             realtime_socket::realtime_send,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { useChannelIdentity } from "@/platforms/useChannelIdentity";
+import { useLiveNow } from "@/platforms/useLiveNow";
 import { KickMark, PlatformMark } from "@/components/PlatformMark";
 import { SocialIcon } from "@/components/SocialIcon";
 import { twitchKeyFromUrl, useTwitchChannel } from "@/platforms/twitch/channel";
@@ -66,7 +67,7 @@ import {
   type MultiState,
   type Split,
 } from "./multiStore";
-import { computeMultiGrid, resizeBetweenEdge } from "./multiLayout";
+import { computeMultiGrid, GAP_PX, PAD_PX, resizeBetweenEdge, seamAt, shareAt } from "./multiLayout";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, useChannelDrop, withViewTransition } from "./channelDrag";
 import { t } from "@/i18n";
 import { useMultistreamActivity } from "@/features/wrapped/useWatchActivity";
@@ -410,13 +411,6 @@ function EmptyState() {
   );
 }
 
-/** The grid's padding and gap (`p-2`, `gap-2`), for placing the grips on the seams between the tiles. */
-const PAD_PX = 8;
-const GAP_PX = 8;
-/** A share of the grid's inner size as a CSS position on the seam, and a pointer position back to a share. */
-const seamAt = (share: number) => `calc(${PAD_PX + GAP_PX / 2}px + (100% - ${2 * PAD_PX + GAP_PX}px) * ${share})`;
-const shareAt = (offset: number, size: number) => (offset - PAD_PX - GAP_PX / 2) / (size - 2 * PAD_PX - GAP_PX);
-
 /** Drag payload MIME type when moving the docked chat panel between slots. */
 const CHAT_DOCK_TYPE = "application/x-sidekick-chat-dock";
 
@@ -432,11 +426,12 @@ function Grid({ order, state }: { order: string[]; state: MultiState }) {
   const gridLayout = computeMultiGrid(state.layout, n, state.chatDock, split, liveChatWidth, showDockedChat);
   const ref = useRef<HTMLDivElement>(null);
   const colKey = state.layout === "focus" ? "focusCol" : "col";
+  const { seamInset } = gridLayout;
   const seam = (key: keyof Split, vertical: boolean) => {
     const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
       const rect = ref.current?.getBoundingClientRect();
       if (!rect || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-      const share = vertical ? shareAt(event.clientX - rect.left, rect.width) : shareAt(event.clientY - rect.top, rect.height);
+      const share = vertical ? shareAt(event.clientX - rect.left, rect.width, seamInset) : shareAt(event.clientY - rect.top, rect.height);
       const [min, max] = key === "focusCol" ? [0.3, 0.9] : [0.15, 0.85];
       setDraft({ ...split, [key]: Math.min(max, Math.max(min, share)) });
     };
@@ -458,9 +453,13 @@ function Grid({ order, state }: { order: string[]; state: MultiState }) {
         onDoubleClick={() => setSplit({ [key]: DEFAULT_SPLIT[key] })}
         className={cn(
           "group/seam absolute z-10 flex items-center justify-center",
-          vertical ? "inset-y-2 w-2 -translate-x-1/2 cursor-col-resize" : "inset-x-2 h-2 -translate-y-1/2 cursor-row-resize",
+          vertical ? "inset-y-2 w-2 -translate-x-1/2 cursor-col-resize" : "h-2 -translate-y-1/2 cursor-row-resize",
         )}
-        style={vertical ? { left: seamAt(split[key]) } : { top: seamAt(split[key]) }}
+        style={
+          vertical
+            ? { left: seamAt(split[key], seamInset) }
+            : { top: seamAt(split[key]), left: PAD_PX + seamInset.left, right: PAD_PX + seamInset.right }
+        }
       >
         <span
           className={cn(
@@ -651,6 +650,7 @@ function Tile({
   const color = streamColor(state.slugs, slug);
   const popped = usePip((s) => s.slugs.includes(slug));
   const overlay = overlayOf(state, slug);
+  const live = useLiveNow(slug);
   const clickToFocus = state.audio === "focus" && !focused && n > 1 && !popped;
   const onTileClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!clickToFocus || document.fullscreenElement) return;
@@ -709,6 +709,7 @@ function Tile({
       ) : (
         <MultiPlayer
           slug={slug}
+          viewers={live?.viewers}
           onPip={() => openPip(slug)}
           quality={state.qualities[slug] ?? "auto"}
           onQuality={(value) => setQuality(slug, value)}
@@ -746,6 +747,7 @@ function Tile({
           ) : (
             <KickMark className="h-3 w-auto fill-[#53FC18]" />
           )}
+          {live && <ViewerCount viewers={live.viewers} className="ml-0.5 font-medium text-paper" />}
         </span>
       </div>
       <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-0 transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100">

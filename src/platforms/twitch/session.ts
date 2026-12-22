@@ -10,6 +10,7 @@ import { toKickError } from "@/kick/errors";
 interface TwitchUser {
   login: string;
   user_id: string;
+  scopes?: string[];
 }
 
 interface DeviceStart {
@@ -23,7 +24,7 @@ interface DeviceStart {
 export type TwitchSession =
   | { phase: "signed-out"; error?: string }
   | { phase: "pending"; userCode: string; verificationUri: string }
-  | { phase: "signed-in"; login: string; userId: string };
+  | { phase: "signed-in"; login: string; userId: string; scopes?: readonly string[] };
 
 export const useTwitchSession = create<TwitchSession>(() => ({ phase: "signed-out" }));
 
@@ -31,7 +32,24 @@ export const useTwitchSession = create<TwitchSession>(() => ({ phase: "signed-ou
 let attempt = 0;
 
 function signedIn(user: TwitchUser): void {
-  useTwitchSession.setState({ phase: "signed-in", login: user.login, userId: user.user_id }, true);
+  useTwitchSession.setState({ phase: "signed-in", login: user.login, userId: user.user_id, scopes: user.scopes ?? [] }, true);
+}
+
+/** Whether the sign-in allows this. Asking Helix without the scope ends in a 401, which signs the user out, so check first. */
+export function useTwitchScope(scope: string): boolean {
+  return useTwitchSession((s) => s.phase === "signed-in" && (s.scopes?.includes(scope) ?? false));
+}
+
+/** A sign-in that did not finish: shows signed out, or the session from before when this was signing in again for more permissions. */
+function giveUp(mine: number, error?: string): void {
+  const signedOut = () => useTwitchSession.setState({ phase: "signed-out", ...(error ? { error } : {}) }, true);
+  // Still signed in when it failed before showing a code. Saying signed out would clear the synced follows.
+  if (useTwitchSession.getState().phase !== "signed-in") signedOut();
+  void call<TwitchUser | null>("twitch_session")
+    .then((user) => {
+      if (mine === attempt) user ? signedIn(user) : signedOut();
+    })
+    .catch(() => undefined);
 }
 
 /** "none": Twitch has no session for this app (never signed in, or the stored one was revoked); "error": could not tell (offline). */
@@ -60,15 +78,14 @@ export async function startTwitchSignIn(): Promise<void> {
       const user = await call<TwitchUser | null>("twitch_device_poll", { deviceCode: start.device_code });
       if (user) return signedIn(user);
     }
-    if (mine === attempt) useTwitchSession.setState({ phase: "signed-out", error: "timeout" }, true);
+    if (mine === attempt) giveUp(mine, "timeout");
   } catch (error) {
-    if (mine === attempt) useTwitchSession.setState({ phase: "signed-out", error: toKickError(error).kind }, true);
+    if (mine === attempt) giveUp(mine, toKickError(error).kind);
   }
 }
 
 export function cancelTwitchSignIn(): void {
-  attempt += 1;
-  useTwitchSession.setState({ phase: "signed-out" }, true);
+  giveUp(++attempt);
 }
 
 export async function signOutTwitch(): Promise<void> {

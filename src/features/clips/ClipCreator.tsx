@@ -27,10 +27,10 @@ import {
 } from "@/kick/unofficial/clipCreate";
 import { kickSessionPossible, noKickSessionOnLinuxHint } from "@/features/auth/kickSession";
 import { useSettings } from "@/features/settings/settings";
-import { duckLiveAudio } from "@/features/player/playbackStats";
 import { closeClipCreator, useClipCreator, type ClipSource } from "./clipEditorStore";
 import { ClipRangeBar } from "./ClipRangeBar";
 import { RecordingBar } from "./RecordingBar";
+import { StreamSoundButton } from "./StreamSoundButton";
 import { t } from "@/i18n";
 
 const DEFAULT_CLIP_S = 30;
@@ -77,8 +77,6 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
   const rangeRef = useRef(range);
   rangeRef.current = range;
   const busy = phase.kind === "loading" || phase.kind === "saving";
-
-  useEffect(() => duckLiveAudio(), []);
 
   const editing = phase.kind === "editing" || phase.kind === "saving";
   const close = useCallback(() => closeClipCreator(), []);
@@ -228,6 +226,7 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
           <p className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-paper">
             {t("Clip ·")} {slug}
           </p>
+          <StreamSoundButton setting="clipCreateStreamSound" />
           <Button variant="ghost" className="w-9 px-0" aria-label={t("Close")} title={t("Close (Esc)")} disabled={busy} onClick={close}>
             <X animateOnHover animateOnTap className="size-4" />
           </Button>

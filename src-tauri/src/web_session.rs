@@ -96,16 +96,84 @@ pub(crate) async fn store_session(state: &AppState, token: &str) -> AppResult<bo
 }
 
 #[cfg(not(target_os = "linux"))]
-fn session_cookie(window: &tauri::WebviewWindow) -> AppResult<Option<String>> {
+pub(crate) async fn window_cookie(window: &tauri::WebviewWindow, name: &str, domain: &str) -> AppResult<Option<String>> {
+    Ok(window_cookies(window)
+        .await?
+        .into_iter()
+        .find(|c| c.name == name && c.domain.trim_start_matches('.') == domain)
+        .map(|c| percent_decode_str(&c.value).decode_utf8_lossy().into_owned())
+        .filter(|v| !v.is_empty()))
+}
+
+#[cfg(not(target_os = "linux"))]
+struct WindowCookie {
+    name: String,
+    domain: String,
+    value: String,
+}
+
+/// Every cookie of the window's session. Asks WebView2 itself: Tauri's `cookies()` holds the main thread until WebView2 answers,
+/// and an answer that never came froze every window of the app (2026-12-22, twitch.tv's sign-in).
+#[cfg(windows)]
+async fn window_cookies(window: &tauri::WebviewWindow) -> AppResult<Vec<WindowCookie>> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+    use webview2_com::{take_pwstr, GetCookiesCompletedHandler};
+    use windows::core::{Interface, PCWSTR, PWSTR};
+
+    let failed = |what: &str| AppError::AuthFailed { message: format!("could not read cookies: {what}") };
+    let (done, result) = tokio::sync::oneshot::channel::<windows::core::Result<Vec<WindowCookie>>>();
+    window
+        .with_webview(move |platform| {
+            // Runs on the main thread, only to ask; the answer comes to the handler later.
+            let started = (|| -> windows::core::Result<()> {
+                unsafe {
+                    let manager = platform.controller().CoreWebView2()?.cast::<ICoreWebView2_2>()?.CookieManager()?;
+                    let handler = GetCookiesCompletedHandler::create(Box::new(move |outcome, list| {
+                        let read = (|| {
+                            outcome?;
+                            let mut cookies = Vec::new();
+                            let Some(list) = list else { return Ok(cookies) };
+                            let mut count = 0;
+                            list.Count(&mut count)?;
+                            for index in 0..count {
+                                let cookie = list.GetValueAtIndex(index)?;
+                                let (mut name, mut domain, mut value) = (PWSTR::null(), PWSTR::null(), PWSTR::null());
+                                cookie.Name(&mut name)?;
+                                let name = take_pwstr(name);
+                                cookie.Domain(&mut domain)?;
+                                let domain = take_pwstr(domain);
+                                cookie.Value(&mut value)?;
+                                cookies.push(WindowCookie { name, domain, value: take_pwstr(value) });
+                            }
+                            Ok(cookies)
+                        })();
+                        let _ = done.send(read);
+                        Ok(())
+                    }));
+                    manager.GetCookies(PCWSTR::null(), &handler)
+                }
+            })();
+            if let Err(error) = started {
+                log::warn!("sign-in: could not ask for cookies: {}", error.message());
+            }
+        })
+        .map_err(|_| failed("no webview"))?;
+    // The answer takes milliseconds; one that is lost is asked for again soon rather than waited for.
+    tokio::time::timeout(Duration::from_secs(1), result)
+        .await
+        .map_err(|_| failed("timed out"))?
+        .map_err(|_| failed("window closed"))?
+        .map_err(|e| failed(&e.message()))
+}
+
+#[cfg(target_os = "macos")]
+async fn window_cookies(window: &tauri::WebviewWindow) -> AppResult<Vec<WindowCookie>> {
     // Not `cookies_for_url`: it panics when the window closes during the call, which ends the whole app in a release build.
-    let cookies = window
-        .cookies()
-        .map_err(|e| AppError::AuthFailed { message: format!("could not read cookies: {e}") })?;
+    let cookies = window.cookies().map_err(|e| AppError::AuthFailed { message: format!("could not read cookies: {e}") })?;
     Ok(cookies
         .iter()
-        .find(|c| c.name() == SESSION_COOKIE && c.domain().is_some_and(|d| d.trim_start_matches('.') == "kick.com"))
-        .map(|c| percent_decode_str(c.value()).decode_utf8_lossy().into_owned())
-        .filter(|v| !v.is_empty()))
+        .map(|c| WindowCookie { name: c.name().into(), domain: c.domain().unwrap_or_default().into(), value: c.value().into() })
+        .collect())
 }
 
 static POPUP_COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -171,7 +239,7 @@ fn next_login_profile_dir(app: &AppHandle) -> Option<PathBuf> {
 
 /// Deletes a finished login attempt's isolated profile once WebView2 releases its file handles.
 #[cfg(not(target_os = "linux"))]
-fn cleanup_login_profile_later(dir: Option<PathBuf>) {
+pub(crate) fn cleanup_login_profile_later(dir: Option<PathBuf>) {
     let Some(dir) = dir else { return };
     tauri::async_runtime::spawn(async move {
         for delay_ms in [400_u64, 1_200, 2_500] {
@@ -440,7 +508,7 @@ async fn wait_for_session(app: &AppHandle, state: &AppState) -> AppResult<Option
             return Err(AppError::AuthTimeout);
         }
         // An error here means the window is closing; the next round finds it gone.
-        let Ok(Some(token)) = session_cookie(&window) else { continue };
+        let Ok(Some(token)) = window_cookie(&window, SESSION_COOKIE, "kick.com").await else { continue };
         // A guest session cookie can exist before login; only accept one Kick honours.
         if rejected.as_deref() == Some(token.as_str()) {
             continue;

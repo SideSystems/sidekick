@@ -402,8 +402,8 @@ export const part9: Readonly<Record<string, string>> = {
   "Like Chatterino, only better and made for Kick: your channel's chat in a small window that stays on top of your game or OBS.":
     "Jako Chatterino, jen lepší a dělaný pro Kick: chat tvého kanálu v malém okně, které zůstane nad hrou nebo OBS.",
   "Paste a picture into chat": "Vlož obrázek do chatu",
-  "Copy a picture or a screenshot and press Ctrl+V in the chat box. SideKick puts it on ctrlv.cz and its link waits in the box until you send it.":
-    "Zkopíruj obrázek nebo screenshot a v poli chatu zmáčkni Ctrl+V. SideKick ho nahraje na ctrlv.cz a odkaz počká v poli, dokud ho neodešleš.",
+  "Copy a picture or a screenshot and press Ctrl+V in the chat box. SideKick uploads it and its link waits in the box until you send it.":
+    "Zkopíruj obrázek nebo screenshot a v poli chatu zmáčkni Ctrl+V. SideKick ho nahraje a odkaz počká v poli, dokud ho neodešleš.",
   "SidePicker: your pictures and GIFs": "SidePicker: tvoje obrázky a GIFy",
   "Keep the pictures and GIFs you send often. Save one under the chat box's picture preview, then pick it again with one click.":
     "Měj po ruce obrázky a GIFy, které posíláš často. Ulož si je pod náhledem obrázku v poli chatu a pak je vybereš jedním kliknutím.",
@@ -618,4 +618,25 @@ export const part9: Readonly<Record<string, string>> = {
   "Sound in clip previews": "Zvuk v náhledech klipů",
   "Clips and videos play with sound while you rest on their card, and the stream goes quiet meanwhile. Off keeps the previews silent and the stream playing.":
     "Klipy a videa hrají se zvukem, když na jejich kartě podržíš myš, a stream mezitím ztichne. Vypnuto nechá náhledy potichu a stream hraje dál.",
+  "Stream sound": "Zvuk streamu",
+  "The stream keeps its sound. Click to mute it while this window is open.":
+    "Stream hraje dál se zvukem. Kliknutím ho ztlumíš, dokud je tohle okno otevřené.",
+  "The stream is muted. Click to hear it too.": "Stream je ztlumený. Kliknutím ho uslyšíš taky.",
+  "Stream sound while watching a clip": "Zvuk streamu při sledování klipu",
+  "The stream keeps playing with sound under an open clip. Also a button in the clip's window.":
+    "Stream hraje dál se zvukem i pod otevřeným klipem. Přepneš to i tlačítkem v okně klipu.",
+  "Stream sound while making a clip": "Zvuk streamu při tvorbě klipu",
+  "The stream keeps playing with sound while you cut a clip. Also a button in the clip editor.":
+    "Stream hraje dál se zvukem, zatímco stříháš klip. Přepneš to i tlačítkem v editoru klipu.",
+  "Only Twitch Turbo and Prime can use a colour of their own.": "Vlastní barvu můžou mít jen uživatelé Twitch Turbo a Prime.",
+  "Your own (Turbo and Prime)": "Vlastní (Turbo a Prime)",
+  "To change the colour here, sign in to Twitch once more and allow it.":
+    "Abys tu mohl měnit barvu, přihlas se k Twitchi ještě jednou a povol to.",
+  "To see your sub emotes here, sign in to Twitch once more and allow it.":
+    "Abys tu viděl své sub emoty, přihlas se k Twitchi ještě jednou a povol to.",
+  "Twitch's chat opens: click the badge next to its message box and choose.":
+    "Otevře se chat Twitche: klikni v něm na odznak u pole pro zprávu a vyber si.",
+  "Choose badges": "Vybrat odznaky",
+  "When you're done, close the Twitch window.": "Až budeš mít vybráno, zavři okno Twitche.",
+  "Couldn't open Twitch.": "Twitch se nepodařilo otevřít.",
 };

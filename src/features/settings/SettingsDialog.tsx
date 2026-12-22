@@ -321,6 +321,16 @@ const APP_TABS: SettingsTab[] = [
           "Clips and videos play with sound while you rest on their card, and the stream goes quiet meanwhile. Off keeps the previews silent and the stream playing.",
         )}
       />
+      <Toggle
+        setting="clipWatchStreamSound"
+        label={t("Stream sound while watching a clip")}
+        hint={t("The stream keeps playing with sound under an open clip. Also a button in the clip's window.")}
+      />
+      <Toggle
+        setting="clipCreateStreamSound"
+        label={t("Stream sound while making a clip")}
+        hint={t("The stream keeps playing with sound while you cut a clip. Also a button in the clip editor.")}
+      />
       <AudioEnhancerSetting />
       <MediaKeysSetting />
       {ambientSupported() && (
@@ -555,7 +565,7 @@ const KEYWORDS: Record<string, string> = {
   "hidden-channels": "hidden hide channels streamers sidebar unhide show right click",
   shortcuts: "keys keyboard hotkeys shift ctrl click reply copy message",
   playback:
-    "clip preview hover sound mute autoplay low latency ambient glow embedded player video size fit zoom fill crop stretch aspect media keys spotify play pause",
+    "clip preview hover stream sound mute autoplay low latency ambient glow embedded player video size fit zoom fill crop stretch aspect media keys spotify play pause",
   performance: "decode hardware software gpu cpu video rendering amd black screen flicker acceleration graphics",
   "mini-player": "picture in picture floating window",
   latency: "latency reducer speed up delay automatic adapt reserve buffer stalls smooth",
@@ -573,7 +583,7 @@ const KEYWORDS: Record<string, string> = {
   muted: "mute muted silence silenced block ignore hide user",
   copypastas: "copypasta saved messages pinned",
   scheduled: "scheduled messages timer hourly",
-  moderation: "mod quick actions timeout ban delete pin shortcuts commands",
+  moderation: "mod quick actions position above row timeout ban delete pin shortcuts commands",
   stats: "channel stats combo top emotes chatters",
   "chat-reset": "reset defaults restore chat settings",
   "kick-account": "sign in sign out follows sync login",

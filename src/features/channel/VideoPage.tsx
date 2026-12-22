@@ -104,6 +104,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
                   resumeKey={String(video.id)}
                   // Its own volume: changing it must not change the live stream playing in the mini player.
                   ownSound
+                  duckable
                   startAt={startAt}
                   title={video.title}
                   onVideo={setPlayerVideo}

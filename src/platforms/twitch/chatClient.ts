@@ -39,6 +39,8 @@ export class TwitchChatClient {
   private me: { login: string; displayName: string; color: string | null; badges: string[] } | null = null;
   private localId = 0;
   private authFailures = 0;
+  /** Counts connection attempts: one overtaken by a newer attempt while it waited for the token gives up. */
+  private attempt = 0;
 
   constructor(
     readonly channel: string,
@@ -50,6 +52,11 @@ export class TwitchChatClient {
     return this.me;
   }
 
+  /** The user changed their colour; Twitch itself tells only with their next message. */
+  setColor(color: string): void {
+    if (this.me) this.me = { ...this.me, color };
+  }
+
   get canSend(): boolean {
     return this.me !== null;
   }
@@ -57,6 +64,12 @@ export class TwitchChatClient {
   connect(): void {
     this.closed = false;
     void this.open();
+  }
+
+  /** Joins again: Twitch then says who the user is in this chat now, such as after they chose other badges. */
+  reconnect(): void {
+    this.close();
+    this.connect();
   }
 
   close(): void {
@@ -90,12 +103,15 @@ export class TwitchChatClient {
   }
 
   private async open(): Promise<void> {
+    const attempt = ++this.attempt;
     this.options.onState(this.failures === 0 ? "connecting" : "reconnecting");
     // Twitch refused the login twice (a fresh token was asked for after the first): read anonymously rather than loop.
     const auth = this.authFailures >= 2 ? null : await (this.options.auth ?? twitchChatAuth)();
-    if (this.closed) return;
+    if (this.closed || attempt !== this.attempt) return;
     const socket = this.options.socket?.() ?? (new WebSocket(IRC_URL) as unknown as SocketLike);
     this.socket = socket;
+    // Until this socket is open nothing can be sent through it.
+    this.me = null;
     socket.onopen = () => {
       socket.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
       if (auth) {
@@ -105,7 +121,6 @@ export class TwitchChatClient {
         socket.send(`NICK justinfan${10_000 + Math.floor(Math.random() * 80_000)}`);
       }
       socket.send(`JOIN #${this.channel}`);
-      this.me = null;
       if (auth) this.me = { login: auth.login, displayName: auth.login, color: null, badges: [] };
     };
     socket.onmessage = (event) => {

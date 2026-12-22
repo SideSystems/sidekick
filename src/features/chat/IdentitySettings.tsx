@@ -29,6 +29,8 @@ import { roleBadgeIcon } from "./RoleBadges";
 import { SideKickBadgeSvg, sideKickBadgeTitle } from "@/features/badges/SideKickChatBadges";
 import { setOwnSideKickBadgeVisibility, useOwnSideKickBadges, type OwnSideKickBadge } from "@/features/badges/sidekickBadges";
 import { useLiveChat } from "./liveChat";
+import { TwitchIdentityPanel } from "./TwitchIdentityPanel";
+import { useTwitchSession } from "@/platforms/twitch/session";
 import { t } from "@/i18n";
 
 /**
@@ -43,7 +45,12 @@ export function IdentitySettings() {
   const myName = useSession((s) => s.user?.name ?? null);
   return (
     <Section title={t("Chat identity")}>
-      {!connected || userId === null ? (
+      {slug && !isKickKey(slug) ? (
+        <div className="flex flex-col gap-3">
+          <TwitchIdentityPanel channelKey={slug} />
+          {userId !== null && <OwnSideKickBadgesSection userId={userId} username={myName} />}
+        </div>
+      ) : !connected || userId === null ? (
         <p className="text-xs text-fog">
           {kickSessionPossible
             ? t("Sign in to kick.com (Account) to choose your badges and the colour of your name.")
@@ -85,7 +92,9 @@ export function IdentityButton({ slug, disabled }: { slug: string; disabled: boo
     };
   }, [open]);
 
-  if (!connected || userId === null) return null;
+  const kick = isKickKey(slug);
+  const twitchSignedIn = useTwitchSession((s) => s.phase === "signed-in");
+  if (kick ? !connected || userId === null : !twitchSignedIn) return null;
   return (
     <div ref={rootRef} className="-ml-2 shrink-0">
       <button
@@ -110,7 +119,7 @@ export function IdentityButton({ slug, disabled }: { slug: string; disabled: boo
           className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-[min(540px,70vh)] overflow-y-auto rounded-xl border border-seam-strong bg-graphite p-3 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_140ms_var(--ease-out-quick)]"
         >
           <p className="mb-2.5 text-[0.8125rem] font-semibold text-paper">{t("Chat identity")}</p>
-          <IdentityPanel slug={slug} userId={userId} />
+          {kick ? userId !== null && <IdentityPanel slug={slug} userId={userId} /> : <TwitchIdentityPanel channelKey={slug} />}
         </div>
       )}
     </div>

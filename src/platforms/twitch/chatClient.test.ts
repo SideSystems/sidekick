@@ -61,6 +61,18 @@ describe("TwitchChatClient", () => {
     expect(sockets[0]!.sent).toContain("NICK matysek69");
   });
 
+  it("sends nothing through a new connection that is not open yet", async () => {
+    const { client, sockets } = setup({ login: "matysek69", token: "T" });
+    await tick();
+    sockets[0]!.onopen?.();
+    client.reconnect();
+    await tick();
+    expect(sockets).toHaveLength(2);
+    await expect(client.send("hello")).resolves.toBe(false);
+    sockets[1]!.onopen?.();
+    await expect(client.send("hello")).resolves.toBe(true);
+  });
+
   it("reconnects on RECONNECT without repeating a message delivered again", async () => {
     const { sockets, last } = setup();
     await tick();
@@ -72,6 +84,21 @@ describe("TwitchChatClient", () => {
     sockets[1]!.onopen?.();
     sockets[1]!.receive(msg("1", "hello"), msg("2", "again"));
     expect(last().map((m) => m.id)).toEqual(["1", "2"]);
+  });
+
+  it("learns the user's new badges by joining again, on one connection however often it is asked", async () => {
+    const { client, sockets } = setup({ login: "anna", token: "T" });
+    await tick();
+    sockets[0]!.onopen?.();
+    sockets[0]!.receive("@badges=premium/1 :tmi.twitch.tv USERSTATE #xqc");
+    expect(client.self?.badges).toEqual(["premium/1"]);
+    client.reconnect();
+    client.reconnect();
+    await tick();
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.onopen?.();
+    sockets[1]!.receive("@badges=turbo/1 :tmi.twitch.tv USERSTATE #xqc");
+    expect(client.self?.badges).toEqual(["turbo/1"]);
   });
 
   it("removes a deleted message and a timed-out user's messages", async () => {

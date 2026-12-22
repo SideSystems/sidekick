@@ -87,8 +87,6 @@ export const part3: Readonly<Record<string, string>> = {
   "Line height": "Výška řádku",
   "Link your game account to receive rewards": "Propoj svůj herní účet, abys získal odměny",
   "Links only": "Jen odkazy",
-  "Links to imgur, ctrlv, Tenor, Giphy, Reddit, Discord and Twitter images":
-    "Odkazy na obrázky z imgur, ctrlv, Tenor, Giphy, Reddit, Discord a Twitter",
   "Listen again": "Poslechnout znovu",
   "Listen with almost no bandwidth": "Poslouchej skoro bez dat",
   "Listening now: {track} · {artist}{v3} ({progress})": "Právě hraje: {track} · {artist}{v3} ({progress})",

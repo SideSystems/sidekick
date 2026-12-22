@@ -5,7 +5,7 @@ const calls: Record<string, (args?: Record<string, unknown>) => unknown> = {};
 vi.mock("@/lib/ipc", () => ({ call: vi.fn(async (command: string, args?: Record<string, unknown>) => calls[command]?.(args)) }));
 vi.mock("@/lib/open", () => ({ openExternal: vi.fn(async () => undefined) }));
 
-const { useTwitchSession, startTwitchSignIn, helix, restoreTwitchSession } = await import("./session");
+const { useTwitchSession, startTwitchSignIn, cancelTwitchSignIn, helix, restoreTwitchSession } = await import("./session");
 
 describe("Twitch session", () => {
   beforeEach(() => {
@@ -35,6 +35,26 @@ describe("Twitch session", () => {
     calls.twitch_session = () => ({ login: "a", user_id: "1" });
     await restoreTwitchSession();
     expect(useTwitchSession.getState()).toMatchObject({ phase: "signed-in", login: "a" });
+  });
+
+  it("keeps the session from before when signing in again is cancelled", async () => {
+    calls.twitch_session = () => ({ login: "a", user_id: "1", scopes: ["chat:read"] });
+    useTwitchSession.setState({ phase: "pending", userCode: "ABCD", verificationUri: "https://www.twitch.tv/activate" }, true);
+    cancelTwitchSignIn();
+    await vi.waitFor(() => expect(useTwitchSession.getState()).toMatchObject({ phase: "signed-in", login: "a", scopes: ["chat:read"] }));
+  });
+
+  it("never says signed out when signing in again fails before the code", async () => {
+    calls.twitch_session = () => ({ login: "a", user_id: "1" });
+    calls.twitch_device_start = () => {
+      throw new KickError("network", "offline");
+    };
+    useTwitchSession.setState({ phase: "signed-in", login: "a", userId: "1" }, true);
+    const seen: string[] = [];
+    const stop = useTwitchSession.subscribe((s) => seen.push(s.phase));
+    await startTwitchSignIn();
+    await vi.waitFor(() => expect(seen).toEqual(["signed-in"]));
+    stop();
   });
 
   it("drops to signed out when Helix says the session is gone", async () => {

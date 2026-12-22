@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeMultiGrid, effectiveChatDock, resizeBetweenEdge } from "./multiLayout";
+import { computeMultiGrid, effectiveChatDock, resizeBetweenEdge, seamAt, shareAt } from "./multiLayout";
 import { DEFAULT_SPLIT } from "./multiStore";
 
 describe("effectiveChatDock", () => {
@@ -56,6 +56,24 @@ describe("computeMultiGrid", () => {
       { gridColumn: 2, gridRow: 1 },
       { gridColumn: 3, gridRow: 1 },
     ]);
+  });
+});
+
+describe("seams beside a docked chat", () => {
+  it("keeps the streams resizable with the chat at either side", () => {
+    const stack = computeMultiGrid("stack", 2, "right", DEFAULT_SPLIT, 340, true);
+    expect([stack.showColSeam, stack.showRowSeam]).toEqual([false, true]);
+    expect(stack.seamInset).toEqual({ left: 0, right: 348 });
+    const grid = computeMultiGrid("grid", 4, "left", DEFAULT_SPLIT, 340, true);
+    expect([grid.showColSeam, grid.showRowSeam]).toEqual([true, true]);
+    expect(grid.seamInset).toEqual({ left: 348, right: 0 });
+  });
+
+  it("puts the seam between the streams, not in the middle of the whole grid", () => {
+    // 1000 px, chat 340 at the left: the streams share 1000 - 348 - 24 = 628 px, so half of them ends at 360 + 314.
+    const inset = { left: 348, right: 0 };
+    expect(seamAt(0.5, inset)).toBe("calc(360px + (100% - 372px) * 0.5)");
+    expect(shareAt(674, 1000, inset)).toBeCloseTo(0.5, 5);
   });
 });
 

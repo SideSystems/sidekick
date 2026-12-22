@@ -12,6 +12,29 @@ export interface GridTrackLayout {
   /** Which inner resize seams between streams should be shown. */
   showColSeam: boolean;
   showRowSeam: boolean;
+  /** Pixels a chat docked at the side takes from the streams, for placing the seams. */
+  seamInset: SeamInset;
+}
+
+export interface SeamInset {
+  left: number;
+  right: number;
+}
+
+const NO_INSET: SeamInset = { left: 0, right: 0 };
+
+/** The grid's padding and gap (`p-2`, `gap-2`), for placing the grips on the seams between the tiles. */
+export const PAD_PX = 8;
+export const GAP_PX = 8;
+
+/** A share of the streams' part of the grid as a CSS position on the seam. */
+export function seamAt(share: number, { left, right }: SeamInset = NO_INSET): string {
+  return `calc(${left + PAD_PX + GAP_PX / 2}px + (100% - ${left + right + 2 * PAD_PX + GAP_PX}px) * ${share})`;
+}
+
+/** A pointer position in the grid back to a share: the inverse of `seamAt`. */
+export function shareAt(offset: number, size: number, { left, right }: SeamInset = NO_INSET): number {
+  return (offset - left - PAD_PX - GAP_PX / 2) / (size - left - right - 2 * PAD_PX - GAP_PX);
 }
 
 const two = (share: number) => `minmax(0,${share}fr) minmax(0,${1 - share}fr)`;
@@ -61,6 +84,7 @@ export function computeMultiGrid(
       effectiveDock,
       showColSeam: true,
       showRowSeam: true,
+      seamInset: NO_INSET,
     };
   }
 
@@ -80,6 +104,7 @@ export function computeMultiGrid(
         effectiveDock,
         showColSeam: false,
         showRowSeam: false,
+        seamInset: NO_INSET,
       };
     }
 
@@ -97,6 +122,7 @@ export function computeMultiGrid(
         effectiveDock,
         showColSeam: false,
         showRowSeam: false,
+        seamInset: NO_INSET,
       };
     }
 
@@ -115,6 +141,7 @@ export function computeMultiGrid(
         effectiveDock,
         showColSeam: false,
         showRowSeam: false,
+        seamInset: NO_INSET,
       };
     }
     const tiles: CSSProperties[] = [
@@ -133,6 +160,7 @@ export function computeMultiGrid(
       effectiveDock,
       showColSeam: false,
       showRowSeam: true,
+      seamInset: NO_INSET,
     };
   }
 
@@ -152,8 +180,9 @@ export function computeMultiGrid(
     tiles: shiftedTiles,
     chat: { gridColumn: chatCol, gridRow: streamRows > 1 ? `1 / span ${streamRows}` : 1 },
     effectiveDock,
-    showColSeam: false,
-    showRowSeam: false,
+    showColSeam: base.showColSeam,
+    showRowSeam: base.showRowSeam,
+    seamInset: effectiveDock === "left" ? { left: chatWidth + GAP_PX, right: 0 } : { left: 0, right: chatWidth + GAP_PX },
   };
 }
 
@@ -236,6 +265,7 @@ function baseStreamGrid(
         effectiveDock,
         showColSeam: false,
         showRowSeam: false,
+        seamInset: NO_INSET,
         streamColCount: 1,
         streamRowCount: 1,
       };
@@ -250,6 +280,7 @@ function baseStreamGrid(
       effectiveDock,
       showColSeam: false,
       showRowSeam: n === 2,
+      seamInset: NO_INSET,
       streamColCount: 1,
       streamRowCount: n,
     };
@@ -266,6 +297,7 @@ function baseStreamGrid(
       effectiveDock,
       showColSeam: true,
       showRowSeam: false,
+      seamInset: NO_INSET,
       streamColCount: 2,
       streamRowCount: rows,
     };
@@ -279,6 +311,7 @@ function baseStreamGrid(
       effectiveDock,
       showColSeam: false,
       showRowSeam: false,
+      seamInset: NO_INSET,
       streamColCount: 1,
       streamRowCount: 1,
     };
@@ -295,6 +328,7 @@ function baseStreamGrid(
       effectiveDock,
       showColSeam: true,
       showRowSeam: false,
+      seamInset: NO_INSET,
       streamColCount: 2,
       streamRowCount: 1,
     };
@@ -313,6 +347,7 @@ function baseStreamGrid(
     effectiveDock,
     showColSeam: true,
     showRowSeam: true,
+    seamInset: NO_INSET,
     streamColCount: 2,
     streamRowCount: 2,
   };

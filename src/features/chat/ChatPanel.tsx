@@ -226,6 +226,7 @@ export function ChatPanel({
                       )}
                     </div>
                     <ReplayChat
+                      slug={slug}
                       channelId={own.channelId ?? undefined}
                       wallAt={rewound.at}
                       clock={playerClock}

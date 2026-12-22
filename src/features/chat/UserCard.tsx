@@ -84,6 +84,7 @@ export function UserCard({
   username,
   anchor,
   messages,
+  canMention = true,
   onClose,
 }: {
   slug: string;
@@ -91,6 +92,8 @@ export function UserCard({
   anchor: DOMRect;
   /** This chat's messages, to show the user's latest. */
   messages: readonly ChatMessage[];
+  /** False where there is no message box to put the mention into (a recording). */
+  canMention?: boolean;
   onClose(): void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -355,15 +358,17 @@ export function UserCard({
 
         {muteError && <p className="px-4 pt-2 text-xs text-alert">{muteError}</p>}
         <div className="flex gap-1.5 px-4 pt-3">
-          <CardAction
-            onClick={() => {
-              insertIntoComposer(`@${username}`);
-              onClose();
-            }}
-          >
-            <AtSign className="size-3.5" />
-            {t("Mention")}
-          </CardAction>
+          {canMention && (
+            <CardAction
+              onClick={() => {
+                insertIntoComposer(`@${username}`);
+                onClose();
+              }}
+            >
+              <AtSign className="size-3.5" />
+              {t("Mention")}
+            </CardAction>
+          )}
           <CardAction
             onClick={() => toggleFriend(username)}
             active={friend}

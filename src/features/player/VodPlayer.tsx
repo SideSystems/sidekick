@@ -15,7 +15,7 @@ import { formatDuration } from "@/lib/format";
 import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
-import { savedPosition, savePosition } from "./resumePosition";
+import { resumePosition, savePosition } from "./resumePosition";
 import { pickLevel, type Quality, type QualityPreference } from "./hlsEngine";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { BigPictureSong } from "@/features/bigpicture/BigPictureSong";
@@ -58,6 +58,7 @@ export function VodPlayer({
   top,
   onVideo,
   resumeKey,
+  leftLive = 0,
   startAt,
   ownSound = false,
   duckable = !ownSound,
@@ -84,6 +85,8 @@ export function VodPlayer({
   onVideo?(video: HTMLVideoElement | null): void;
   /** Remembers where the viewer stopped under this key and starts from there next time (recordings, not clips). */
   resumeKey?: string;
+  /** Seconds in where the viewer left the live stream: the start of a recording not opened before. Read once. */
+  leftLive?: number;
   /** Seconds to start at instead of the remembered spot (a clip's moment). */
   startAt?: number;
 }) {
@@ -110,6 +113,9 @@ export function VodPlayer({
   const [waiting, setWaiting] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [leftLiveOnce] = useState(leftLive);
+  /** Where playback picked up, marked on the seek bar; 0 for none. */
+  const [resumedAt, setResumedAt] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -124,7 +130,8 @@ export function VodPlayer({
   useEffect(() => {
     if (!video) return;
     setFailed(false);
-    const start = startAt ?? (resumeKey ? savedPosition(resumeKey) : 0);
+    const start = startAt ?? (resumeKey ? resumePosition(resumeKey, leftLiveOnce) : 0);
+    setResumedAt(startAt === undefined ? start : 0);
     // A Twitch clip is a plain mp4. shortcut: one quality (the best), add a quality menu if anyone asks.
     if (isMp4(src)) {
       // Its CDN allows any origin: with CORS on, the audio enhancer can still hear it.
@@ -172,7 +179,7 @@ export function VodPlayer({
       setHls(null);
       setQualities([]);
     };
-  }, [video, src, attempt, resumeKey, startAt]);
+  }, [video, src, attempt, resumeKey, startAt, leftLiveOnce]);
 
   // Saved every ~5 s while playing, and on pause and leaving. Not before the video has really started, so the saved spot is not overwritten by 0.
   useEffect(() => {
@@ -402,7 +409,7 @@ export function VodPlayer({
           )}
         >
           {aboveSeek && <div className="mb-2.5 flex justify-end">{aboveSeek}</div>}
-          <SeekBar video={video} src={src} storyboard={storyboard} />
+          <SeekBar video={video} src={src} storyboard={storyboard} mark={resumedAt} />
           <div className="mt-1.5 flex items-center gap-1">
             <button type="button" className={ICON_BUTTON} onClick={togglePlay} aria-label={paused ? t("Play") : t("Pause")}>
               {paused ? (
@@ -525,7 +532,18 @@ function TimeLabel({ video }: { video: HTMLVideoElement }) {
 }
 
 /** Click or drag to seek; hovering shows the time under the pointer. */
-function SeekBar({ video, src, storyboard }: { video: HTMLVideoElement; src: string; storyboard: Storyboard | null }) {
+function SeekBar({
+  video,
+  src,
+  storyboard,
+  mark,
+}: {
+  video: HTMLVideoElement;
+  src: string;
+  storyboard: Storyboard | null;
+  /** Seconds where the viewer stopped last time; 0 for none. */
+  mark: number;
+}) {
   const bigPicture = useUi((s) => s.bigPicture);
   const { current, duration, bufferedEnd } = useMediaTime(video);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -598,6 +616,15 @@ function SeekBar({ video, src, storyboard }: { video: HTMLVideoElement; src: str
         <div className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${loaded * 100}%` }} />
         <div className="absolute inset-y-0 left-0 bg-signal" style={{ width: `${played * 100}%` }} />
       </div>
+      {mark > 0 && duration > 0 && (
+        <span
+          role="img"
+          aria-label={t("You stopped here")}
+          title={t("You stopped here")}
+          className="absolute h-3 w-1 -translate-x-1/2 rounded-full bg-paper shadow ring-1 ring-black/50"
+          style={{ left: `${Math.min(1, mark / duration) * 100}%` }}
+        />
+      )}
       <span
         className={cn(
           "pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-signal shadow transition-transform duration-100",

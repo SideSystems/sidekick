@@ -16,6 +16,7 @@ import { ClipModal } from "./ClipModal";
 import { ChannelAbout } from "./ChannelAbout";
 import { ChannelPanels } from "./ChannelPanels";
 import { useChannelClips, useChannelVideos } from "./channelMediaQueries";
+import { WatchedBar } from "./recordingParts";
 import { ClipRangePicker, type DateRange } from "./ClipRangePicker";
 import { useSession } from "@/features/auth/session";
 import { useWebChannel } from "./useWebChannel";
@@ -189,6 +190,7 @@ function VideoCard({ slug, video, now }: { slug: string; video: ChannelVideo; no
       thumbnailUrl={video.thumbnailUrl}
       fallbackThumbnailUrl={video.fallbackThumbnailUrl}
       duration={video.durationSeconds}
+      progress={<WatchedBar slug={slug} video={video} />}
       title={video.title}
       meta={[
         video.startedAt ? formatAgo(video.startedAt, now) : null,
@@ -392,6 +394,8 @@ type CardProps = {
   /** Marked "Subscribers only"; `locked` also covers the thumbnail with a lock (the viewer isn't a sub). */
   subOnly?: boolean;
   locked?: boolean;
+  /** How far the viewer got (WatchedBar), over the thumbnail. */
+  progress?: ReactNode;
 } & ({ href: string; onClick?: never } | { onClick(): void; href?: never });
 
 /** Thumbnail card for a video or clip; same hover language as the live cards. */
@@ -405,6 +409,7 @@ export function MediaCard({
   detail,
   subOnly = false,
   locked = false,
+  progress,
   href,
   onClick,
 }: CardProps) {
@@ -450,6 +455,7 @@ export function MediaCard({
             {formatDuration(duration)}
           </span>
         )}
+        {progress}
       </div>
       <div className="mt-2.5 min-w-0 text-left">
         <p

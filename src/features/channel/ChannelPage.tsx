@@ -25,6 +25,7 @@ import { useChatResize } from "./chatResize";
 import { ChannelHeader } from "./ChannelHeader";
 import { ChannelMedia } from "./ChannelMedia";
 import { useChannelVideos } from "./channelMediaQueries";
+import { LatestRecording } from "./recordingParts";
 import { useSettled } from "@/hooks/useSettled";
 import { useWebChannel } from "./useWebChannel";
 import { useChannel } from "./useChannel";
@@ -219,6 +220,7 @@ function OfflineBanner({ slug, name }: { slug: string; name: string }) {
           {name} {t("is offline")}
         </span>
       </div>
+      <LatestRecording key={slug} slug={slug} className="absolute bottom-3 left-5" />
     </div>
   );
 }

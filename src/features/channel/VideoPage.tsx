@@ -14,6 +14,8 @@ import { openClipCreator } from "@/features/clips/clipEditorStore";
 import { useKickSession } from "@/features/auth/kickSession";
 import { useChannelVideos, useStoryboard, useVideoSource } from "./channelMediaQueries";
 import { VodChat } from "./VodChat";
+import { RecordingThumbnail, WatchedBar } from "./recordingParts";
+import { leftLiveAt } from "@/features/player/resumePosition";
 import { useChannelIdentity } from "@/platforms/useChannelIdentity";
 import { useQuery } from "@tanstack/react-query";
 import { channelHref, isKickKey } from "@/lib/channelKey";
@@ -102,6 +104,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
                   src={source.src}
                   storyboard={storyboard}
                   resumeKey={String(video.id)}
+                  leftLive={leftLiveAt(slug, video)}
                   // Its own volume: changing it must not change the live stream playing in the mini player.
                   ownSound
                   duckable
@@ -231,22 +234,6 @@ function BackLink({ slug, name, compact = false }: { slug: string; name: string;
   );
 }
 
-function RowThumbnail({ video }: { video: ChannelVideo }) {
-  const [failed, setFailed] = useState(false);
-  const src = failed ? video.fallbackThumbnailUrl : video.thumbnailUrl;
-  return src ? (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      onError={() => setFailed(true)}
-      className="size-full object-cover"
-    />
-  ) : null;
-}
-
 function VideoRow({ slug, video, active, now }: { slug: string; video: ChannelVideo; active: boolean; now: number }) {
   return (
     <li>
@@ -256,7 +243,8 @@ function VideoRow({ slug, video, active, now }: { slug: string; video: ChannelVi
         className={cn("group flex gap-3 rounded-lg p-2 transition-colors duration-150", active ? "bg-signal-soft" : "hover:bg-hover")}
       >
         <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-raised">
-          <RowThumbnail video={video} />
+          <RecordingThumbnail video={video} />
+          <WatchedBar slug={slug} video={video} />
           {video.durationSeconds > 0 && (
             <span className="absolute right-1 bottom-1 rounded-[3px] bg-black/75 px-1 font-mono text-[0.625rem] text-paper tabular">
               {formatDuration(video.durationSeconds)}

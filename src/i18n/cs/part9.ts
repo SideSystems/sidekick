@@ -639,4 +639,7 @@ export const part9: Readonly<Record<string, string>> = {
   "Choose badges": "Vybrat odznaky",
   "When you're done, close the Twitch window.": "Až budeš mít vybráno, zavři okno Twitche.",
   "Couldn't open Twitch.": "Twitch se nepodařilo otevřít.",
+  "Continue watching": "Pokračovat ve sledování",
+  "Latest recording": "Poslední záznam",
+  "You stopped here": "Tady jsi skončil(a)",
 };

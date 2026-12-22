@@ -309,7 +309,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   // Watching counts on Kick (daily reward, drops) while the live stream plays; tracked natively.
   const tracking = isKick && session === "connected" && source.data?.live === true && !paused && !background;
   // Time watched, kept on this computer for SideKick Wrapped.
-  useWatchActivity(slug, source.data?.live === true && !paused && !background);
+  useWatchActivity(slug, source.data?.live === true && !paused && !background, () => engine?.position ?? null);
   useEffect(() => {
     if (!tracking) return;
     void call("watch_tracking", { slug }).catch(() => undefined);

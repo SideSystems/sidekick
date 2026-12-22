@@ -25,6 +25,7 @@ import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
 import { useChatResize } from "./chatResize";
 import { ChannelMedia } from "./ChannelMedia";
+import { LatestRecording } from "./recordingParts";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, usePlayerDropToMulti } from "@/features/multistream/channelDrag";
 import { t } from "@/i18n";
 
@@ -94,6 +95,7 @@ export function TwitchChannelPage({ login }: { login: string }) {
               >
                 <div className={cn("relative size-full overflow-hidden bg-black", !theater && "rounded-2xl ring-1 ring-white/[0.06]")}>
                   <PlayerSlot slug={key} />
+                  {offline && <LatestRecording key={key} slug={key} className="absolute bottom-5 left-5" />}
                   {!offline && (
                     <MultiDropOverlay id="player" current={{ key, name: identity?.name ?? name, avatarUrl: identity?.avatarUrl ?? null }} />
                   )}

@@ -28,12 +28,14 @@ pub fn is_channel_key(value: &str) -> bool {
 
 const ID_BASE: &str = "https://id.twitch.tv/oauth2";
 const HELIX_BASE: &str = "https://api.twitch.tv/helix";
-const SCOPES: &str = "user:read:follows chat:read chat:edit";
+const SCOPES: &str = "user:read:follows chat:read chat:edit user:read:emotes user:manage:chat_color";
 
 #[derive(Clone, serde::Serialize)]
 pub struct TwitchUser {
     login: String,
     user_id: String,
+    /// What this sign-in allows; one from an older version lacks the scopes added since.
+    scopes: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -101,7 +103,10 @@ async fn validate(state: &AppState, access: &str) -> AppResult<Option<TwitchUser
     }
     let body = response.json::<Value>().await?;
     match (body["login"].as_str(), body["user_id"].as_str()) {
-        (Some(login), Some(user_id)) => Ok(Some(TwitchUser { login: login.into(), user_id: user_id.into() })),
+        (Some(login), Some(user_id)) => {
+            let scopes = body["scopes"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect();
+            Ok(Some(TwitchUser { login: login.into(), user_id: user_id.into(), scopes }))
+        }
         _ => Err(AppError::InvalidResponse { message: "validate without login".into() }),
     }
 }
@@ -211,32 +216,61 @@ fn valid_helix_path(path: &str) -> bool {
     path.starts_with('/') && !path.contains("..") && path[1..].bytes().all(|b| b.is_ascii_lowercase() || b == b'/' || b == b'_')
 }
 
-/// A Helix GET as the signed-in user. A 401 refreshes once; when that fails too, the session is gone (`unauthorized`).
+/// A Helix GET as the signed-in user.
 #[tauri::command]
 pub async fn twitch_helix(state: State<'_, AppState>, path: String, query: Vec<(String, String)>) -> AppResult<Value> {
     if !valid_helix_path(&path) {
         return Err(AppError::invalid_request("not a Helix path"));
     }
+    let response = helix_request(&state, reqwest::Method::GET, &path, &query).await?;
+    response.json::<Value>().await.map_err(|e| AppError::InvalidResponse { message: e.without_url().to_string() })
+}
+
+/// One of Twitch's colour names (`hot_pink`) or `#RRGGBB`.
+fn valid_color(color: &str) -> bool {
+    match color.strip_prefix('#') {
+        Some(hex) => hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+        None => !color.is_empty() && color.len() <= 20 && color.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+    }
+}
+
+/// Changes the colour of the signed-in user's name in Twitch chat.
+#[tauri::command]
+pub async fn twitch_set_color(state: State<'_, AppState>, color: String) -> AppResult<()> {
+    if !valid_color(&color) {
+        return Err(AppError::invalid_request("not a chat color"));
+    }
+    let user = session().ok_or(AppError::Unauthorized)?.user;
+    // Helix answers a missing scope with 401, which would look like an expired session and sign the user out.
+    if !user.scopes.iter().any(|s| s == "user:manage:chat_color") {
+        return Err(AppError::Http { status: 403, detail: None });
+    }
+    helix_request(&state, reqwest::Method::PUT, "/chat/color", &[("user_id".into(), user.user_id), ("color".into(), color)]).await?;
+    Ok(())
+}
+
+/// A Helix request as the signed-in user. A 401 refreshes once; when that fails too, the session is gone (`unauthorized`).
+async fn helix_request(state: &AppState, method: reqwest::Method, path: &str, query: &[(String, String)]) -> AppResult<reqwest::Response> {
     for attempt in 0..2 {
         // No session in memory but a stored refresh token (an earlier refresh hit a network error): try it before giving up.
         let s = match session() {
             Some(s) => s,
-            None => match refresh(&state, None).await? {
+            None => match refresh(state, None).await? {
                 Some(_) => session().ok_or(AppError::Unauthorized)?,
                 None => return Err(AppError::Unauthorized),
             },
         };
         let response = state
             .http
-            .get(format!("{HELIX_BASE}{path}"))
-            .query(&query)
+            .request(method.clone(), format!("{HELIX_BASE}{path}"))
+            .query(query)
             .header("Client-Id", client_id()?)
             .bearer_auth(&s.access_token)
             .send()
             .await?;
         let status = response.status().as_u16();
         if status == 401 && attempt == 0 {
-            if refresh(&state, Some(&s.access_token)).await?.is_none() {
+            if refresh(state, Some(&s.access_token)).await?.is_none() {
                 return Err(AppError::Unauthorized);
             }
             continue;
@@ -248,7 +282,7 @@ pub async fn twitch_helix(state: State<'_, AppState>, path: String, query: Vec<(
         if !(200..300).contains(&status) {
             return Err(AppError::Http { status, detail: None });
         }
-        return response.json::<Value>().await.map_err(|e| AppError::InvalidResponse { message: e.without_url().to_string() });
+        return Ok(response);
     }
     Err(AppError::Unauthorized)
 }
@@ -353,6 +387,15 @@ mod tests {
         assert!(!valid_helix_path("/../oauth2"));
         assert!(!valid_helix_path("https://evil"));
         assert!(!valid_helix_path("/users?id=1"));
+    }
+
+    #[test]
+    fn colors_are_names_or_hex() {
+        assert!(valid_color("hot_pink"));
+        assert!(valid_color("#9146FF"));
+        assert!(!valid_color("#9146F"));
+        assert!(!valid_color("red&user_id=2"));
+        assert!(!valid_color(""));
     }
 
     #[test]

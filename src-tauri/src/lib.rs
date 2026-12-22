@@ -455,6 +455,7 @@ pub fn run() {
             twitch::twitch_sign_out,
             twitch::twitch_chat_token,
             twitch::twitch_helix,
+            twitch::twitch_set_color,
             twitch::twitch_vod_fetch,
             realtime_socket::realtime_open,
             realtime_socket::realtime_send,

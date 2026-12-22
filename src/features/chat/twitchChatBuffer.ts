@@ -120,6 +120,17 @@ export async function sendTwitchMessage(
   return true;
 }
 
+/** The badges Twitch shows next to the user's name in this open chat. */
+export function ownTwitchBadges(key: string): ChatBadge[] {
+  const chat = useOpenChats.getState().chats[key];
+  return chat?.client.self?.badges.flatMap((b) => chat.badge(b) ?? []) ?? [];
+}
+
+/** Puts a new name colour into the open chats, so the user's next message already has it. */
+export function applyOwnTwitchColor(color: string): void {
+  for (const chat of Object.values(useOpenChats.getState().chats)) chat.client.setColor(color);
+}
+
 /** Whether the Twitch chat of this channel can be written in now. */
 export function useCanSendTwitch(key: string): boolean {
   return useOpenChats((s) => s.chats[key] !== undefined) && useTwitchSession((s) => s.phase === "signed-in");

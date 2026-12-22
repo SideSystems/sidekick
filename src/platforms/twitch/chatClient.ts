@@ -50,6 +50,11 @@ export class TwitchChatClient {
     return this.me;
   }
 
+  /** The user changed their colour; Twitch itself tells only with their next message. */
+  setColor(color: string): void {
+    if (this.me) this.me = { ...this.me, color };
+  }
+
   get canSend(): boolean {
     return this.me !== null;
   }

@@ -628,5 +628,13 @@ export const part9: Readonly<Record<string, string>> = {
   "Stream sound while making a clip": "Zvuk streamu při tvorbě klipu",
   "The stream keeps playing with sound while you cut a clip. Also a button in the clip editor.":
     "Stream hraje dál se zvukem, zatímco stříháš klip. Přepneš to i tlačítkem v editoru klipu.",
-  "On Twitch, your badges and name colour are set on twitch.tv.": "Na Twitchi si odznaky a barvu jména nastavíš na twitch.tv.",
+  "Only Twitch Turbo and Prime can use a colour of their own.": "Vlastní barvu můžou mít jen uživatelé Twitch Turbo a Prime.",
+  "Your own (Turbo and Prime)": "Vlastní (Turbo a Prime)",
+  "To change the colour here, sign in to Twitch once more and allow it.":
+    "Abys tu mohl měnit barvu, přihlas se k Twitchi ještě jednou a povol to.",
+  "To see your sub emotes here, sign in to Twitch once more and allow it.":
+    "Abys tu viděl své sub emoty, přihlas se k Twitchi ještě jednou a povol to.",
+  "Twitch lets you choose badges only on its own site: in its chat, click the badge next to the message box.":
+    "Odznaky jde na Twitchi vybrat jen na jeho webu: v tamním chatu klikni na odznak u pole pro zprávu.",
+  "Choose badges on Twitch": "Vybrat odznaky na Twitchi",
 };

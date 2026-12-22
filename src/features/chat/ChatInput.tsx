@@ -1,6 +1,6 @@
 import { KEY_BASE, KEY_NEUTRAL, KEY_PRIMARY } from "@/components/buttonStyles";
 import { sendTwitchMessage } from "./twitchChatBuffer";
-import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
+import { startTwitchSignIn, useTwitchScope, useTwitchSession } from "@/platforms/twitch/session";
 import { parseChannelKey } from "@/lib/channelKey";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -59,7 +59,9 @@ import { useBotCommands } from "@/features/integrations/useBotCommands";
 import type { ChannelCommand } from "@/kick/thirdParty/botCommands";
 import { botCompletionFor } from "./botCompletion";
 import { completionAt, matchChatters, replaceRange, tabCompletionAt, type CompletionTarget } from "./composerText";
+import { EMOTES_SCOPE } from "@/platforms/twitch/userEmotes";
 import { IdentityButton } from "./IdentitySettings";
+import { TwitchReconnect } from "./TwitchIdentityPanel";
 import { QuickBar } from "./QuickBar";
 import { useLiveChat } from "./liveChat";
 import { optimisticMessage } from "./optimisticMessage";
@@ -523,6 +525,8 @@ function Composer({
     editor.setValue(text, caret);
   };
 
+  const canReadEmotes = useTwitchScope(EMOTES_SCOPE);
+  const needsEmoteScope = parseChannelKey(slug).platform === "twitch" && !canReadEmotes;
   const lookupEmote = (name: string) => catalog.kick.get(name) ?? catalog.words.get(name);
   /** Caret right after an emote converted while typing; the space typed next is already there. */
   const autoSpaceAt = useRef<number | null>(null);
@@ -937,7 +941,15 @@ function Composer({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="relative">
-      {pickerOpen && <EmotePicker onPick={insertEmote} onClose={() => setPickerOpen(false)} />}
+      {pickerOpen && (
+        <EmotePicker
+          onPick={insertEmote}
+          onClose={() => setPickerOpen(false)}
+          notice={
+            needsEmoteScope && <TwitchReconnect reason={t("To see your sub emotes here, sign in to Twitch once more and allow it.")} />
+          }
+        />
+      )}
       {sidePickerOpen && <SidePicker onPick={insertLink} onClose={() => setSidePickerOpen(false)} />}
       <ComposerImagePreview draft={draft} onSaveChange={setPendingSave} />
       {!lock && quickBar && <QuickBar onEmote={insertEmote} />}

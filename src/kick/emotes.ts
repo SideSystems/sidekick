@@ -49,7 +49,7 @@ export const SOURCE_LABELS: Record<EmoteSource, string> = {
 export interface EmoteCatalog {
   /** In picker order. */
   sets: EmoteSet[];
-  /** Word → emote for rendering plain text (7TV; channel beats global). */
+  /** Word → emote for rendering plain text (7TV; channel beats global; on Twitch also BTTV, FFZ and the viewer's own emotes). */
   words: ReadonlyMap<string, Emote>;
   /** Name → usable Kick emote, for turning typed names into tokens on send. */
   kick: ReadonlyMap<string, Emote>;
@@ -60,7 +60,7 @@ export interface EmoteCatalog {
 export const EMPTY_CATALOG: EmoteCatalog = { sets: [], words: new Map(), kick: new Map(), usable: [] };
 
 /** Word lookup priority: a channel's own emotes shadow global ones of the same name. */
-const WORD_PRIORITY: EmoteSource[] = ["7tv-channel", "7tv-global"];
+const WORD_PRIORITY: EmoteSource[] = ["7tv-channel", "7tv-global", "bttv", "ffz", "twitch"];
 
 export function buildCatalog(sets: readonly EmoteSet[]): EmoteCatalog {
   const words = new Map<string, Emote>();

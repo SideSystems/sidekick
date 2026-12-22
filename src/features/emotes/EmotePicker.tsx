@@ -132,7 +132,16 @@ export function usePanelPosition(anchorRef: RefObject<HTMLElement | null>) {
  * and a preview footer. Click to insert; Ctrl+click or right-click to
  * favourite. Locked sub emotes show, but can't be used — same as Kick's own picker.
  */
-export function EmotePicker({ onPick, onClose }: { onPick(emote: Emote): void; onClose(): void }) {
+export function EmotePicker({
+  onPick,
+  onClose,
+  notice,
+}: {
+  onPick(emote: Emote): void;
+  onClose(): void;
+  /** Shown above the emotes. */
+  notice?: ReactNode;
+}) {
   const catalog = useCatalog();
   const favorites = useEmoteUsage((s) => s.favorites);
   const used = useEmoteUsage((s) => s.used);
@@ -349,6 +358,7 @@ export function EmotePicker({ onPick, onClose }: { onPick(emote: Emote): void; o
               </button>
             </div>
 
+            {notice && <div className="border-t border-seam px-3 py-2">{notice}</div>}
             <div className="flex min-h-0 flex-1 border-t border-seam">
               {!results && (
                 // Sets down the side: scrolls with the wheel however many subs there are.

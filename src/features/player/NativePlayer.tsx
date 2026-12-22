@@ -26,6 +26,7 @@ import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
 import { bigPictureActive } from "@/features/bigpicture/bigPicture";
 import { playerVerticalNav, seekSeconds } from "@/features/bigpicture/playerNav";
 import { BigPictureOverlay } from "@/features/bigpicture/BigPictureOverlay";
+import { hotkeyPressed } from "@/app/hotkeys";
 import { useUi } from "@/app/ui";
 import { PlayerControls, useVideoFitClass } from "./PlayerControls";
 import { LatencyReducer, shouldChaseLatency } from "./latencyReducer";
@@ -514,7 +515,10 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const keyHandlerRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => undefined);
   keyHandlerRef.current = (event) => {
     const container = containerRef.current;
-    if (!container || mini || event.defaultPrevented || isTyping(event.target)) return;
+    if (!container || mini || isTyping(event.target)) return;
+    const hotkey = hotkeyPressed(event);
+    // The app stops what the web view does with Ctrl, Alt and F keys that are a shortcut (useGlobalShortcuts); they still count here.
+    if (event.defaultPrevented && !(hotkey && (event.ctrlKey || event.altKey || /^F\d/.test(event.key)))) return;
     const active = document.activeElement;
     const focused = active !== null && container.contains(active);
     const idle = active === null || active === document.body;
@@ -528,7 +532,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       bigPictureActive() && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.key.startsWith("Arrow");
     if (onControl && event.key.startsWith("Arrow") && bigPictureActive() && !ctrlArrow) return;
 
-    if (plain && (event.key === " " || event.key === "k") && !onControl) {
+    if ((plain && event.key === " " && !onControl) || hotkey === "play") {
       event.preventDefault();
       togglePlay();
     } else if ((plain || ctrlArrow) && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
@@ -541,12 +545,12 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       if (bigPictureActive() && event.target === container) {
         setTimeout(() => container.querySelector<HTMLElement>("[data-player-timeline]")?.focus(), 60);
       }
-    } else if (plain && event.key === "m") {
+    } else if (hotkey === "mute") {
       setChannelSound(slug, { muted: !muted });
       setOsd({ id: ++osdId.current, kind: "volume", volume, muted: !muted });
-    } else if (plain && event.key === "f") {
+    } else if (hotkey === "fullscreen") {
       toggleFullscreen();
-    } else if (event.key === "c" && event.altKey && fullscreen) {
+    } else if (hotkey === "chatOverVideo" && fullscreen) {
       event.preventDefault();
       toggleChatOverlay();
     } else {

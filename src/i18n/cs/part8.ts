@@ -146,8 +146,6 @@ export const part8: Readonly<Record<string, string>> = {
   Maximise: "Maximalizovat",
   Restore: "Obnovit z maximalizace",
   Forward: "Vpřed",
-  "Back (Alt+←)": "Zpět (Alt+←)",
-  "Forward (Alt+→)": "Vpřed (Alt+→)",
   "You are here": "Kde jsi",
   "Mod dashboard": "Moderátorský panel",
   live: "živě",

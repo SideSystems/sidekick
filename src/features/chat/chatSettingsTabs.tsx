@@ -531,27 +531,9 @@ const SHORTCUTS: Array<{ group: string; keys: Array<[string[], string]> }> = [
       [["/"], "Commands: /timeout /ban /unban /delete /clear"],
     ],
   },
-  {
-    group: "Player",
-    keys: [
-      [["Space"], "Play / pause"],
-      [["M"], "Mute"],
-      [["F"], "Fullscreen"],
-      [["Alt", "C"], "Chat over video (fullscreen)"],
-      [["T"], "Theatre mode"],
-    ],
-  },
-  {
-    group: "App",
-    keys: [
-      [["Ctrl", "K"], "Search"],
-      [["Ctrl", "L"], "Go to the message box"],
-      [["F11"], "Immersive mode"],
-      [["Ctrl", "Shift", "B"], "Big Picture mode"],
-    ],
-  },
 ];
 
+/** The chat's keys and clicks; the app's own shortcuts can be changed (HotkeySettings). */
 export function ShortcutsTab() {
   return SHORTCUTS.map(({ group, keys }) => (
     <Section key={group} title={group}>

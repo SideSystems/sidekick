@@ -42,6 +42,7 @@ import { useAllFollows } from "@/features/library/library";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { FollowSyncRail } from "@/features/library/FollowSyncNotice";
 import { updateSettings, useSettings } from "@/features/settings/settings";
+import { useHotkeyHint, type HotkeyId } from "./hotkeys";
 import { openSettings, useSettingsDialog } from "./ui";
 import { useHoleClip } from "@/features/player/videoHole";
 import { usePrefetchChannel } from "@/features/channel/prefetchChannel";
@@ -56,6 +57,7 @@ import { PendingDot } from "@/features/partners/PendingDot";
  * videos and clips.
  */
 export function Rail() {
+  const bigPictureHint = useHotkeyHint("bigPicture");
   const [location] = useLocation();
   const expanded = useSettings((s) => s.sidebarExpanded);
   const sidebarPlatform = useSettings((s) => s.sidebarPlatform);
@@ -145,41 +147,41 @@ export function Rail() {
     >
       <Brand expanded={expanded} />
       <div className="flex flex-col gap-1.5 px-3 pt-1 pb-3 [@media(max-height:820px)]:gap-0.5 [@media(max-height:820px)]:pt-0.5 [@media(max-height:820px)]:pb-1.5">
-        <RailLink href="/" label={t("Home")} shortcut="Ctrl+1" active={location === "/"} expanded={expanded}>
+        <RailLink href="/" label={t("Home")} hotkey="home" active={location === "/"} expanded={expanded}>
           <House className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
         <RailLink
           href="/browse"
           label={t("Browse")}
-          shortcut="Ctrl+2"
+          hotkey="browse"
           active={location === "/browse" || location.startsWith("/category/")}
           expanded={expanded}
         >
           <Compass animateOnHover animateOnTap className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
-        <RailLink href="/following" label={t("Following")} shortcut="Ctrl+3" active={location === "/following"} expanded={expanded}>
+        <RailLink href="/following" label={t("Following")} hotkey="following" active={location === "/following"} expanded={expanded}>
           <Heart animateOnHover animateOnTap className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
         <RailLink
           href="/multi"
           label={t("Multistream")}
-          shortcut="Ctrl+4"
+          hotkey="multi"
           active={location === "/multi"}
           expanded={expanded}
           className={multiHint ? "motion-safe:animate-[hint-glow_2.4s_steps(12)_infinite]" : undefined}
         >
           <LayoutGrid className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
-        <RailLink href="/reels" label={t("Reels")} shortcut="Ctrl+6" active={location === "/reels"} expanded={expanded}>
+        <RailLink href="/reels" label={t("Reels")} hotkey="reels" active={location === "/reels"} expanded={expanded}>
           <Clapperboard animateOnHover animateOnTap className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
-        <RailLink href="/events" label={t("Events")} shortcut="Ctrl+5" active={location.startsWith("/events")} expanded={expanded}>
+        <RailLink href="/events" label={t("Events")} hotkey="events" active={location.startsWith("/events")} expanded={expanded}>
           <Ticket className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
         <RailLink
           href="/partners"
           label={t("SideKick Partners")}
-          shortcut="Ctrl+7"
+          hotkey="partners"
           active={location.startsWith("/partners")}
           expanded={expanded}
         >
@@ -259,7 +261,7 @@ export function Rail() {
           type="button"
           onClick={toggleBigPicture}
           aria-label={t("Big Picture")}
-          title={t("Big Picture mode (Ctrl+Shift+B)")}
+          title={t("Big Picture mode") + bigPictureHint}
           data-tip-side="right"
           className={cn(FOOT_BUTTON, expanded ? "w-full" : "w-10", "text-fog hover:bg-hover hover:text-paper")}
         >
@@ -572,6 +574,7 @@ const FOOT_BUTTON =
 
 /** The top of the sidebar, level with the toolbar: the collapse button and the wordmark. Part of the window's title bar. */
 function Brand({ expanded }: { expanded: boolean }) {
+  const sidebarHint = useHotkeyHint("sidebar");
   return (
     <div data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-1 px-3">
       <button
@@ -579,7 +582,7 @@ function Brand({ expanded }: { expanded: boolean }) {
         onClick={() => updateSettings({ sidebarExpanded: !expanded })}
         aria-label={expanded ? t("Collapse the sidebar") : t("Expand the sidebar")}
         aria-expanded={expanded}
-        title={`${expanded ? t("Collapse the sidebar") : t("Expand the sidebar")} (Ctrl+B)`}
+        title={`${expanded ? t("Collapse the sidebar") : t("Expand the sidebar")}${sidebarHint}`}
         data-tip-side="right"
         className="flex size-10 shrink-0 items-center justify-center rounded-lg text-mist transition-colors duration-150 hover:bg-hover hover:text-paper"
       >
@@ -602,7 +605,7 @@ function Brand({ expanded }: { expanded: boolean }) {
 function RailLink({
   href,
   label,
-  shortcut,
+  hotkey,
   active,
   expanded,
   className,
@@ -610,19 +613,20 @@ function RailLink({
 }: {
   href: string;
   label: string;
-  shortcut: string;
+  hotkey: HotkeyId;
   active: boolean;
   expanded: boolean;
   className?: string;
   children: ReactNode;
 }) {
+  const hint = useHotkeyHint(hotkey);
   return (
     <Link
       href={href}
       aria-label={label}
       aria-current={active ? "page" : undefined}
       data-rail-link={expanded ? "wide" : "narrow"}
-      title={`${label} (${shortcut})`}
+      title={label + hint}
       data-tip-side="right"
       className={cn(
         "flex h-10 items-center gap-3 rounded-lg px-[10.5px] text-[0.8125rem] font-medium whitespace-nowrap transition-colors duration-150 [@media(max-height:820px)]:h-8 [@media(max-height:820px)]:px-[11.5px]",

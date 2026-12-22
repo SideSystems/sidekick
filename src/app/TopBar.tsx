@@ -22,6 +22,7 @@ import { KickMark } from "@/components/PlatformMark";
 import { SocialIcon } from "@/components/SocialIcon";
 import { holeClip } from "@/features/player/videoHole";
 import { crumbsFor, pageUrlFor } from "./crumbs";
+import { hotkeyParts, useHotkey, useHotkeyHint } from "./hotkeys";
 import { useTabs } from "@/features/tabs/tabs";
 
 const TabStrip = lazy(() => import("./TabStrip").then((m) => ({ default: m.TabStrip })));
@@ -43,6 +44,7 @@ const NAV_BUTTON =
  * their words, and at last the search is an icon. The left side always keeps room for its buttons.
  */
 export function TopBar() {
+  const searchKeys = useHotkey("search");
   const tabbed = useTabs((s) => s.tabs.length > 1);
   const art = useSettings((s) => (s.themeArt ? s.theme : "kick"));
   const welcome = art === "gta6";
@@ -75,10 +77,15 @@ export function TopBar() {
           >
             <Search animateOnHover animateOnTap className="size-4 shrink-0 transition-colors group-hover:text-signal" />
             <span className="flex-1 truncate text-left @max-[100px]/search:hidden">{t("Search channels, streams, categories")}</span>
-            <span className="flex items-center gap-1 @max-[340px]/search:hidden" aria-label={t("Ctrl+K")}>
-              <kbd className={KEYCAP}>{t("Ctrl")}</kbd>
-              <kbd className={KEYCAP}>K</kbd>
-            </span>
+            {searchKeys && (
+              <span className="flex items-center gap-1 @max-[340px]/search:hidden">
+                {hotkeyParts(searchKeys).map((key) => (
+                  <kbd key={key} className={KEYCAP}>
+                    {key}
+                  </kbd>
+                ))}
+              </span>
+            )}
           </button>
         </div>
         <div data-tauri-drag-region className="flex h-full items-center justify-end gap-2">
@@ -121,6 +128,8 @@ type NavigationApi = EventTarget & { canGoBack: boolean; canGoForward: boolean }
 const navigation = (window as Window & { navigation?: NavigationApi }).navigation;
 
 function History() {
+  const backHint = useHotkeyHint("back");
+  const forwardHint = useHotkeyHint("forward");
   const [location] = useLocation();
   const [, rerender] = useState(0);
   useEffect(() => {
@@ -140,7 +149,7 @@ function History() {
         onClick={() => history.back()}
         disabled={navigation ? !navigation.canGoBack : false}
         aria-label={t("Back")}
-        title={t("Back (Alt+←)")}
+        title={t("Back") + backHint}
         className={NAV_BUTTON}
       >
         <ArrowLeft className="size-[17px]" />
@@ -150,7 +159,7 @@ function History() {
         onClick={() => history.forward()}
         disabled={navigation ? !navigation.canGoForward : false}
         aria-label={t("Forward")}
-        title={t("Forward (Alt+→)")}
+        title={t("Forward") + forwardHint}
         className={NAV_BUTTON}
       >
         <ArrowRight className="size-[17px]" />

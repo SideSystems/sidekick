@@ -16,7 +16,6 @@ export const part2: Readonly<Record<string, string>> = {
   Ctrl: "Ctrl",
   "Ctrl+click or right-click an emote in the picker to favourite it": "Ctrl+klik nebo pravý klik na emote ve výběru ho přidá do oblíbených",
   "Ctrl+click repeat": "Opakování při Ctrl+kliku",
-  "Ctrl+K": "Ctrl+K",
   Custom: "Vlastní",
   "Cut a clip while you watch, no website needed": "Vystřihni klip během sledování, bez webu",
   "Cut one while you watch": "Vystřihni ho při sledování",

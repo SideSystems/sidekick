@@ -61,6 +61,7 @@ import { ErrorPagesSection } from "./ErrorPagesSection";
 import { TestEventsSections } from "./TestEventsPage";
 import { LANGUAGES } from "@/i18n";
 import { canFollowStream } from "@/features/player/streamFlow";
+import { HotkeySettings } from "./HotkeySettings";
 import { LatencyReserveSetting } from "./LatencyReserveSetting";
 import { updateSettings, useSettings } from "./settings";
 import { ChoiceSetting, PercentSetting, Section, Toggle } from "./controls";
@@ -297,7 +298,12 @@ const APP_TABS: SettingsTab[] = [
       />
     </Section>
   )),
-  card("shortcuts", "Shortcuts", Keyboard, () => <ShortcutsTab />),
+  card("shortcuts", "Shortcuts", Keyboard, () => (
+    <>
+      <HotkeySettings />
+      <ShortcutsTab />
+    </>
+  )),
   card("playback", "Playback", MonitorPlay, () => (
     <Section title={t("Playback")}>
       <Toggle setting="autoplay" label={t("Start streams automatically")} />
@@ -563,7 +569,7 @@ const KEYWORDS: Record<string, string> = {
   notifications: "live notify notifications sound favorites",
   favorites: "favorites favourite star pin order sidebar drag sort rearrange channels",
   "hidden-channels": "hidden hide channels streamers sidebar unhide show right click",
-  shortcuts: "keys keyboard hotkeys shift ctrl click reply copy message",
+  shortcuts: "keys keyboard hotkeys bind change theatre mute fullscreen moderator dashboard shift ctrl click reply copy message",
   playback:
     "clip preview hover stream sound mute autoplay low latency ambient glow embedded player video size fit zoom fill crop stretch aspect media keys spotify play pause",
   performance: "decode hardware software gpu cpu video rendering amd black screen flicker acceleration graphics",

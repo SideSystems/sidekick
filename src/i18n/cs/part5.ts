@@ -123,7 +123,6 @@ export const part5: Readonly<Record<string, string>> = {
     "Video je skryté a načítá se nízká kvalita, aby se šetřila data a CPU.",
   "The whole screen, like a TV app": "Celá obrazovka, jako televizní aplikace",
   "Theatre mode": "Divadelní režim",
-  "Theatre mode (T)": "Divadelní režim (T)",
   "There is no channel called {slug}.": "Kanál s názvem {slug} neexistuje.",
   "There is no sound to listen to yet.": "Zatím není co poslouchat.",
   "These apply to Big Picture only. The normal chat keeps its own settings.":

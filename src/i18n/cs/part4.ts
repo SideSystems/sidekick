@@ -232,7 +232,6 @@ export const part4: Readonly<Record<string, string>> = {
   "Saving…": "Ukládám…",
   "Scroll up for older messages": "Posuň nahoru pro starší zprávy",
   Search: "Hledat",
-  "Search (Ctrl+K)": "Hledat (Ctrl+K)",
   "Search a channel to raid": "Vyhledej kanál pro raid",
   "Search banned users": "Hledat zabanované uživatele",
   "Search commands": "Hledat příkazy",

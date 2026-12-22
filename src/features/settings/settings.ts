@@ -282,6 +282,8 @@ const SettingsSchema = z.object({
   /** Leaving a stream keeps it playing in a floating mini player. */
   miniPlayer: z.boolean(),
   /** The mini player snaps to a corner of the window; width in px (16:9). */
+  /** Shortcuts the user changed (app/hotkeys.ts): the action's id and its keys, null = none. */
+  hotkeys: z.record(z.string(), z.string().nullable()),
   miniPlayerLayout: z.object({
     corner: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]),
     width: z.number().min(240).max(960),
@@ -473,6 +475,7 @@ const DEFAULT_SETTINGS: Settings = {
   themeArt: true,
   miniPlayer: true,
   miniPlayerLayout: DEFAULT_MINI_PLAYER_LAYOUT,
+  hotkeys: {},
 };
 
 const STORAGE_KEY = "settings";

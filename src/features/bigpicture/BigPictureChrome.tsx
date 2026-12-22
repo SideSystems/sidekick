@@ -7,6 +7,7 @@ import { useSession } from "@/features/auth/session";
 import { useKicksBalance } from "@/features/chat/useKicksBalance";
 import { KEY_BASE, KEY_NEUTRAL } from "@/components/buttonStyles";
 import { cn } from "@/lib/cn";
+import { hotkeyParts, useHotkey, useHotkeyHint, type HotkeyId } from "@/app/hotkeys";
 import { openSettings, setPaletteOpen } from "@/app/ui";
 import { useNotifications } from "@/features/notifications/notifications";
 import { useDailyReward } from "@/features/notifications/useDailyReward";
@@ -82,6 +83,9 @@ function Tabs({ current }: { current: number }) {
 
 /** The tab bar of Big Picture: replaces the top bar and the sidebar. */
 export function BigPictureBar() {
+  const searchHint = useHotkeyHint("search");
+  const searchKeys = useHotkey("search");
+  const leaveHint = useHotkeyHint("bigPicture");
   const [location] = useLocation();
   const [hub, setHub] = useState<HubKind | null>(null);
   // The regular top bar is not shown here, so the bar keeps the daily reward watched and its alert coming.
@@ -106,16 +110,21 @@ export function BigPictureBar() {
         type="button"
         data-bp-search-pill
         aria-label={t("Search")}
-        title={t("Search (Ctrl+K)")}
+        title={t("Search") + searchHint}
         onClick={() => setPaletteOpen(true)}
         className="flex h-12 w-[clamp(14rem,26vw,32rem)] items-center gap-3.5 rounded-xl bg-graphite px-5 text-left text-base text-fog ring-1 ring-white/[0.07] hover:text-paper hover:ring-white/20"
       >
         <SearchIcon className="size-5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{t("Search channels, streams, categories")}</span>
-        <span className="flex shrink-0 gap-1" aria-hidden>
-          <kbd className={KEYCAP}>{t("Ctrl")}</kbd>
-          <kbd className={KEYCAP}>K</kbd>
-        </span>
+        {searchKeys && (
+          <span className="flex shrink-0 gap-1" aria-hidden>
+            {hotkeyParts(searchKeys).map((key) => (
+              <kbd key={key} className={KEYCAP}>
+                {key}
+              </kbd>
+            ))}
+          </span>
+        )}
       </button>
       <div className="flex items-center gap-3 justify-self-end">
         <You onOpen={() => setHub("profile")} />
@@ -153,7 +162,7 @@ export function BigPictureBar() {
         <button
           type="button"
           aria-label={t("Leave Big Picture")}
-          title={t("Leave Big Picture (Ctrl+Shift+B)")}
+          title={t("Leave Big Picture") + leaveHint}
           onClick={() => void setBigPicture(false)}
           className={cn(
             "flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-mist hover:text-paper",
@@ -225,7 +234,6 @@ const HINTS: Record<Place, [string[], string][]> = {
   chat: [
     [["↑", "↓"], "Messages"],
     [["R", "C", "M"], "Reply · copy · mute"],
-    [["Ctrl", "L"], "Write"],
     [["Tab"], "Video"],
   ],
   typing: [
@@ -238,6 +246,12 @@ const HINTS: Record<Place, [string[], string][]> = {
     [["Esc"], "Close"],
   ],
 };
+
+/** The hint of a shortcut that can be changed; nothing when it has no keys. */
+function HotkeyHint({ id, label }: { id: HotkeyId; label: string }) {
+  const keys = useHotkey(id);
+  return keys && <Hint keys={hotkeyParts(keys)} label={label} />;
+}
 
 /** After this long without a key, the strip fades back so it does not take the eye. */
 const HINTS_IDLE_MS = 4_000;
@@ -279,11 +293,12 @@ export function BigPictureHints() {
       {hints.map(([keys, label]) => (
         <Hint key={label} keys={keys} label={label} />
       ))}
+      {place === "chat" && <HotkeyHint id="messageBox" label={t("Write")} />}
       {onTab && place !== "dialog" && <Hint keys={["Q", "E"]} label={t("Tabs")} />}
       {location !== "/" && place !== "typing" && place !== "dialog" && <Hint keys={["Esc"]} label={t("Back")} />}
-      {place !== "typing" && <Hint keys={["Ctrl", "K"]} label={t("Search")} />}
+      {place !== "typing" && <HotkeyHint id="search" label={t("Search")} />}
       <span className="ml-auto">
-        <Hint keys={["Ctrl", "Shift", "B"]} label={t("Leave Big Picture")} />
+        <HotkeyHint id="bigPicture" label={t("Leave Big Picture")} />
       </span>
     </footer>
   );

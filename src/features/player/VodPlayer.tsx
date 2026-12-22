@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useAudioEnhancer } from "./audioEnhancer";
+import { hotkeyPressed } from "@/app/hotkeys";
 import { useUi } from "@/app/ui";
 import { playerVerticalNav, seekSeconds } from "@/features/bigpicture/playerNav";
 import Hls, { ErrorTypes, Events } from "hls.js";
@@ -298,7 +299,8 @@ export function VodPlayer({
       }
     }
     if (!video || event.target !== event.currentTarget) return;
-    if (event.key === " " || event.key === "k") {
+    const hotkey = hotkeyPressed(event);
+    if (event.key === " " || hotkey === "play") {
       event.preventDefault();
       togglePlay();
     } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -309,10 +311,10 @@ export function VodPlayer({
       setOsd({ id: ++osdId.current, kind: "seek", seconds: step });
       // Big Picture: winding the time moves to the seek bar, which then stays on screen while you keep going.
       if (bigPicture) containerRef.current?.querySelector<HTMLElement>("[data-player-timeline]")?.focus();
-    } else if (event.key === "m") {
+    } else if (hotkey === "mute") {
       setSound(volume, !muted);
       setOsd({ id: ++osdId.current, kind: "volume", volume, muted: !muted });
-    } else if (event.key === "f") {
+    } else if (hotkey === "fullscreen") {
       toggleFullscreen();
     }
     revealControls();

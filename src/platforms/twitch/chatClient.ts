@@ -110,6 +110,8 @@ export class TwitchChatClient {
     if (this.closed || attempt !== this.attempt) return;
     const socket = this.options.socket?.() ?? (new WebSocket(IRC_URL) as unknown as SocketLike);
     this.socket = socket;
+    // Until this socket is open nothing can be sent through it.
+    this.me = null;
     socket.onopen = () => {
       socket.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
       if (auth) {
@@ -119,7 +121,6 @@ export class TwitchChatClient {
         socket.send(`NICK justinfan${10_000 + Math.floor(Math.random() * 80_000)}`);
       }
       socket.send(`JOIN #${this.channel}`);
-      this.me = null;
       if (auth) this.me = { login: auth.login, displayName: auth.login, color: null, badges: [] };
     };
     socket.onmessage = (event) => {

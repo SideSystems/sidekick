@@ -2,7 +2,7 @@ import { KEY_BASE, KEY_NEUTRAL, KEY_PRIMARY } from "@/components/buttonStyles";
 import { sendTwitchMessage } from "./twitchChatBuffer";
 import { startTwitchSignIn, useTwitchScope, useTwitchSession } from "@/platforms/twitch/session";
 import { parseChannelKey } from "@/lib/channelKey";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CornerUpLeft, Images, ShieldCheck, Smile } from "lucide-react";
 import { ArrowUp } from "@/components/animate-ui/icons/arrow-up";
@@ -125,6 +125,8 @@ export function ChatInput({
   // A Twitch channel: the composer needs the Twitch sign-in, not Kick's.
   const twitch = parseChannelKey(slug).platform === "twitch";
   const twitchPhase = useTwitchSession((s) => s.phase);
+  // Kept here: signing in again takes the composer away for a while, and what was typed must still be there after.
+  const savedDraft = useRef("");
   const canWrite = twitch ? twitchPhase === "signed-in" : phase === "signed_in";
 
   return (
@@ -137,6 +139,7 @@ export function ChatInput({
       {canWrite && !twitch && lock?.permanent && <UnbanAppeal slug={slug} />}
       {canWrite ? (
         <Composer
+          savedDraft={savedDraft}
           slug={slug}
           broadcasterUserId={identity?.userId ?? null}
           rules={rules}
@@ -346,6 +349,7 @@ interface Completion {
 }
 
 function Composer({
+  savedDraft,
   broadcasterUserId,
   rules,
   refreshRules,
@@ -358,6 +362,8 @@ function Composer({
   slug,
 }: {
   slug: string;
+  /** The text to start with, kept up to date with what is typed. */
+  savedDraft: RefObject<string>;
   quickBar: boolean;
   /** Timed out or banned in this chat. */
   lock: ChatBan | null;
@@ -374,7 +380,13 @@ function Composer({
 }) {
   const catalog = useCatalog();
   const editorRef = useRef<EmoteEditorHandle>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(savedDraft.current);
+  useEffect(() => {
+    if (savedDraft.current) editorRef.current?.setValue(savedDraft.current, savedDraft.current.length);
+  }, [savedDraft]);
+  useEffect(() => {
+    savedDraft.current = draft;
+  }, [draft, savedDraft]);
   const [error, setError] = useState<string | null>(null);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { ViewerCount } from "@/components/LiveSignal";
 import { usePlaybackStats } from "@/features/player/playbackStats";
 import { twitchAdHandler, usePlaybackSource } from "@/features/player/playbackSource";
 import { parseChannelKey } from "@/lib/channelKey";
@@ -41,6 +42,7 @@ const RAN_DRY_S = 0.5;
  */
 export function MultiPlayer({
   slug,
+  viewers,
   sound,
   onSound,
   quality,
@@ -51,6 +53,8 @@ export function MultiPlayer({
   compact = true,
 }: {
   slug: string;
+  /** Shown in fullscreen, where the tile's own label with the count is not. */
+  viewers?: number;
   sound: { volume: number; muted: boolean };
   onSound(volume: number, muted: boolean): void;
   quality: QualityPreference;
@@ -415,6 +419,11 @@ export function MultiPlayer({
             {reconnecting && <span className="text-xs text-mist">{t("Reconnecting…")}</span>}
           </div>
         )
+      )}
+      {fullscreen && viewers !== undefined && !offline && (
+        <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-black/65 px-2 py-0.5">
+          <ViewerCount viewers={viewers} className="font-medium text-paper" />
+        </span>
       )}
       {ad && !offline && (
         <span className="pointer-events-none absolute top-2 right-2 rounded-md bg-amber px-1.5 py-0.5 text-2xs font-semibold text-black">

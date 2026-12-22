@@ -61,6 +61,18 @@ describe("TwitchChatClient", () => {
     expect(sockets[0]!.sent).toContain("NICK matysek69");
   });
 
+  it("sends nothing through a new connection that is not open yet", async () => {
+    const { client, sockets } = setup({ login: "matysek69", token: "T" });
+    await tick();
+    sockets[0]!.onopen?.();
+    client.reconnect();
+    await tick();
+    expect(sockets).toHaveLength(2);
+    await expect(client.send("hello")).resolves.toBe(false);
+    sockets[1]!.onopen?.();
+    await expect(client.send("hello")).resolves.toBe(true);
+  });
+
   it("reconnects on RECONNECT without repeating a message delivered again", async () => {
     const { sockets, last } = setup();
     await tick();

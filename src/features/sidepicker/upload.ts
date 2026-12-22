@@ -11,36 +11,33 @@ export interface UploadResult {
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
-function activePreset() {
-  return useSettings.getState().uploaderPreset;
-}
+type Uploader = ReturnType<typeof uploader>;
 
-async function invokeUpload(bytes: Uint8Array, filename: string, mime: string): Promise<UploadResult> {
-  if (bytes.byteLength === 0) throw new Error(t("File is empty."));
-  if (bytes.byteLength > MAX_BYTES) throw new Error(t("File is too large (max 50 MB)."));
+/** The uploader as set now. Read once per upload: what is sent is prepared for it, and the setting may change meanwhile. */
+function uploader() {
   const s = useSettings.getState();
-  const meta = {
-    preset: activePreset(),
-    filename,
-    mime,
+  return {
+    preset: s.uploaderPreset,
     customUrl: s.uploaderCustomUrl,
     customFormField: s.uploaderCustomField || "file",
     customAuthHeader: s.uploaderCustomHeader,
     customJsonPath: s.uploaderCustomJsonPath,
   };
+}
+
+/** Uploads the bytes and returns the share link. */
+async function upload(to: Uploader, bytes: Uint8Array, filename: string, mime: string): Promise<string> {
+  if (bytes.byteLength === 0) throw new Error(t("File is empty."));
+  if (bytes.byteLength > MAX_BYTES) throw new Error(t("File is too large (max 50 MB)."));
+  const meta = { ...to, filename, mime };
   try {
-    return await invoke<UploadResult>("upload_media", bytes, {
+    const result = await invoke<UploadResult>("upload_media", bytes, {
       headers: { "x-upload-meta": encodeURIComponent(JSON.stringify(meta)) },
     });
+    return result.link;
   } catch (error) {
     throw toKickError(error);
   }
-}
-
-/** Uploads PNG bytes using the configured uploader (kappalol.com, ctrlv.cz or custom) and returns the share link. */
-export async function uploadImageBytes(bytes: Uint8Array, filename = "image.png", mime = "image/png"): Promise<string> {
-  const result = await invokeUpload(bytes, filename, mime);
-  return result.link;
 }
 
 /** Any picture the browser can decode, re-encoded: as PNG (what ctrlv.cz takes) or another type. Nothing but the picture is kept. */
@@ -54,38 +51,43 @@ async function reencoded(image: Blob, type = "image/png"): Promise<Uint8Array> {
   return new Uint8Array(await (await canvas.convertToBlob({ type, quality: 0.95 })).arrayBuffer());
 }
 
+/** The file's bytes for kappalol.com or a custom uploader: as they are, but a JPEG for kappalol.com loses its metadata. */
+async function originalBytes(to: Uploader, file: Blob, mime: string): Promise<Uint8Array> {
+  // The link is public and a photo's JPEG often says where it was taken.
+  if (to.preset === "kappalol" && mime === "image/jpeg") return reencoded(file, mime);
+  if (file.size > MAX_BYTES) throw new Error(t("File is too large (max 50 MB)."));
+  return new Uint8Array(await file.arrayBuffer());
+}
+
 /**
  * Uploads a pasted or dropped image/video file with the configured uploader.
  * Keeps original GIF/WebP/video bytes on kappalol.com and custom uploaders; converts to PNG for ctrlv.cz
  * and strips a JPEG's metadata for kappalol.com.
  */
 export async function uploadMediaFile(file: File | Blob, fallbackName = "upload"): Promise<string> {
-  const preset = activePreset();
+  const to = uploader();
   const mime = file.type || "image/png";
   const name = "name" in file && file.name ? file.name : fallbackName;
-  if (preset === "ctrlv") {
+  if (to.preset === "ctrlv") {
     if (mime.startsWith("video/")) {
       throw new Error(t("ctrlv.cz only supports images. Switch uploader to kappalol.com in Settings to upload videos."));
     }
     const png = mime === "image/png" ? new Uint8Array(await file.arrayBuffer()) : await reencoded(file);
-    return uploadImageBytes(png, "image.png", "image/png");
+    return upload(to, png, "image.png", "image/png");
   }
-  // The link is public and a photo's JPEG often says where it was taken.
-  const strip = preset === "kappalol" && mime === "image/jpeg";
-  const bytes = strip ? await reencoded(file, mime) : new Uint8Array(await file.arrayBuffer());
-  return uploadImageBytes(bytes, name, mime);
+  return upload(to, await originalBytes(to, file, mime), name, mime);
 }
 
 /** Copies a Discord attachment picture to the configured uploader (its own links expire) and returns the share link. */
 export async function reuploadDiscordImage(url: string): Promise<string> {
-  const bytes = new Uint8Array(await call<ArrayBuffer>("fetch_discord_image", { url }));
-  const preset = activePreset();
-  if (preset === "ctrlv") {
-    return uploadImageBytes(await reencoded(new Blob([bytes])), "discord.png", "image/png");
+  const image = new Blob([await call<ArrayBuffer>("fetch_discord_image", { url })]);
+  const to = uploader();
+  if (to.preset === "ctrlv") {
+    return upload(to, await reencoded(image), "discord.png", "image/png");
   }
   const ext = /\.(png|jpe?g|webp|gif)(?:\?|$)/i.exec(url)?.[1]?.toLowerCase() ?? "png";
   const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`;
-  return uploadImageBytes(new Uint8Array(bytes), `discord.${ext}`, mime);
+  return upload(to, await originalBytes(to, image, mime), `discord.${ext}`, mime);
 }
 
 /** FNV-1a over the bytes: tells a picture that is still in the clipboard from a new one. */
@@ -99,12 +101,12 @@ let lastClipboard: { key: string; link: string } | null = null;
 
 /** Uploads a picture from the clipboard; the same picture again (opening the dialog twice) gives its first link. */
 export async function uploadClipboardImage(image: Blob): Promise<string> {
-  const preset = activePreset();
-  const bytes = preset === "ctrlv" ? await reencoded(image) : new Uint8Array(await image.arrayBuffer());
-  const key = `${preset}:${fingerprint(bytes)}`;
+  const to = uploader();
+  const mime = to.preset === "ctrlv" ? "image/png" : image.type || "image/png";
+  const bytes = to.preset === "ctrlv" ? await reencoded(image) : await originalBytes(to, image, mime);
+  const key = JSON.stringify([to, fingerprint(bytes)]);
   if (lastClipboard?.key === key) return lastClipboard.link;
-  const mime = preset === "ctrlv" ? "image/png" : image.type || "image/png";
-  const link = await uploadImageBytes(bytes, "clipboard", mime);
+  const link = await upload(to, bytes, "clipboard", mime);
   lastClipboard = { key, link };
   return link;
 }

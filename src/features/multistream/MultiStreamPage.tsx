@@ -709,6 +709,7 @@ function Tile({
       ) : (
         <MultiPlayer
           slug={slug}
+          viewers={live?.viewers}
           onPip={() => openPip(slug)}
           quality={state.qualities[slug] ?? "auto"}
           onQuality={(value) => setQuality(slug, value)}

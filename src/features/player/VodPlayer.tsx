@@ -60,6 +60,7 @@ export function VodPlayer({
   resumeKey,
   startAt,
   ownSound = false,
+  duckable = !ownSound,
   onClip,
   overlay,
   aboveSeek,
@@ -75,6 +76,8 @@ export function VodPlayer({
   onClip?(seconds: number, duration: number): void;
   /** Volume and mute of this player alone (clips): they start from the app's but never write back, so the stream is left alone. */
   ownSound?: boolean;
+  /** Goes quiet while a clip plays over it. On for all but `ownSound` players, as the clip itself is one. */
+  duckable?: boolean;
   src: string;
   title: string;
   top?: ReactNode;
@@ -91,8 +94,8 @@ export function VodPlayer({
   const volume = ownSound ? own.volume : settingsVolume;
   const muted = ownSound ? own.muted : settingsMuted;
   const ownVolume: OwnVolume | undefined = ownSound ? { ...own, set: (v, m) => setOwn({ volume: v, muted: m }) } : undefined;
-  // A recording under an open clip goes quiet like the live stream; the clip itself is an `ownSound` player.
-  const ducked = usePlaybackStats((s) => s.ducked) && !ownSound;
+  // A recording under an open clip goes quiet like the live stream.
+  const ducked = usePlaybackStats((s) => s.ducked) && duckable;
   const setSound = (v: number, m: boolean) => (ownSound ? setOwn({ volume: v, muted: m }) : updateSettings({ volume: v, muted: m }));
   const fitClass = useVideoFitClass();
   const containerRef = useRef<HTMLDivElement>(null);

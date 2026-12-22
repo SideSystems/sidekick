@@ -386,6 +386,7 @@ pub fn run() {
             #[cfg(not(target_os = "linux"))]
             if let Ok(data) = app.path().app_local_data_dir() {
                 web_session::remove_stale_login_profiles(&data);
+                twitch_web::forget_signed_out_profile(&data);
             }
             // SideChat alone when asked on the command line or in its settings; the main window comes from the tray or SideChat's button.
             let args: Vec<String> = std::env::args().collect();

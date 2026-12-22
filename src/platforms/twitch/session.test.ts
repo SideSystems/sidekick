@@ -44,6 +44,19 @@ describe("Twitch session", () => {
     await vi.waitFor(() => expect(useTwitchSession.getState()).toMatchObject({ phase: "signed-in", login: "a", scopes: ["chat:read"] }));
   });
 
+  it("never says signed out when signing in again fails before the code", async () => {
+    calls.twitch_session = () => ({ login: "a", user_id: "1" });
+    calls.twitch_device_start = () => {
+      throw new KickError("network", "offline");
+    };
+    useTwitchSession.setState({ phase: "signed-in", login: "a", userId: "1" }, true);
+    const seen: string[] = [];
+    const stop = useTwitchSession.subscribe((s) => seen.push(s.phase));
+    await startTwitchSignIn();
+    await vi.waitFor(() => expect(seen).toEqual(["signed-in"]));
+    stop();
+  });
+
   it("drops to signed out when Helix says the session is gone", async () => {
     useTwitchSession.setState({ phase: "signed-in", login: "a", userId: "1" });
     calls.twitch_helix = () => {

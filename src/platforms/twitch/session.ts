@@ -42,9 +42,13 @@ export function useTwitchScope(scope: string): boolean {
 
 /** A sign-in that did not finish: shows signed out, or the session from before when this was signing in again for more permissions. */
 function giveUp(mine: number, error?: string): void {
-  useTwitchSession.setState({ phase: "signed-out", ...(error ? { error } : {}) }, true);
+  const signedOut = () => useTwitchSession.setState({ phase: "signed-out", ...(error ? { error } : {}) }, true);
+  // Still signed in when it failed before showing a code. Saying signed out would clear the synced follows.
+  if (useTwitchSession.getState().phase !== "signed-in") signedOut();
   void call<TwitchUser | null>("twitch_session")
-    .then((user) => user && mine === attempt && signedIn(user))
+    .then((user) => {
+      if (mine === attempt) user ? signedIn(user) : signedOut();
+    })
     .catch(() => undefined);
 }
 

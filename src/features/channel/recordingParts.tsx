@@ -1,15 +1,11 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { Play } from "@/components/animate-ui/icons/play";
 import { cn } from "@/lib/cn";
-import { formatAgo, formatDuration } from "@/lib/format";
-import { channelHref, isKickKey } from "@/lib/channelKey";
+import { formatAgo, formatDuration, formatViewers } from "@/lib/format";
+import { channelHref } from "@/lib/channelKey";
 import type { ChannelVideo } from "@/kick/unofficial/channelMedia";
-import { useChannelMe } from "@/features/emotes/useChannelMe";
 import { leftLiveAt, resumePosition } from "@/features/player/resumePosition";
-import { useSettled } from "@/hooks/useSettled";
 import { t } from "@/i18n";
-import { useChannelVideos } from "./channelMediaQueries";
 
 /** Seconds into a recording where the viewer stopped, in it or in the live stream it was made from; 0 when neither. */
 export const resumeSeconds = (slug: string, video: ChannelVideo) => resumePosition(String(video.id), leftLiveAt(slug, video));
@@ -41,42 +37,35 @@ export function RecordingThumbnail({ video }: { video: ChannelVideo }) {
   ) : null;
 }
 
-/** An offline channel's newest recording that the viewer can play, over its offline picture. */
-export function LatestRecording({ slug, className }: { slug: string; className?: string }) {
-  const videos = useChannelVideos(slug, useSettled(slug)).data;
-  const subAccess = useChannelMe(slug).data?.subAccess === true;
-  const [now] = useState(Date.now);
-  // Twitch plays no sub-only recording here.
-  const video = videos?.find((v) => !v.subOnly || (isKickKey(slug) && subAccess));
-  if (!video) return null;
-  const seconds = resumeSeconds(slug, video);
+/** A recording in a list: a small thumbnail with its title beside it. */
+export function VideoRow({ slug, video, active, now }: { slug: string; video: ChannelVideo; active: boolean; now: number }) {
   return (
-    <Link
-      href={`${channelHref(slug)}/videos/${video.id}`}
-      className={cn(
-        "group flex max-w-[min(26rem,calc(100%-2.5rem))] items-center gap-3 rounded-xl bg-black/80 p-1.5 pr-4 backdrop-blur-sm transition-colors duration-150 hover:bg-black/90",
-        className,
-      )}
-    >
-      <span className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lg bg-raised">
-        <RecordingThumbnail video={video} />
-        <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-paper">
-          <Play className="size-5 fill-current" />
-        </span>
-        <WatchedBar slug={slug} video={video} />
-      </span>
-      <span className="min-w-0 text-left leading-tight">
-        <span className="block text-2xs font-semibold text-signal">{seconds > 0 ? t("Continue watching") : t("Latest recording")}</span>
-        <span className="mt-0.5 block truncate text-[0.8125rem] font-semibold text-paper">{video.title}</span>
-        <span className="mt-0.5 block truncate text-2xs text-mist tabular">
-          {[
-            video.startedAt ? formatAgo(video.startedAt, now) : null,
-            seconds > 0 ? `${formatDuration(seconds)} / ${formatDuration(video.durationSeconds)}` : formatDuration(video.durationSeconds),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </span>
-    </Link>
+    <li>
+      <Link
+        href={`${channelHref(slug)}/videos/${video.id}`}
+        aria-current={active ? "page" : undefined}
+        className={cn("group flex gap-3 rounded-lg p-2 transition-colors duration-150", active ? "bg-signal-soft" : "hover:bg-hover")}
+      >
+        <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-raised">
+          <RecordingThumbnail video={video} />
+          <WatchedBar slug={slug} video={video} />
+          {video.durationSeconds > 0 && (
+            <span className="absolute right-1 bottom-1 rounded-[3px] bg-black/75 px-1 font-mono text-[0.625rem] text-paper tabular">
+              {formatDuration(video.durationSeconds)}
+            </span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className={cn("line-clamp-2 text-xs leading-snug font-medium", active ? "text-signal" : "text-paper group-hover:text-signal")}>
+            {video.title}
+          </p>
+          <p className="mt-1 truncate text-2xs text-fog">
+            {[video.startedAt ? formatAgo(video.startedAt, now) : null, t("{count} views", { count: formatViewers(video.views) })]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+      </Link>
+    </li>
   );
 }

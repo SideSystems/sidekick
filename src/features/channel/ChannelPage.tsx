@@ -25,7 +25,7 @@ import { useChatResize } from "./chatResize";
 import { ChannelHeader } from "./ChannelHeader";
 import { ChannelMedia } from "./ChannelMedia";
 import { useChannelVideos } from "./channelMediaQueries";
-import { LatestRecording } from "./recordingParts";
+import { OfflineHero } from "./OfflineChannel";
 import { useSettled } from "@/hooks/useSettled";
 import { useWebChannel } from "./useWebChannel";
 import { useChannel } from "./useChannel";
@@ -76,7 +76,7 @@ export function ChannelPage({ slug }: { slug: string }) {
   // Big Picture, offline: the channel's header stays at the top while the page scrolls under it, with a way back.
   const stickyHeader = bigPicture && offline;
   const headerBody = (
-    <div className={cn("relative", stickyHeader ? "min-w-0 flex-1" : "w-(--video-w)")}>
+    <div className={cn("relative", stickyHeader ? "min-w-0 flex-1" : offline ? "w-full" : "w-(--video-w)")}>
       {channel.data && identity ? (
         <ChannelHeader channel={channel.data} identity={identity} offlineDetail={offline ? <OfflineDetail slug={slug} /> : null} />
       ) : channel.error ? (
@@ -138,7 +138,9 @@ export function ChannelPage({ slug }: { slug: string }) {
           <div className={cn(theater && "contents")}>
             <div className={cn(theater || stickyHeader ? "contents" : "flex flex-col items-center gap-4")}>
               {offline ? (
-                <OfflineBanner slug={slug} name={identity?.name ?? slug} />
+                <OfflineHero slug={slug} avatarUrl={identity?.avatarUrl ?? null}>
+                  {!stickyHeader && header}
+                </OfflineHero>
               ) : (
                 <div
                   className={cn("relative", theater ? "size-full" : "aspect-video w-(--video-w)")}
@@ -158,11 +160,13 @@ export function ChannelPage({ slug }: { slug: string }) {
                   </div>
                 </div>
               )}
-              {header}
+              {(!offline || stickyHeader) && header}
             </div>
             {!theater && (
               <div className="mx-auto w-(--video-w) pt-6 pb-24 [[data-bp]_&]:pt-10">
-                {channel.data !== undefined || channel.error ? <ChannelMedia slug={slug} name={identity?.name ?? slug} /> : null}
+                {channel.data !== undefined || channel.error ? (
+                  <ChannelMedia slug={slug} name={identity?.name ?? slug} offline={offline} />
+                ) : null}
               </div>
             )}
           </div>
@@ -204,25 +208,6 @@ export function PlayerSlot({ slug }: { slug: string }) {
     return () => undockPlayer(slot);
   }, [slug]);
   return <div ref={ref} className="size-full" />;
-}
-
-/** Stands in for the player while offline: the channel's offline banner. */
-function OfflineBanner({ slug, name }: { slug: string; name: string }) {
-  const about = useWebChannel(slug).data?.about;
-  const image = about?.offlineBannerUrl ?? about?.bannerUrl ?? null;
-  return (
-    <div className="relative mx-auto h-40 w-(--video-w) overflow-hidden [[data-bp]_&]:mb-4 [[data-bp]_&]:h-72 rounded-2xl bg-gradient-to-br from-raised to-ink ring-1 ring-white/[0.06] motion-safe:animate-[page-in_200ms_var(--ease-out-quick)]">
-      {image && <img src={image} alt="" draggable={false} className="size-full object-cover" />}
-      <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-transparent" />
-      <div className="absolute top-5 left-5 flex items-center gap-3 rounded-xl bg-black/80 px-4 py-3 backdrop-blur-sm">
-        <span className="rounded-[4px] bg-paper px-1.5 py-0.5 text-[0.625rem] font-bold tracking-[0.06em] text-ink">{t("OFFLINE")}</span>
-        <span className="font-display text-lg font-semibold tracking-[-0.01em] text-paper">
-          {name} {t("is offline")}
-        </span>
-      </div>
-      <LatestRecording key={slug} slug={slug} className="absolute bottom-3 left-5" />
-    </div>
-  );
 }
 
 /** "18.7K followers · Last live 16 hours ago" — the offline header line. */

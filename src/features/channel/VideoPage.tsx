@@ -6,15 +6,14 @@ import { Avatar } from "@/components/Avatar";
 import { ErrorScene } from "@/components/ErrorScene";
 import { Skeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/cn";
-import { formatAgo, formatDuration, formatViewers } from "@/lib/format";
+import { formatDuration, formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
-import type { ChannelVideo } from "@/kick/unofficial/channelMedia";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { openClipCreator } from "@/features/clips/clipEditorStore";
 import { useKickSession } from "@/features/auth/kickSession";
 import { useChannelVideos, useStoryboard, useVideoSource } from "./channelMediaQueries";
 import { VodChat } from "./VodChat";
-import { RecordingThumbnail, WatchedBar } from "./recordingParts";
+import { VideoRow } from "./recordingParts";
 import { leftLiveAt } from "@/features/player/resumePosition";
 import { useChannelIdentity } from "@/platforms/useChannelIdentity";
 import { useQuery } from "@tanstack/react-query";
@@ -231,37 +230,5 @@ function BackLink({ slug, name, compact = false }: { slug: string; name: string;
       <ArrowLeft animateOnHover animateOnTap className="size-3.5" />
       {compact ? t("Channel") : t("Back to {name}", { name: name })}
     </Link>
-  );
-}
-
-function VideoRow({ slug, video, active, now }: { slug: string; video: ChannelVideo; active: boolean; now: number }) {
-  return (
-    <li>
-      <Link
-        href={`${channelHref(slug)}/videos/${video.id}`}
-        aria-current={active ? "page" : undefined}
-        className={cn("group flex gap-3 rounded-lg p-2 transition-colors duration-150", active ? "bg-signal-soft" : "hover:bg-hover")}
-      >
-        <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-raised">
-          <RecordingThumbnail video={video} />
-          <WatchedBar slug={slug} video={video} />
-          {video.durationSeconds > 0 && (
-            <span className="absolute right-1 bottom-1 rounded-[3px] bg-black/75 px-1 font-mono text-[0.625rem] text-paper tabular">
-              {formatDuration(video.durationSeconds)}
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className={cn("line-clamp-2 text-xs leading-snug font-medium", active ? "text-signal" : "text-paper group-hover:text-signal")}>
-            {video.title}
-          </p>
-          <p className="mt-1 truncate text-2xs text-fog">
-            {[video.startedAt ? formatAgo(video.startedAt, now) : null, t("{count} views", { count: formatViewers(video.views) })]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </div>
-      </Link>
-    </li>
   );
 }

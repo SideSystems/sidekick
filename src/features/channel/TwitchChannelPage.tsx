@@ -25,7 +25,7 @@ import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
 import { useChatResize } from "./chatResize";
 import { ChannelMedia } from "./ChannelMedia";
-import { LatestRecording } from "./recordingParts";
+import { OfflineHero } from "./OfflineChannel";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, usePlayerDropToMulti } from "@/features/multistream/channelDrag";
 import { t } from "@/i18n";
 
@@ -67,7 +67,11 @@ export function TwitchChannelPage({ login }: { login: string }) {
       <div
         className={cn(
           "relative min-w-0 flex-1",
-          theater ? "flex flex-col" : "[--video-w:min(calc(100cqw-24px),calc((100cqh-var(--info-row))*16/9))] [container-type:size]",
+          theater
+            ? "flex flex-col"
+            : offline
+              ? "[--video-w:calc(100cqw-24px)] [container-type:size]"
+              : "[--video-w:min(calc(100cqw-24px),calc((100cqh-var(--info-row))*16/9))] [container-type:size]",
         )}
       >
         {!theater && !offline && (
@@ -88,26 +92,29 @@ export function TwitchChannelPage({ login }: { login: string }) {
           {/* One child for the smooth scroller to measure: it follows its first child's size, and the media list below grows after loading. */}
           <div className={cn(theater && "contents")}>
             <div className={cn(theater ? "contents" : "flex flex-col items-center gap-4")}>
-              <div
-                className={cn("relative", theater ? "size-full" : "aspect-video w-(--video-w)")}
-                style={{ viewTransitionName: tileTransitionName(key) }}
-                {...{ [DROP_ATTR]: "player" }}
-              >
-                <div className={cn("relative size-full overflow-hidden bg-black", !theater && "rounded-2xl ring-1 ring-white/[0.06]")}>
-                  <PlayerSlot slug={key} />
-                  {offline && <LatestRecording key={key} slug={key} className="absolute bottom-5 left-5" />}
-                  {!offline && (
+              {offline && channel.data ? (
+                <OfflineHero slug={key} avatarUrl={channel.data.identity.avatarUrl}>
+                  <Header login={name} channel={channel.data} />
+                </OfflineHero>
+              ) : (
+                <div
+                  className={cn("relative", theater ? "size-full" : "aspect-video w-(--video-w)")}
+                  style={{ viewTransitionName: tileTransitionName(key) }}
+                  {...{ [DROP_ATTR]: "player" }}
+                >
+                  <div className={cn("relative size-full overflow-hidden bg-black", !theater && "rounded-2xl ring-1 ring-white/[0.06]")}>
+                    <PlayerSlot slug={key} />
                     <MultiDropOverlay id="player" current={{ key, name: identity?.name ?? name, avatarUrl: identity?.avatarUrl ?? null }} />
-                  )}
+                  </div>
                 </div>
-              </div>
-              {!theater && (
+              )}
+              {!theater && !offline && (
                 <div className="w-(--video-w)">{channel.data ? <Header login={name} channel={channel.data} /> : <HeaderSkeleton />}</div>
               )}
             </div>
             {!theater && channel.data && (
               <div className="mx-auto w-(--video-w) pt-6 pb-24 [[data-bp]_&]:pt-10">
-                <ChannelMedia slug={key} name={channel.data.identity.name} />
+                <ChannelMedia slug={key} name={channel.data.identity.name} offline={offline} />
               </div>
             )}
           </div>
@@ -145,12 +152,14 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
   return (
     <div className="flex shrink-0 items-center gap-4 px-1 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]">
       <span className="relative shrink-0">
-        <Avatar src={identity.avatarUrl} name={identity.name} size={52} live={stream !== null} />
+        <Avatar src={identity.avatarUrl} name={identity.name} size={stream ? 52 : 84} live={stream !== null} />
         <PlatformMark platform="twitch" size={18} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="font-display text-xl leading-tight font-semibold tracking-[-0.02em]">{identity.name}</h1>
+          <h1 className={cn("font-display leading-tight font-semibold tracking-[-0.02em]", stream ? "text-xl" : "text-3xl")}>
+            {identity.name}
+          </h1>
           {stream ? (
             <span className="inline-flex items-center gap-2.5">
               <LivePill />

@@ -258,12 +258,13 @@ function Pane({ slug, active }: { slug: string; active: boolean }) {
   const flyingEmotes = useSettings((s) => s.sideChatFlyingEmotes);
   const textPx = useSettings((s) => s.sideChatTextPx);
   const modQuickActions = useSettings((s) => s.sideChatModQuickActions);
+  const modActionsPlace = useSettings((s) => s.sideChatModActionsPlace);
   const modShortcuts = useSettings((s) => s.sideChatModShortcuts);
   const quickTimeoutMinutes = useSettings((s) => s.sideChatQuickTimeoutMinutes);
   const hiddenActions = useSettings((s) => s.sideChatModActionsHidden);
   const modPrefs = useMemo(
-    () => ({ quickActions: modQuickActions, shortcuts: modShortcuts, quickTimeoutMinutes, hiddenActions }),
-    [modQuickActions, modShortcuts, quickTimeoutMinutes, hiddenActions],
+    () => ({ quickActions: modQuickActions, actionsPlace: modActionsPlace, shortcuts: modShortcuts, quickTimeoutMinutes, hiddenActions }),
+    [modQuickActions, modActionsPlace, modShortcuts, quickTimeoutMinutes, hiddenActions],
   );
   const view = useMemo(
     () =>

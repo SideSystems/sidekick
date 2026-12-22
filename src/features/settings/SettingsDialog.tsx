@@ -573,7 +573,7 @@ const KEYWORDS: Record<string, string> = {
   muted: "mute muted silence silenced block ignore hide user",
   copypastas: "copypasta saved messages pinned",
   scheduled: "scheduled messages timer hourly",
-  moderation: "mod quick actions timeout ban delete pin shortcuts commands",
+  moderation: "mod quick actions position above row timeout ban delete pin shortcuts commands",
   stats: "channel stats combo top emotes chatters",
   "chat-reset": "reset defaults restore chat settings",
   "kick-account": "sign in sign out follows sync login",

@@ -160,6 +160,8 @@ const SettingsSchema = z.object({
   sideChatEmoteHighQuality: z.boolean(),
   /** Moderators: timeout / ban / delete icons next to each message's badges (the card and commands stay). */
   modQuickActions: z.boolean(),
+  /** Where those icons show: above the message, clear of its text, or in its row. */
+  modActionsPlace: z.enum(["above", "row"]),
   /** Moderators: click a name with Shift to delete the message, Ctrl to time out, Ctrl+Shift to ban (as on kick.com). */
   modShortcuts: z.boolean(),
   /** Minutes a click on a message's timeout icon times the chatter out for. */
@@ -218,6 +220,7 @@ const SettingsSchema = z.object({
   sideChatGap: z.number().int().min(0).max(14),
   /** Moderation in SideChat: icons on messages, click shortcuts on names, and the length of a quick timeout, apart from the main chat's. */
   sideChatModQuickActions: z.boolean(),
+  sideChatModActionsPlace: z.enum(["above", "row"]),
   /** Kinds of mod action (ModActions categories) left out of the chat as notices, SideChat's apart from the main chat's. */
   modActionsHidden: z.array(z.string()),
   sideChatModActionsHidden: z.array(z.string()),
@@ -369,6 +372,7 @@ const DEFAULT_SETTINGS: Settings = {
   typingSoundId: "bubble",
   typingVolume: 0.4,
   modQuickActions: true,
+  modActionsPlace: "above",
   modShortcuts: true,
   quickTimeoutMinutes: 10,
   emoteSuggestions: "typing",
@@ -418,6 +422,7 @@ const DEFAULT_SETTINGS: Settings = {
   sideChatEmotePx: 28,
   sideChatGap: 4,
   sideChatModQuickActions: true,
+  sideChatModActionsPlace: "above",
   // Deleted messages already show as deleted in the chat.
   modActionsHidden: ["deleted"],
   sideChatModActionsHidden: ["deleted"],

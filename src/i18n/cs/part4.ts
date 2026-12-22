@@ -108,6 +108,11 @@ export const part4: Readonly<Record<string, string>> = {
   Quality: "Kvalita",
   Question: "Otázka",
   "Quick actions on messages": "Rychlé akce u zpráv",
+  "Position of quick actions": "Umístění rychlých akcí",
+  "Above the message": "Nad zprávou",
+  "In the message row": "V řádku zprávy",
+  "Above the message they leave its text readable; in the row they cover its end":
+    "Nad zprávou nechají text čitelný, v řádku překryjí jeho konec",
   "Quick actions, shortcuts and the quick timeout length": "Rychlé akce, zkratky a délka rychlého timeoutu",
   "Quick emote bar": "Panel rychlých emotů",
   "Quick emotes": "Rychlé emoty",

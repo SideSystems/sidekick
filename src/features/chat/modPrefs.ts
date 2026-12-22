@@ -1,9 +1,10 @@
 import { createContext, useContext } from "react";
-import { useSettings } from "@/features/settings/settings";
+import { useSettings, type Settings } from "@/features/settings/settings";
 
 /** The moderation choices of a chat that brings its own (SideChat); null means the app-wide settings. */
 export interface ModPrefs {
   quickActions: boolean;
+  actionsPlace: Settings["modActionsPlace"];
   shortcuts: boolean;
   quickTimeoutMinutes: number;
   /** Kinds of mod action not shown as notices in the chat. */
@@ -24,6 +25,13 @@ export function useModQuickActions(): boolean {
   const own = useContext(ModPrefsContext);
   const app = useSettings((s) => s.modQuickActions);
   return own ? own.quickActions : app;
+}
+
+/** Where those icons show on a message. */
+export function useModActionsPlace(): Settings["modActionsPlace"] {
+  const own = useContext(ModPrefsContext);
+  const app = useSettings((s) => s.modActionsPlace);
+  return own ? own.actionsPlace : app;
 }
 
 /** Shift, Ctrl and Ctrl+Shift click on a name. */

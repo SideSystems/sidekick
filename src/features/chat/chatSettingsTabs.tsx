@@ -189,6 +189,15 @@ export const CHAT_TABS: SettingsTab[] = [
             label={t("Quick actions on messages")}
             hint={t("Pin, timeout, ban and delete icons on a message when you hover it · Right-click the timeout icon for other lengths")}
           />
+          <ChoiceSetting
+            setting="modActionsPlace"
+            label={t("Position of quick actions")}
+            hint={t("Above the message they leave its text readable; in the row they cover its end")}
+            options={[
+              { value: "above", label: "Above the message" },
+              { value: "row", label: "In the message row" },
+            ]}
+          />
           <Toggle
             setting="modShortcuts"
             label={t("Mod shortcuts")}
@@ -1026,7 +1035,7 @@ function ModerationResetSection() {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => resetSettings(["modQuickActions", "modShortcuts", "quickTimeoutMinutes", "modActionsHidden"])}
+          onClick={() => resetSettings(["modQuickActions", "modActionsPlace", "modShortcuts", "quickTimeoutMinutes", "modActionsHidden"])}
         >
           {t("Reset")}
         </Button>

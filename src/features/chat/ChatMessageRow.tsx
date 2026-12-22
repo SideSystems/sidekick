@@ -21,7 +21,7 @@ import { partsToText } from "@/kick/unofficial/chatPayloads";
 import { EmoteStack } from "@/features/emotes/EmoteImage";
 import { useUi } from "@/app/ui";
 import { useSettings } from "@/features/settings/settings";
-import { useModShortcuts, useQuickTimeoutMinutes } from "./modPrefs";
+import { useModActionsPlace, useModShortcuts, useQuickTimeoutMinutes } from "./modPrefs";
 import { bigPictureActive } from "@/features/bigpicture/bigPicture";
 import { containsHighlight } from "./chatSignals";
 import { muteChatter } from "./mutedUsers";
@@ -61,6 +61,7 @@ export interface ChatRowConfig {
   personalOn: boolean;
   shortcutsOn: boolean;
   quickMinutes: number;
+  actionsPlace: ReturnType<typeof useModActionsPlace>;
   clock: ReturnType<typeof useClock>;
   sevenTvCosmetics: boolean;
 }
@@ -76,10 +77,11 @@ export function useChatRowConfig(): ChatRowConfig {
   const sevenTvCosmetics = useSettings((s) => s.sevenTvCosmetics);
   const shortcutsOn = useModShortcuts();
   const quickMinutes = useQuickTimeoutMinutes();
+  const actionsPlace = useModActionsPlace();
   const clock = useClock();
   return useMemo(
-    () => ({ bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, clock, sevenTvCosmetics }),
-    [bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, clock, sevenTvCosmetics],
+    () => ({ bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics }),
+    [bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics],
   );
 }
 
@@ -108,6 +110,16 @@ interface ChatMessageRowProps {
   quoteHiddenFor?: string;
   /** Role, sub, 7TV and friend badges before the name; off in the conversation view. */
   badges?: boolean;
+}
+
+/** The room the icons above a message need, with the fade at the top of the chat. */
+const TOP_EDGE_PX = 48;
+
+/** At the top of the chat the icons would be cut off, so there they go under the message. */
+function markTopEdge(event: { currentTarget: HTMLElement }) {
+  const row = event.currentTarget;
+  const list = row.closest('[role="log"]');
+  row.toggleAttribute("data-top-edge", !!list && row.getBoundingClientRect().top - list.getBoundingClientRect().top < TOP_EDGE_PX);
 }
 
 export const ChatMessageRow = memo(function ChatMessageRow(props: ChatMessageRowProps) {
@@ -139,7 +151,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   config,
 }: ChatMessageRowProps & { config: ChatRowConfig }) {
   const { sender, replyTo, deleted, parts } = message;
-  const { bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, clock, sevenTvCosmetics } = config;
+  const { bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics } = config;
   const decor = useChatterDecorWithFlags(sender.id, sevenTvCosmetics);
   // Our own message is already on screen from the outbox when its echo mounts here, so it must not animate in again.
   const ownMessage = myId !== null && myId === sender.id;
@@ -173,6 +185,8 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   /** A moderator or broadcaster may delete what they wrote themselves too. */
   const ownDeletable = moderation !== undefined && !message.pending && !message.reward && !deleted && moderation.own(sender);
   const pinAllowed = moderation !== undefined && !message.pending && !message.reward && !deleted && moderation.canPin(message);
+  const modActions = modAllowed || pinAllowed || ownDeletable;
+  const actionsAbove = modActions && actionsPlace === "above";
   /** Kick's mod shortcuts on the name: Ctrl+Shift bans, Shift deletes, Ctrl times out. */
   const shortcutFor = (event: { ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }): "ban" | "delete" | "timeout" | null => {
     if (!modAllowed || event.metaKey || !shortcutsOn) return null;
@@ -239,6 +253,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
       className={cn(
         "group/row relative border-l-2 px-4 py-1 break-words transition-[background-color,opacity] duration-150 hover:bg-white/[0.03]",
         smooth && !ownMessage && "motion-safe:animate-[msg-in_140ms_var(--ease-out-quick)]",
+        actionsAbove && "focus-within:z-10 hover:z-10",
         message.pending && !message.accepted && "opacity-60 [--msg-opacity:0.6]",
         mentioned
           ? "border-signal bg-signal-soft/60 hover:bg-signal-soft"
@@ -252,6 +267,8 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
       data-bp-row
       tabIndex={-1}
       onKeyDown={onRowKey}
+      onMouseEnter={actionsAbove ? markTopEdge : undefined}
+      onFocus={actionsAbove ? markTopEdge : undefined}
       data-shift-reply={shiftReply ? "" : undefined}
       data-ctrl-copy={message.pending ? undefined : ""}
       onMouseDown={shiftReply ? (event) => shiftPressesRow(event) && event.preventDefault() : undefined}
@@ -421,9 +438,17 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
           {tn(replyCount, "{count} reply", "{count} replies")}
         </button>
       )}
-      {((onReply && !deleted) || modAllowed || pinAllowed || ownDeletable) && (
-        <div className="absolute top-1/2 right-2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md border border-seam bg-graphite p-0.5 shadow-[var(--shadow-pop)] group-focus-within/row:flex group-hover/row:flex">
-          {(modAllowed || pinAllowed || ownDeletable) && moderation && (
+      {((onReply && !deleted) || modActions) && (
+        <div
+          className={cn(
+            "absolute right-2 hidden items-center gap-0.5 rounded-md border border-seam bg-graphite p-0.5 shadow-[var(--shadow-pop)] group-focus-within/row:flex group-hover/row:flex",
+            // Overlaps the row's padding, so the pointer reaches it without leaving the row.
+            actionsAbove
+              ? "bottom-[calc(100%-4px)] group-data-[top-edge]/row:top-[calc(100%-4px)] group-data-[top-edge]/row:bottom-auto"
+              : "top-1/2 -translate-y-1/2",
+          )}
+        >
+          {modActions && moderation && (
             <MessageModActions
               message={message}
               moderation={moderation}

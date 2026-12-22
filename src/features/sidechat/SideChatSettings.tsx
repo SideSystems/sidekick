@@ -140,6 +140,7 @@ const TIMEOUT_PRESETS = [
 /** Every setting under "Moderation" in the panel: what its reset puts back. */
 const SIDECHAT_MOD_KEYS = [
   "sideChatModQuickActions",
+  "sideChatModActionsPlace",
   "sideChatModShortcuts",
   "sideChatQuickTimeoutMinutes",
   "sideChatModActionsHidden",
@@ -318,6 +319,16 @@ export function SideChatSettings({
           checked={s.sideChatModQuickActions}
           onChange={(on) => updateSettings({ sideChatModQuickActions: on })}
         />
+        {s.sideChatModQuickActions && (
+          <Group label={t("Position of quick actions")}>
+            <Key on={s.sideChatModActionsPlace === "above"} grow onClick={() => updateSettings({ sideChatModActionsPlace: "above" })}>
+              {t("Above the message")}
+            </Key>
+            <Key on={s.sideChatModActionsPlace === "row"} grow onClick={() => updateSettings({ sideChatModActionsPlace: "row" })}>
+              {t("In the message row")}
+            </Key>
+          </Group>
+        )}
         <Switch
           id={`${id}-modkeys`}
           label={t("Mod shortcuts on names")}

@@ -54,6 +54,11 @@ export function IdentitySettings() {
           <p className="text-xs text-fog">{t("Open a channel's chat first: the badges you can show depend on the channel.")}</p>
           <OwnSideKickBadgesSection userId={userId} username={myName} />
         </div>
+      ) : !isKickKey(slug) ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-xs text-fog">{t("On Twitch, your badges and name colour are set on twitch.tv.")}</p>
+          <OwnSideKickBadgesSection userId={userId} username={myName} />
+        </div>
       ) : (
         <IdentityPanel slug={slug} userId={userId} />
       )}
@@ -85,7 +90,8 @@ export function IdentityButton({ slug, disabled }: { slug: string; disabled: boo
     };
   }, [open]);
 
-  if (!connected || userId === null) return null;
+  // The panel edits Kick's identity; on a Twitch channel it would never load.
+  if (!connected || userId === null || !isKickKey(slug)) return null;
   return (
     <div ref={rootRef} className="-ml-2 shrink-0">
       <button

@@ -628,4 +628,5 @@ export const part9: Readonly<Record<string, string>> = {
   "Stream sound while making a clip": "Zvuk streamu při tvorbě klipu",
   "The stream keeps playing with sound while you cut a clip. Also a button in the clip editor.":
     "Stream hraje dál se zvukem, zatímco stříháš klip. Přepneš to i tlačítkem v editoru klipu.",
+  "On Twitch, your badges and name colour are set on twitch.tv.": "Na Twitchi si odznaky a barvu jména nastavíš na twitch.tv.",
 };

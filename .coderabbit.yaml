@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings, see https://docs.coderabbit.ai/reference/configuration
+language: en-US
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  # Generated or vendored files: reviewing them only adds noise.
+  path_filters:
+    - "!pnpm-lock.yaml"
+    - "!src-tauri/Cargo.lock"
+    - "!src-tauri/gen/**"
+    - "!src-tauri/target/**"
+    - "!dist/**"
+    - "!release-notes/**"
+    - "!assets/**"
+    - "!public/**"
+  path_instructions:
+    - path: "src/**/*.{ts,tsx}"
+      instructions: "React + TypeScript frontend of a Tauri app. Check typing, hook rules and that user-visible strings go through the existing i18n."
+    - path: "src-tauri/src/**/*.rs"
+      instructions: "Rust backend of a Tauri app. Watch for panics (unwrap/expect) on user or network input, blocking calls in async code, and secrets in logs."
+    - path: "server/**/*.js"
+      instructions: "Serverless API endpoints. Check input validation, error handling and that tokens or secrets never reach responses or logs."
+    - path: ".github/workflows/**"
+      instructions: "GitHub Actions. Check least-privilege permissions and that untrusted PR input is never interpolated into run scripts."
+
+chat:
+  auto_reply: true

@@ -21,7 +21,7 @@ import { barButtonClass } from "@/components/Popover";
 import { WindowControls } from "@/app/WindowControls";
 import type { ChannelIdentity } from "@/features/library/library";
 import { ChannelInfoDialog } from "@/features/bigpicture/ChannelInfoDialog";
-import { useChatResize } from "./chatResize";
+import { CHAT_BELOW_PAGE, useChatBelow, useChatResize } from "./chatResize";
 import { ChannelHeader } from "./ChannelHeader";
 import { ChannelMedia } from "./ChannelMedia";
 import { useChannelVideos } from "./channelMediaQueries";
@@ -60,6 +60,7 @@ export function ChannelPage({ slug }: { slug: string }) {
   const embedPlayer = useSettings((s) => s.embedPlayer);
   // Big Picture keeps its chat (its own settings hide it there).
   const chatHidden = useSettings((s) => s.chatHidden) && !bigPicture;
+  const below = useChatBelow();
   const glowRef = useRef<HTMLDivElement>(null);
   usePlayerDropToMulti(slug);
 
@@ -106,10 +107,10 @@ export function ChannelPage({ slug }: { slug: string }) {
     // --video-w: the largest 16:9 width that leaves room for it, in the size
     // container below (so video, info and About share one width). 12px gutters
     // keep hover glows on the cards clear of the rail.
-    <div className={cn("flex h-full min-h-0 [--info-row:96px]", theater ? "gap-0" : "gap-3")}>
+    <div className={cn("flex h-full min-h-0 [--info-row:96px]", theater ? "gap-0" : "gap-3", below && CHAT_BELOW_PAGE)}>
       <div
         className={cn(
-          "relative min-w-0 flex-1",
+          "relative min-h-0 min-w-0 flex-1",
           theater
             ? "flex flex-col"
             : offline
@@ -171,11 +172,11 @@ export function ChannelPage({ slug }: { slug: string }) {
             )}
           </div>
         </div>
-        {chatHidden && theater && <TheaterWindowControls />}
+        {(chatHidden || below) && theater && <TheaterWindowControls chatHidden={chatHidden} />}
       </div>
       {chatHidden && !theater && (
         // Where the chat was, beside the player: the way back to it.
-        <div className="shrink-0">
+        <div className={cn("shrink-0", below && "self-end")}>
           <button
             type="button"
             onClick={() => updateSettings({ chatHidden: false })}
@@ -263,11 +264,11 @@ function HeaderSkeleton() {
 }
 
 /**
- * Theatre with the chat hidden: the chat's header carried the window's buttons and its own, so the way back to the chat and the
- * window's buttons stay in the window's corner over the video, looking like the window's buttons. Like the player's controls they
+ * Theatre with the chat hidden or under the video: beside it, the chat's header carries the window's buttons, so here they (and the way
+ * back to a hidden chat) stay in the window's corner over the video, looking like the window's buttons. Like the player's controls they
  * show while the mouse moves and fade when it rests (never while it is on them).
  */
-export function TheaterWindowControls() {
+export function TheaterWindowControls({ chatHidden }: { chatHidden: boolean }) {
   const show = useUi((s) => s.theater && !s.immersive && !s.bigPicture);
   const [awake, setAwake] = useState(true);
   const hovered = useRef(false);
@@ -297,15 +298,17 @@ export function TheaterWindowControls() {
         awake ? "opacity-100" : "pointer-events-none opacity-0",
       )}
     >
-      <button
-        type="button"
-        onClick={() => updateSettings({ chatHidden: false })}
-        aria-label={t("Show chat")}
-        title={t("Show chat")}
-        className="flex h-full w-12 items-center justify-center text-mist transition-colors duration-150 hover:bg-hover hover:text-paper"
-      >
-        <PanelRightOpen className="size-4" />
-      </button>
+      {chatHidden && (
+        <button
+          type="button"
+          onClick={() => updateSettings({ chatHidden: false })}
+          aria-label={t("Show chat")}
+          title={t("Show chat")}
+          className="flex h-full w-12 items-center justify-center text-mist transition-colors duration-150 hover:bg-hover hover:text-paper"
+        >
+          <PanelRightOpen className="size-4" />
+        </button>
+      )}
       <WindowControls />
     </div>
   );
@@ -329,13 +332,13 @@ function ChatColumn({
 }) {
   // Next to the page's backdrop and the video's glow, not on a card of its own.
   const plain = useSettings((s) => !s.chatBackground) && !theater;
-  const { width, dragging, grip } = useChatResize();
+  const { style, dragging, grip, below } = useChatResize({ theater });
   const poppedOut = useChatPopout((s) => s.slug === slug.toLowerCase());
   // While the app's player is on this channel, the keeper holds the chat (see ChatKeeper), so it survives a visit elsewhere.
   const keptBuffer = useKeptBuffer(slug);
 
   return (
-    <div className="group/chat relative flex shrink-0" style={{ width }} data-bp-zone="chat">
+    <div className="group/chat relative flex shrink-0" style={style} data-bp-zone="chat">
       {/* A grip on the chat's edge; hovering or dragging it also lights the chat's own (rounded) outline. */}
       {grip}
       {/* Without a card, a hairline on the chat's edge takes the place of its outline, and lights up with the grip. */}
@@ -343,7 +346,8 @@ function ChatColumn({
         <div
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-y-[6%] -left-px w-px bg-gradient-to-b from-transparent to-transparent opacity-0 transition-[opacity,background-color] duration-300 group-hover/chat:opacity-100",
+            below ? "inset-x-[6%] -top-px h-px bg-gradient-to-r" : "inset-y-[6%] -left-px w-px bg-gradient-to-b",
+            "pointer-events-none absolute from-transparent to-transparent opacity-0 transition-[opacity,background-color] duration-300 group-hover/chat:opacity-100",
             dragging ? "via-signal-line opacity-100" : "via-white/10 peer-hover:via-signal-line",
           )}
         />
@@ -354,7 +358,7 @@ function ChatColumn({
           seeThrough
             ? "bg-black [&_section[aria-label=Chat]]:bg-black"
             : theater
-              ? "border-l border-white/[0.05] peer-hover:border-signal-line"
+              ? cn(below ? "border-t" : "border-l", "border-white/[0.05] peer-hover:border-signal-line")
               : !plain && "rounded-2xl ring-1 ring-white/[0.06] peer-hover:ring-signal-line",
           dragging && (theater ? "border-signal-line" : !plain && "ring-signal-line"),
         )}
@@ -362,7 +366,7 @@ function ChatColumn({
         {poppedOut ? (
           <ChatPoppedOut slug={slug} />
         ) : (
-          <ChatPanel key={slug} slug={slug} identity={identity} plain={plain} buffer={kept ? keptBuffer : undefined} />
+          <ChatPanel key={slug} slug={slug} identity={identity} plain={plain} buffer={kept ? keptBuffer : undefined} topRight={!below} />
         )}
       </div>
     </div>

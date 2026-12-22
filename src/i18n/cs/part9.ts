@@ -640,6 +640,11 @@ export const part9: Readonly<Record<string, string>> = {
   "When you're done, close the Twitch window.": "Až budeš mít vybráno, zavři okno Twitche.",
   "Couldn't open Twitch.": "Twitch se nepodařilo otevřít.",
   "All videos": "Všechna videa",
+  "Automatic puts the chat under the video when the window is taller than wide, as on a rotated monitor":
+    "Automaticky dá chat pod video, když je okno vyšší než širší, třeba na otočeném monitoru",
+  "Beside the video": "Vedle videa",
+  "Chat position": "Umístění chatu",
+  "Under the video": "Pod videem",
   "Continue from {time}": "Pokračovat od {time}",
   "More recordings": "Další záznamy",
   "Play recording": "Přehrát záznam",

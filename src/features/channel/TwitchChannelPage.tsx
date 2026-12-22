@@ -23,7 +23,7 @@ import { useChatPopout } from "@/features/chat/chatPopout";
 import type { ChannelIdentity } from "@/features/library/library";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
-import { useChatResize } from "./chatResize";
+import { CHAT_BELOW_PAGE, useChatBelow, useChatResize } from "./chatResize";
 import { ChannelMedia } from "./ChannelMedia";
 import { OfflineHero } from "./OfflineChannel";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, usePlayerDropToMulti } from "@/features/multistream/channelDrag";
@@ -42,6 +42,7 @@ export function TwitchChannelPage({ login }: { login: string }) {
   const channel = useTwitchChannel(name);
   const chatHidden = useSettings((s) => s.chatHidden);
   const identity = channel.data?.identity;
+  const below = useChatBelow();
   const glowRef = useRef<HTMLDivElement>(null);
   const offline = channel.data?.stream === null;
   // As on a Kick channel: an offline channel shows its page, not an empty theatre.
@@ -63,10 +64,10 @@ export function TwitchChannelPage({ login }: { login: string }) {
   }
 
   return (
-    <div className={cn("flex h-full min-h-0 [--info-row:96px]", theater ? "gap-0" : "gap-3")}>
+    <div className={cn("flex h-full min-h-0 [--info-row:96px]", theater ? "gap-0" : "gap-3", below && CHAT_BELOW_PAGE)}>
       <div
         className={cn(
-          "relative min-w-0 flex-1",
+          "relative min-h-0 min-w-0 flex-1",
           theater
             ? "flex flex-col"
             : offline
@@ -119,11 +120,11 @@ export function TwitchChannelPage({ login }: { login: string }) {
             )}
           </div>
         </div>
-        {chatHidden && theater && <TheaterWindowControls />}
+        {(chatHidden || below) && theater && <TheaterWindowControls chatHidden={chatHidden} />}
       </div>
       {chatHidden ? (
         !theater && (
-          <div className="shrink-0">
+          <div className={cn("shrink-0", below && "self-end")}>
             <button
               type="button"
               onClick={() => updateSettings({ chatHidden: false })}
@@ -238,20 +239,24 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
 function ChatColumn({ channel, identity, theater }: { channel: string; identity: ChannelIdentity | null; theater: boolean }) {
   const poppedOut = useChatPopout((s) => s.slug === channel);
   const plain = useSettings((s) => !s.chatBackground) && !theater;
-  const { width, dragging, grip } = useChatResize();
+  const { style, dragging, grip, below } = useChatResize({ theater });
   return (
-    <div className="group/chat relative flex shrink-0" style={{ width }}>
+    <div className="group/chat relative flex shrink-0" style={style}>
       {grip}
       <div
         className={cn(
           "min-w-0 flex-1 overflow-hidden transition-[box-shadow,border-color] duration-150",
           theater
-            ? "border-l border-white/[0.05] peer-hover:border-signal-line"
+            ? cn(below ? "border-t" : "border-l", "border-white/[0.05] peer-hover:border-signal-line")
             : !plain && "rounded-2xl ring-1 ring-white/[0.06] peer-hover:ring-signal-line",
           dragging && (theater ? "border-signal-line" : !plain && "ring-signal-line"),
         )}
       >
-        {poppedOut ? <ChatPoppedOut slug={channel} /> : <ChatPanel key={channel} slug={channel} identity={identity} plain={plain} />}
+        {poppedOut ? (
+          <ChatPoppedOut slug={channel} />
+        ) : (
+          <ChatPanel key={channel} slug={channel} identity={identity} plain={plain} topRight={!below} />
+        )}
       </div>
     </div>
   );

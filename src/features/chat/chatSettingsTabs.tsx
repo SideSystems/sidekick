@@ -132,6 +132,16 @@ export const CHAT_TABS: SettingsTab[] = [
             label={t("Chat background")}
             hint={t("Off: the messages sit straight on the page, without a card around them")}
           />
+          <ChoiceSetting
+            setting="chatPlace"
+            label={t("Chat position")}
+            hint={t("Automatic puts the chat under the video when the window is taller than wide, as on a rotated monitor")}
+            options={[
+              { value: "auto", label: t("Automatic") },
+              { value: "side", label: t("Beside the video") },
+              { value: "below", label: t("Under the video") },
+            ]}
+          />
           <StepperSetting
             setting="chatWidth"
             label={t("Chat width")}
@@ -999,6 +1009,8 @@ const CHAT_SETTING_KEYS: Array<keyof Settings> = [
   "uploaderCustomJsonPath",
   "audioModeQuality",
   "chatWidth",
+  "chatPlace",
+  "chatShare",
   "fullscreenChat",
   "fullscreenChatOpacity",
   "fullscreenChatLayout",

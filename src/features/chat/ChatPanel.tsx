@@ -60,6 +60,7 @@ export function ChatPanel({
   popout = false,
   buffer: sharedBuffer,
   onHide,
+  topRight = true,
 }: {
   slug: string;
   identity: ChannelIdentity | null;
@@ -69,6 +70,8 @@ export function ChatPanel({
   popout?: boolean;
   /** Puts this chat away; left out, it hides the channel page's chat (the `chatHidden` setting). */
   onHide?: () => void;
+  /** Its header is in the window's corner, so in the theatre it carries the window's buttons; false for a chat under the video. */
+  topRight?: boolean;
 }) {
   useMutedUsersLoader();
   const [location, navigate] = useLocation();
@@ -105,7 +108,7 @@ export function ChatPanel({
   const inTheater = useUi((s) => s.theater);
   const immersive = useUi((s) => s.immersive);
   const theater = inTheater && !popout;
-  const framelessControls = theater && !immersive && !bigPicture;
+  const framelessControls = theater && !immersive && !bigPicture && topRight;
   // Hooks always run, in the same order: the setting is read whether or not Big Picture is on.
   const chatStyle = useSettings((s) => s.bigPictureChat);
   const detailDock = bigPicture && chatStyle === "detail";

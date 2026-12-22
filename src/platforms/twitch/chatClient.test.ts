@@ -74,6 +74,21 @@ describe("TwitchChatClient", () => {
     expect(last().map((m) => m.id)).toEqual(["1", "2"]);
   });
 
+  it("learns the user's new badges by joining again, on one connection however often it is asked", async () => {
+    const { client, sockets } = setup({ login: "anna", token: "T" });
+    await tick();
+    sockets[0]!.onopen?.();
+    sockets[0]!.receive("@badges=premium/1 :tmi.twitch.tv USERSTATE #xqc");
+    expect(client.self?.badges).toEqual(["premium/1"]);
+    client.reconnect();
+    client.reconnect();
+    await tick();
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.onopen?.();
+    sockets[1]!.receive("@badges=turbo/1 :tmi.twitch.tv USERSTATE #xqc");
+    expect(client.self?.badges).toEqual(["turbo/1"]);
+  });
+
   it("removes a deleted message and a timed-out user's messages", async () => {
     const { sockets, last } = setup();
     await tick();

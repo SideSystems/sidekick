@@ -634,7 +634,9 @@ export const part9: Readonly<Record<string, string>> = {
     "Abys tu mohl měnit barvu, přihlas se k Twitchi ještě jednou a povol to.",
   "To see your sub emotes here, sign in to Twitch once more and allow it.":
     "Abys tu viděl své sub emoty, přihlas se k Twitchi ještě jednou a povol to.",
-  "Twitch lets you choose badges only on its own site: in its chat, click the badge next to the message box.":
-    "Odznaky jde na Twitchi vybrat jen na jeho webu: v tamním chatu klikni na odznak u pole pro zprávu.",
-  "Choose badges on Twitch": "Vybrat odznaky na Twitchi",
+  "Twitch's chat opens: click the badge next to its message box and choose.":
+    "Otevře se chat Twitche: klikni v něm na odznak u pole pro zprávu a vyber si.",
+  "Choose badges": "Vybrat odznaky",
+  "When you're done, close the Twitch window.": "Až budeš mít vybráno, zavři okno Twitche.",
+  "Couldn't open Twitch.": "Twitch se nepodařilo otevřít.",
 };

@@ -62,6 +62,14 @@ export function useTwitchChatBuffer(key: string, badges: ReadonlyMap<string, Bad
       onState: (state) => created.setStatus(state),
       onIrc: (m) => {
         for (const event of toChatEvents(m, ctx)) created.push(event);
+        // The client takes in who the user is right after this; then draw it again where it shows.
+        if (m.command === "USERSTATE")
+          queueMicrotask(() =>
+            useOpenChats.setState((s) => {
+              const chat = s.chats[key];
+              return chat?.client === client ? { chats: { ...s.chats, [key]: { ...chat } } } : s;
+            }),
+          );
       },
     });
     client.connect();
@@ -121,9 +129,14 @@ export async function sendTwitchMessage(
 }
 
 /** The badges Twitch shows next to the user's name in this open chat. */
-export function ownTwitchBadges(key: string): ChatBadge[] {
-  const chat = useOpenChats.getState().chats[key];
+export function useOwnTwitchBadges(key: string): ChatBadge[] {
+  const chat = useOpenChats((s) => s.chats[key]);
   return chat?.client.self?.badges.flatMap((b) => chat.badge(b) ?? []) ?? [];
+}
+
+/** Joins the open chats again, to learn the badges the user just chose on twitch.tv. */
+export function refreshOwnTwitchBadges(): void {
+  for (const chat of Object.values(useOpenChats.getState().chats)) chat.client.reconnect();
 }
 
 /** Puts a new name colour into the open chats, so the user's next message already has it. */

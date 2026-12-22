@@ -4,19 +4,22 @@ import { ExternalLink } from "lucide-react";
 import { Check } from "@/components/animate-ui/icons/check";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/cn";
+import { call } from "@/lib/ipc";
 import { openExternal } from "@/lib/open";
+import { platform } from "@/lib/platform";
 import { parseChannelKey } from "@/lib/channelKey";
 import { describeError, toKickError } from "@/kick/errors";
 import { COLOR_SCOPE, getTwitchColor, setTwitchColor, TWITCH_COLORS } from "@/platforms/twitch/chatColor";
 import { startTwitchSignIn, useTwitchScope, useTwitchSession } from "@/platforms/twitch/session";
-import { applyOwnTwitchColor, ownTwitchBadges } from "./twitchChatBuffer";
+import { applyOwnTwitchColor, refreshOwnTwitchBadges, useOwnTwitchBadges } from "./twitchChatBuffer";
 import { t } from "@/i18n";
 
-/** The viewer's name in Twitch chat: its colour can be changed here; badges only on twitch.tv, as Twitch gives apps no way to choose them. */
+/** The viewer's name in Twitch chat: its colour is changed here, its badges in Twitch's own chat. */
 export function TwitchIdentityPanel({ channelKey }: { channelKey: string }) {
   const session = useTwitchSession();
   const allowed = useTwitchScope(COLOR_SCOPE);
   const client = useQueryClient();
+  const badges = useOwnTwitchBadges(channelKey);
   const userId = session.phase === "signed-in" ? session.userId : null;
   const color = useQuery({
     queryKey: ["twitch-color", userId],
@@ -68,7 +71,7 @@ export function TwitchIdentityPanel({ channelKey }: { channelKey: string }) {
     <div className="flex flex-col gap-3">
       <div className="flex min-h-9 items-center justify-end gap-1.5 rounded-lg bg-ink/60 px-3 py-2 text-[0.8125rem]">
         <span className="mr-auto text-2xs text-fog">{t("Preview")}</span>
-        {ownTwitchBadges(channelKey).map((badge) => (
+        {badges.map((badge) => (
           <img key={badge.name} src={badge.imageUrl} alt={badge.name} title={badge.name} draggable={false} className="h-4 w-auto" />
         ))}
         <span className="font-semibold" style={{ color: current || undefined }}>
@@ -125,19 +128,7 @@ export function TwitchIdentityPanel({ channelKey }: { channelKey: string }) {
           </p>
         )}
       </div>
-      <div className="flex flex-col items-start gap-1.5">
-        <p className="text-2xs font-semibold tracking-wide text-fog uppercase">{t("Badges")}</p>
-        <p className="text-xs text-fog">
-          {t("Twitch lets you choose badges only on its own site: in its chat, click the badge next to the message box.")}
-        </p>
-        <Button
-          size="sm"
-          onClick={() => void openExternal(`https://www.twitch.tv/popout/${parseChannelKey(channelKey).slug}/chat`).catch(() => undefined)}
-        >
-          <ExternalLink className="size-3.5" />
-          {t("Choose badges on Twitch")}
-        </Button>
-      </div>
+      <BadgesOnTwitch login={parseChannelKey(channelKey).slug} />
     </div>
   );
 }
@@ -150,6 +141,43 @@ export function TwitchReconnect({ reason }: { reason: string }) {
       <Button size="sm" variant="primary" onClick={() => void startTwitchSignIn()}>
         {t("Sign in again")}
       </Button>
+    </div>
+  );
+}
+
+/** Twitch gives apps no way to choose badges, so its own chat opens in an app window (on Linux in the browser). */
+function BadgesOnTwitch({ login }: { login: string }) {
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const inApp = platform !== "linux";
+  const choose = async () => {
+    setOpen(true);
+    setFailed(false);
+    try {
+      if (inApp) {
+        await call("open_twitch_chat", { login });
+        refreshOwnTwitchBadges();
+      } else await openExternal(`https://www.twitch.tv/popout/${login}/chat`);
+    } catch {
+      setFailed(true);
+    } finally {
+      setOpen(false);
+    }
+  };
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <p className="text-2xs font-semibold tracking-wide text-fog uppercase">{t("Badges")}</p>
+      <p className="text-xs text-fog">{t("Twitch's chat opens: click the badge next to its message box and choose.")}</p>
+      <Button size="sm" onClick={() => void choose()}>
+        {!inApp && <ExternalLink className="size-3.5" />}
+        {t("Choose badges")}
+      </Button>
+      {open && inApp && <p className="text-xs text-fog">{t("When you're done, close the Twitch window.")}</p>}
+      {failed && (
+        <p className="text-xs text-alert" role="alert">
+          {t("Couldn't open Twitch.")}
+        </p>
+      )}
     </div>
   );
 }

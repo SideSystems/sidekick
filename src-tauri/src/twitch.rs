@@ -181,12 +181,13 @@ pub async fn twitch_session(state: State<'_, AppState>) -> AppResult<Option<Twit
 }
 
 #[tauri::command]
-pub async fn twitch_sign_out(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn twitch_sign_out(app: tauri::AppHandle, state: State<'_, AppState>) -> AppResult<()> {
     if let Some(s) = session() {
         let form = [("client_id", client_id()?), ("token", s.access_token.as_str())];
         let _ = state.http.post(format!("{ID_BASE}/revoke")).form(&form).send().await;
     }
     set_session(None);
+    crate::twitch_web::sign_out(&app);
     crate::secrets::clear_twitch_refresh_token()
 }
 

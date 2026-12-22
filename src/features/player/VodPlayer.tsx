@@ -12,6 +12,7 @@ import { Play } from "@/components/animate-ui/icons/play";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
+import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
 import { savedPosition, savePosition } from "./resumePosition";
@@ -90,6 +91,8 @@ export function VodPlayer({
   const volume = ownSound ? own.volume : settingsVolume;
   const muted = ownSound ? own.muted : settingsMuted;
   const ownVolume: OwnVolume | undefined = ownSound ? { ...own, set: (v, m) => setOwn({ volume: v, muted: m }) } : undefined;
+  // A recording under an open clip goes quiet like the live stream; the clip itself is an `ownSound` player.
+  const ducked = usePlaybackStats((s) => s.ducked) && !ownSound;
   const setSound = (v: number, m: boolean) => (ownSound ? setOwn({ volume: v, muted: m }) : updateSettings({ volume: v, muted: m }));
   const fitClass = useVideoFitClass();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -201,8 +204,8 @@ export function VodPlayer({
   useEffect(() => {
     if (!video) return;
     video.volume = volume;
-    video.muted = muted;
-  }, [video, volume, muted]);
+    video.muted = muted || ducked;
+  }, [video, volume, muted, ducked]);
 
   useEffect(() => {
     if (!video) return;

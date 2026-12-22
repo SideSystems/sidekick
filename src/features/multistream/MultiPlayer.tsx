@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { usePlaybackStats } from "@/features/player/playbackStats";
 import { twitchAdHandler, usePlaybackSource } from "@/features/player/playbackSource";
 import { parseChannelKey } from "@/lib/channelKey";
 import { useLiveRecording } from "@/features/channel/channelMediaQueries";
@@ -291,7 +292,8 @@ export function MultiPlayer({
 
   useAudioEnhancer(video);
 
-  const level = sound.muted ? 0 : sound.volume;
+  const ducked = usePlaybackStats((s) => s.ducked);
+  const level = sound.muted || ducked ? 0 : sound.volume;
   useEffect(() => {
     if (!video) return;
     video.volume = Math.min(1, level);

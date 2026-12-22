@@ -618,4 +618,14 @@ export const part9: Readonly<Record<string, string>> = {
   "Sound in clip previews": "Zvuk v náhledech klipů",
   "Clips and videos play with sound while you rest on their card, and the stream goes quiet meanwhile. Off keeps the previews silent and the stream playing.":
     "Klipy a videa hrají se zvukem, když na jejich kartě podržíš myš, a stream mezitím ztichne. Vypnuto nechá náhledy potichu a stream hraje dál.",
+  "Stream sound": "Zvuk streamu",
+  "The stream keeps its sound. Click to mute it while this window is open.":
+    "Stream hraje dál se zvukem. Kliknutím ho ztlumíš, dokud je tohle okno otevřené.",
+  "The stream is muted. Click to hear it too.": "Stream je ztlumený. Kliknutím ho uslyšíš taky.",
+  "Stream sound while watching a clip": "Zvuk streamu při sledování klipu",
+  "The stream keeps playing with sound under an open clip. Also a button in the clip's window.":
+    "Stream hraje dál se zvukem i pod otevřeným klipem. Přepneš to i tlačítkem v okně klipu.",
+  "Stream sound while making a clip": "Zvuk streamu při tvorbě klipu",
+  "The stream keeps playing with sound while you cut a clip. Also a button in the clip editor.":
+    "Stream hraje dál se zvukem, zatímco stříháš klip. Přepneš to i tlačítkem v editoru klipu.",
 };

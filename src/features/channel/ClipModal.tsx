@@ -7,6 +7,7 @@ import { Copy } from "@/components/animate-ui/icons/copy";
 import { Download } from "@/components/animate-ui/icons/download";
 import { X } from "@/components/animate-ui/icons/x";
 import { startClipDownload, type ClipFormat } from "@/features/clips/ClipDownloadToast";
+import { StreamSoundButton } from "@/features/clips/StreamSoundButton";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { formatAgo, formatDuration, formatViewers } from "@/lib/format";
@@ -14,17 +15,16 @@ import { cn } from "@/lib/cn";
 import { LivePill } from "@/components/LiveSignal";
 import { History, RotateCcw } from "lucide-react";
 import { getClip, recordingAt, type ChannelClip } from "@/kick/unofficial/channelMedia";
-import { channelQuery } from "./useChannel";
 import { useChannelVideos, useLiveRecording } from "./channelMediaQueries";
 import { PlayerTopBar } from "@/features/bigpicture/PlayerTopBar";
 import { resolveChannelIdentity } from "@/features/library/library";
-import { duckLiveAudio, requestRewind } from "@/features/player/playbackStats";
+import { requestRewind } from "@/features/player/playbackStats";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { t } from "@/i18n";
 import { countClip } from "@/features/wrapped/activity";
 import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
 import { isTwitchClipId, twitchClipUrl } from "@/platforms/twitch/media";
-import { useTwitchChannel } from "@/platforms/twitch/channel";
+import { useLiveNow } from "@/platforms/useLiveNow";
 
 const MENU_ITEM =
   "flex w-full items-center justify-between px-3 py-2 text-left text-[0.8125rem] text-paper transition-colors hover:bg-hover";
@@ -58,14 +58,6 @@ export function useClipSource(clip: ChannelClip): string | null {
     retry: false,
   });
   return clip.sourceUrl || lookup.data?.sourceUrl || null;
-}
-
-/** Whether the channel is live now, on either platform. */
-function useLiveNow(key: string) {
-  const { platform, slug } = parseChannelKey(key);
-  const kick = useQuery({ ...channelQuery(key), enabled: platform === "kick" }).data?.live;
-  const twitch = useTwitchChannel(platform === "twitch" ? slug : "").data?.stream;
-  return platform === "twitch" ? (twitch ? { viewers: twitch.viewers } : null) : kick;
 }
 
 /** The face and name behind a slug, looked up once per session. */
@@ -268,7 +260,7 @@ export function ClipEnd({
 }
 
 /**
- * Clip in an overlay over the page; Esc or a click outside closes it. The live stream is muted meanwhile. Under the picture: the streamer
+ * Clip in an overlay over the page; Esc or a click outside closes it. The live stream is muted meanwhile unless the viewer keeps its sound. Under the picture: the streamer
  * (face, name, a way to their channel), the title, and who clipped it with their face.
  */
 export function ClipModal({
@@ -291,7 +283,6 @@ export function ClipModal({
   const twitch = isTwitchClipId(clip.id);
   const streamerName = streamer?.name ?? name ?? channelSlug ?? "Clip";
 
-  useEffect(() => duckLiveAudio(), []);
   // Counted for SideKick Wrapped, once per clip opened.
   useEffect(() => {
     if (channelSlug) countClip(channelSlug);
@@ -412,6 +403,7 @@ export function ClipModal({
               ))}
             </p>
           </div>
+          <StreamSoundButton setting="clipWatchStreamSound" />
           {channelSlug && (
             <Button variant="secondary" onClick={copyLink}>
               {copied ? <Check animateOnHover animateOnTap className="size-4" /> : <Copy animateOnHover animateOnTap className="size-4" />}

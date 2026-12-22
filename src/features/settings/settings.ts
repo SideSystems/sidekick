@@ -43,6 +43,9 @@ const SettingsSchema = z.object({
   bigPicturePreviewVolume: z.number().min(0).max(1),
   /** Clip and video cards on a channel play their hover preview with sound (and mute the live stream meanwhile). */
   clipPreviewSound: z.boolean(),
+  /** The stream keeps its sound while a clip is open, and while one is being made. */
+  clipWatchStreamSound: z.boolean(),
+  clipCreateStreamSound: z.boolean(),
   liveNotifications: z.boolean(),
   /** Whose go-live alerts: every followed channel, or only the favorites. */
   liveNotificationsFor: z.enum(["all", "favorites"]),
@@ -324,6 +327,8 @@ const DEFAULT_SETTINGS: Settings = {
   bigPicturePreviewSound: true,
   bigPicturePreviewVolume: 0.2,
   clipPreviewSound: true,
+  clipWatchStreamSound: false,
+  clipCreateStreamSound: false,
   liveNotifications: true,
   liveNotificationsFor: "all",
   notificationSound: "default",

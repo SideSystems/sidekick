@@ -21,7 +21,7 @@ reviews:
     - "!dist/**"
     - "!release-notes/**"
     - "!assets/**"
-    - "!public/**"
+    - "!public/themes/**"
   path_instructions:
     - path: "src/**/*.{ts,tsx}"
       instructions: "React + TypeScript frontend of a Tauri app. Check typing, hook rules and that user-visible strings go through the existing i18n."

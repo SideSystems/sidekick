@@ -22,6 +22,11 @@ vi.mock("@/features/player/miniPlayer", () => ({
   setLeavingForPanel: () => undefined,
   usePlayerDock: { getState: () => player.dock },
 }));
+// The strip going away waits for a view transition, as in the app: the change runs when a test lets it.
+const transition = vi.hoisted(() => ({ hold: false, change: () => undefined as void }));
+vi.mock("@/features/multistream/viewTransition", () => ({
+  withViewTransition: (change: () => void) => (transition.hold ? void (transition.change = change) : change()),
+}));
 vi.mock("wouter/use-hash-location", () => ({ navigate: (path: string) => (address.hash = `#${path}`) }));
 
 const { closeTab, followLocation, openInTab, switchTab, useTabs } = await import("./tabs");
@@ -84,6 +89,20 @@ describe("panels", () => {
     closeTab(useTabs.getState().active);
     followLocation("/reels");
     expect(player.dock.kept).toEqual([]);
+  });
+
+  it("stops the stream of a closed panel though the strip goes away only after the switch", () => {
+    openInTab("/c/spajkk");
+    switchTab(useTabs.getState().tabs[1]!.id);
+    followLocation("/c/spajkk");
+    transition.hold = true;
+    closeTab(useTabs.getState().active);
+    // The page left keeps its player while the panel is still in the list.
+    player.dock.kept = ["spajkk"];
+    followLocation("/c/rivercat");
+    transition.hold = false;
+    transition.change();
+    expect([paths(), player.dock.kept]).toEqual([["/c/rivercat"], []]);
   });
 
   it("stops a stream nobody keeps a panel for", () => {

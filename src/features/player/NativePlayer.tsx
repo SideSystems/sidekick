@@ -10,6 +10,7 @@ import { FullscreenChat } from "@/features/chat/FullscreenChat";
 import { setChannelSound, toggleChannelVolumeLock, updateSettings, useChannelSound, useSettings } from "@/features/settings/settings";
 import { HlsEngine } from "./hlsEngine";
 import { MpvEngine } from "./mpvEngine";
+import { setPlaying } from "./panelSound";
 import { useVideoHole } from "./videoHole";
 import {
   chooseEngine,
@@ -84,9 +85,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const { volume, muted } = sound;
   // Volume is shared with clips, so changing it in an open clip must not unmute the ducked stream.
   const ducked = usePlaybackStats((s) => s.ducked);
-  // Kept in a panel behind the one in front (`background`): paused, silent, not counted as watched, and it publishes nothing.
-  const backgroundRef = useRef(background);
-  backgroundRef.current = background;
+  // Kept in a panel behind the one in front (`background`): plays on and is heard, but is not counted as watched (Kick counts one
+  // stream at a time) and publishes nothing.
   const session = useKickSession((s) => s.status);
   const lowLatency = useSettings((s) => s.lowLatency);
   const fitClass = useVideoFitClass();
@@ -155,7 +155,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
   const startPlayback = useCallback(
     (target: HTMLVideoElement) => {
-      if (!autoplay || backgroundRef.current) return;
+      if (!autoplay) return;
       target.play().catch((error: unknown) => {
         // Autoplay with sound was blocked: start muted and offer to unmute.
         if (error instanceof DOMException && error.name === "NotAllowedError") {
@@ -290,22 +290,17 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
   // Muted for autoplay stays muted (`startPlayback` muted it) until the viewer unmutes.
   useEffect(() => {
-    engine?.setVolume(volume, autoplayMuted || muted || ducked || background);
+    // A clip open in front silences the stream there, not the other panels.
+    engine?.setVolume(volume, autoplayMuted || muted || (ducked && !background));
   }, [engine, volume, muted, ducked, autoplayMuted, background]);
 
-  // A kept player pauses; back in front it carries on from live, unless it had been rewound on purpose.
-  const resumeLive = useRef<boolean | null>(null);
+  // The tab of its panel shows that it plays, and mutes it.
+  const playing = source.data?.live === true && !paused;
   useEffect(() => {
-    if (!engine) return;
-    if (background) {
-      if (resumeLive.current === null) resumeLive.current = !engine.timeshifted;
-      engine.pause();
-    } else if (resumeLive.current !== null) {
-      if (resumeLive.current) engine.goLive();
-      resumeLive.current = null;
-      void engine.play().catch(() => undefined);
-    }
-  }, [engine, background]);
+    if (!playing) return;
+    setPlaying(slug, true);
+    return () => setPlaying(slug, false);
+  }, [playing, slug]);
 
   // Watching counts on Kick (daily reward, drops) while the live stream plays; tracked natively.
   const tracking = isKick && session === "connected" && source.data?.live === true && !paused && !background;
@@ -354,8 +349,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   useEffect(() => {
     if (!engine) return;
     const onVisibility = () => {
-      if (!document.hidden && !backgroundRef.current && !engine.timeshifted && (engine.latency ?? 0) > RESYNC_AFTER_HIDDEN_S)
-        engine.goLive();
+      if (!document.hidden && !engine.paused && !engine.timeshifted && (engine.latency ?? 0) > RESYNC_AFTER_HIDDEN_S) engine.goLive();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
@@ -367,15 +361,19 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   // skip restarts its loader further on.
   useEffect(() => {
     const media = engine?.kind === "hls" ? video : null;
-    if (!engine || (engine.kind === "hls" && !media) || background) return;
-    publishJumpToLive(() => engine.goLive());
+    if (!engine || (engine.kind === "hls" && !media)) return;
+    // Behind another panel it is steered all the same, but the numbers shown are those of the stream in front.
+    const front = !background;
+    if (front) publishJumpToLive(() => engine.goLive());
     const reducer = new LatencyReducer(reducerModeFor(engine.kind));
     const flow = new StreamFlow(slug);
-    publishFlow(flow);
-    publishResetStability(() => {
-      reducer.reset();
-      flow.forget();
-    });
+    if (front) {
+      publishFlow(flow);
+      publishResetStability(() => {
+        reducer.reset();
+        flow.forget();
+      });
+    }
     const watchdog = new PlayheadWatchdog();
     let started = false;
     const offPlaying = engine.on("playing", () => {
@@ -389,7 +387,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     let rewound = false;
     const timer = setInterval(() => {
       // Far enough back that live chat no longer matches the picture: the chat replays what was said then.
-      const back = engine.timeshifted && (engine.behind ?? 0) > REWIND_CHAT_S;
+      const back = front && engine.timeshifted && (engine.behind ?? 0) > REWIND_CHAT_S;
       if (back !== rewound) {
         rewound = back;
         publishRewind(back ? { slug, at: () => engine.position } : null);
@@ -408,7 +406,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       // The startup trim moved the playhead: `ahead` above predates the seek, so end this tick.
       if (engine.sample()) return;
       // A clip's moment asked for from its end screen, once the stream plays and can rewind.
-      if (!mini && started && engine.canRewind) {
+      if (front && !mini && started && engine.canRewind) {
         const wallMs = takeRewindRequest(slug);
         if (wallMs !== null) engine.seekToWall(wallMs);
       }
@@ -435,7 +433,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       }
       if (engine.rate !== rate) engine.setRate(rate);
       if (measured) flow.record({ at: now, ahead: Math.max(0, ahead) });
-      if (!document.hidden) {
+      if (front && !document.hidden) {
         publishSample({
           bufferLatency: out.latency ?? null,
           endToEndLatency: engine.latency,
@@ -450,6 +448,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       offPlaying();
       offWaiting();
       engine.setRate(1);
+      if (!front) return;
       publishSample(null);
       publishJumpToLive(null);
       publishResetStability(null);
@@ -691,7 +690,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
           recordingStartedAt={recording.data?.startedAt ?? null}
           onSeek={(seconds) => stepTime(seconds > 0 ? 1 : -1, Math.abs(seconds))}
           rewindSpeed={{ value: rewindSpeed, onChoose: setRewindSpeed }}
-          volume={sound.locked ? { volume, muted, set: (v, m) => setChannelSound(slug, { volume: v, muted: m }) } : undefined}
+          volume={{ volume, muted, set: (v, m) => setChannelSound(slug, { volume: v, muted: m }) }}
           volumeLock={{ locked: sound.locked, toggle: () => toggleChannelVolumeLock(slug) }}
           slug={isKick ? slug : undefined}
           onClip={

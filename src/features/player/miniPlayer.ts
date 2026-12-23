@@ -10,19 +10,19 @@ import { syncVideoHole } from "./videoHole";
  * Each channel's player renders (via a portal) into its own node (`playerNodeFor`), which is physically moved between the slot and
  * the mini player. Moves happen synchronously and the node never leaves the document, so the <video> keeps playing.
  *
- * Panels (features/tabs) keep the players of the channels they show behind the one in front: loaded but paused, as the tiles of a
- * multistream are, so coming back to a panel plays at once instead of loading again.
+ * Panels (features/tabs) keep the players of the channels they show behind the one in front: they play on and are heard, as
+ * a browser's background tabs are, and each can be muted (panelSound.ts).
  */
 interface PlayerDock {
   /** The channel being played in front, or `null` when nothing plays there. */
   slug: string | null;
   /** The channel page's slot; `null` means the mini player shows it. */
   slot: HTMLElement | null;
-  /** Players of channel panels behind the one in front, most recent first: paused, unseen and unheard. */
+  /** Players of channel panels behind the one in front, most recent first: playing on, unseen. */
   kept: string[];
 }
 
-/** Players kept behind the one in front: four channels at most, as in a multistream. */
+/** Players kept behind the one in front: four channels play at most, as in a multistream; the one left longest ago stops. */
 export const MAX_KEPT = 3;
 
 export const usePlayerDock = create<PlayerDock>(() => ({ slug: null, slot: null, kept: [] }));
@@ -102,7 +102,7 @@ export function undockPlayer(slot: HTMLElement): void {
 
 let leavingForPanel = false;
 
-/** Set while the app switches panels (tabs.ts): the stream on the page left is kept, paused, instead of going to the mini player. */
+/** Set while the app switches panels (tabs.ts): the stream on the page left is kept, playing, instead of going to the mini player. */
 export function setLeavingForPanel(leaving: boolean): void {
   leavingForPanel = leaving;
 }

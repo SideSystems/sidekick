@@ -38,6 +38,7 @@ import { PartnerWizard } from "@/features/partners/PartnerWizard";
 import { checkOnboarding, useOnboarding } from "@/features/onboarding/onboarding";
 import { closeMiniPlayer } from "@/features/player/miniPlayer";
 import { CloseDialog } from "@/features/window/CloseDialog";
+import { CopiedLinkBubble } from "@/components/CopiedBubble";
 import { RateLimitToast } from "@/features/status/RateLimitToast";
 import { checkLanguageDialog, useLanguageDialog } from "@/features/settings/languageChoice";
 import { useWindowHidden, watchWindow } from "@/features/window/windowState";
@@ -237,6 +238,7 @@ function Frame() {
       <NotificationToasts />
       <ClipDownloadToast />
       <RateLimitToast />
+      <CopiedLinkBubble />
     </div>
   );
 }

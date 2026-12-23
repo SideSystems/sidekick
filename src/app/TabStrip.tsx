@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useState } from "react";
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent, type Modifier } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Clapperboard, Compass, Heart, House, LayoutGrid, Link, PanelTop, Plus, Ticket, Volume2, X } from "lucide-react";
+import { Clapperboard, Compass, Heart, House, LayoutGrid, Link, PanelTop, Plus, Ticket, Volume2, VolumeX, X } from "lucide-react";
 import { useKeptMentions } from "@/features/chat/ChatKeeper";
 import { useLibrary, useAllFollows } from "@/features/library/library";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
-import { useSettings } from "@/features/settings/settings";
+import { copyLink } from "@/components/CopiedBubble";
+import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
+import { usePanelSound } from "@/features/player/panelSound";
+import { setChannelSound, useChannelSound } from "@/features/settings/settings";
 import { closeTab, moveTab, newTab, switchTab, useTabs, type Tab } from "@/features/tabs/tabs";
 import { keyOf } from "@/lib/channelKey";
 import { cn } from "@/lib/cn";
@@ -78,18 +80,27 @@ function TabItem({ tab }: { tab: Tab }) {
   const closeHint = useHotkeyHint("closePanel");
   const flash = useTabs((s) => s.flash === tab.id);
   const single = useTabs((s) => s.tabs.length < 2);
-  const muted = useSettings((s) => s.muted);
   const channel = useChannelOf(tab.path);
+  const { muted } = useChannelSound(channel?.key ?? "");
+  // Its live stream runs, in front or behind; a muted one shows that it is.
+  const playing = usePanelSound((s) => channel !== null && s.playing.includes(channel.key));
+  const toggleSound = () => channel && setChannelSound(channel.key, { muted: !muted });
+  const url = pageUrlFor(tab.path.split("?")[0]!);
   const crumbs = crumbsFor(tab.path.split("?")[0]!);
   const title = channel?.name ?? crumbs[crumbs.length - 1] ?? "";
   const PageIcon = PAGE_ICONS[tab.path.split("/")[1] ?? ""] ?? PanelTop;
   const mentions = useKeptMentions(channel?.key ?? null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id: tab.id,
     transition: { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
   });
+  const items: ContextMenuItem[] = [
+    ...(playing ? [{ label: muted ? t("Unmute panel") : t("Mute panel"), icon: muted ? Volume2 : VolumeX, onSelect: toggleSound }] : []),
+    ...(url ? [{ label: t("Copy link"), icon: Link, onSelect: () => node.current && copyLink(url, node.current, "bottom") }] : []),
+    ...(single ? [] : [{ label: t("Close panel"), icon: X, onSelect: () => closeTab(tab.id) }]),
+  ];
   return (
     <div
       ref={setNodeRef}
@@ -98,19 +109,21 @@ function TabItem({ tab }: { tab: Tab }) {
       style={{ transform: CSS.Translate.toString(transform), transition }}
       onContextMenu={(e) => {
         e.preventDefault();
-        setMenu({ x: e.clientX, y: e.clientY });
+        if (items.length > 0) setMenu({ x: e.clientX, y: e.clientY });
       }}
       role="tab"
       aria-selected={active}
       tabIndex={0}
       title={title}
       onClick={() => switchTab(tab.id)}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), switchTab(tab.id))}
+      // Not from the buttons in it: those keys are theirs.
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), switchTab(tab.id))}
       // The middle button closes the panel, and its press must not start auto-scrolling.
       onMouseDown={(e) => e.button === 1 && e.preventDefault()}
       onAuxClick={(e) => e.button === 1 && closeTab(tab.id)}
       className={cn(
-        "group/tab relative flex h-9 max-w-44 min-w-10 flex-1 basis-44 cursor-default items-center gap-2 rounded-lg pr-1.5 pl-2.5 text-[0.8125rem] font-medium transition-colors duration-150",
+        "group/tab relative flex h-9 max-w-44 flex-1 basis-44 cursor-default items-center gap-2 rounded-lg pr-1.5 pl-2.5 text-[0.8125rem] font-medium transition-colors duration-150",
+        playing ? "min-w-28" : "min-w-10",
         active
           ? "bg-white/[0.075] text-paper shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] ring-1 ring-white/[0.09]"
           : "text-fog hover:bg-white/[0.04] hover:text-mist",
@@ -139,7 +152,31 @@ function TabItem({ tab }: { tab: Tab }) {
           @{mentions > 99 ? "99+" : mentions}
         </span>
       )}
-      {active && channel?.live && !muted && <Volume2 aria-label={t("Playing")} className="size-3.5 shrink-0 text-signal" />}
+      {playing && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleSound();
+          }}
+          aria-label={muted ? t("Unmute panel") : t("Mute panel")}
+          title={muted ? t("Unmute panel") : t("Mute panel")}
+          className={cn(
+            "group/sound flex size-5 shrink-0 items-center justify-center rounded-[5px] transition-colors hover:bg-white/10 hover:text-paper active:scale-95",
+            muted ? "text-fog" : "text-signal",
+          )}
+        >
+          {muted ? (
+            <VolumeX className="size-3.5" />
+          ) : (
+            // Under the pointer it shows what a click does.
+            <>
+              <Volume2 className="size-3.5 group-hover/sound:hidden" />
+              <VolumeX className="hidden size-3.5 group-hover/sound:block" />
+            </>
+          )}
+        </button>
+      )}
       {!single && (
         <button
           type="button"
@@ -157,76 +194,7 @@ function TabItem({ tab }: { tab: Tab }) {
           <X className="size-3.5" />
         </button>
       )}
-      {menu && <TabMenu at={menu} tab={tab} title={title} onClose={closeMenu} />}
+      {menu && <ContextMenu at={menu} title={title} items={items} onClose={closeMenu} />}
     </div>
-  );
-}
-
-const MENU_WIDTH = 200;
-const MENU_ITEM = "flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-mist hover:bg-hover hover:text-paper";
-
-/** The right-click menu of a panel, at the pointer: the channel's link to copy, and closing it. */
-function TabMenu({ at, tab, title, onClose }: { at: { x: number; y: number }; tab: Tab; title: string; onClose(): void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const url = pageUrlFor(tab.path.split("?")[0]!);
-  const single = useTabs((s) => s.tabs.length < 2);
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => !ref.current?.contains(event.target as Node) && onClose();
-    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("blur", onClose);
-    ref.current?.querySelector("button")?.focus();
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [onClose]);
-
-  const left = Math.min(at.x, window.innerWidth - MENU_WIDTH - 8);
-  const pick = (action: () => void) => () => {
-    onClose();
-    action();
-  };
-
-  return createPortal(
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={title}
-      style={{ left, top: at.y, width: MENU_WIDTH }}
-      // React events bubble out of a portal: keep them from the panel's drag and click handlers.
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-      onAuxClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape") onClose();
-      }}
-      onContextMenu={(event) => (event.preventDefault(), event.stopPropagation())}
-      className="fixed z-50 rounded-xl border border-seam-strong bg-graphite p-1 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"
-    >
-      <p className="truncate px-2.5 pt-1 pb-0.5 text-[0.625rem] font-semibold tracking-[0.08em] text-fog uppercase">{title}</p>
-      {url && (
-        <button
-          type="button"
-          role="menuitem"
-          onClick={pick(() => void navigator.clipboard.writeText(url).catch(() => undefined))}
-          className={MENU_ITEM}
-        >
-          <Link className="size-3.5" />
-          {t("Copy link")}
-        </button>
-      )}
-      {!single && (
-        <button type="button" role="menuitem" onClick={pick(() => closeTab(tab.id))} className={MENU_ITEM}>
-          <X className="size-3.5" />
-          {t("Close panel")}
-        </button>
-      )}
-    </div>,
-    document.body,
   );
 }

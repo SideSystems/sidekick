@@ -6,6 +6,7 @@ import { flushPersisted, followPersisted, readPersisted, writePersisted } from "
 import { defaultFeaturedLanguage } from "@/kick/unofficial/featured";
 import { SOUND_IDS } from "@/features/chat/chatSounds";
 import { TYPING_SOUND_IDS } from "@/features/chat/typingSounds";
+import { usePanelSound } from "@/features/player/panelSound";
 
 /**
  * Every setting is declared once here with its default. Adding a setting =
@@ -487,20 +488,34 @@ export function resetSettings(keys: ReadonlyArray<keyof Settings>): void {
   updateSettings(Object.fromEntries(keys.map((key) => [key, DEFAULT_SETTINGS[key]])) as Partial<Settings>);
 }
 
-/** A channel's live-stream sound: its own if locked, else the app's. */
+/** A channel's live-stream sound: its own if locked, else the app's; its panel can be muted on top of either. */
 export function useChannelSound(slug: string): { volume: number; muted: boolean; locked: boolean } {
   const own = useSettings((s) => s.channelVolumes[slug]);
   const volume = useSettings((s) => s.volume);
   const muted = useSettings((s) => s.muted);
-  return own ? { ...own, locked: true } : { volume, muted, locked: false };
+  const panelMuted = usePanelSound((s) => s.muted.includes(slug));
+  const sound = own ? { ...own, locked: true } : { volume, muted, locked: false };
+  return panelMuted ? { ...sound, muted: true } : sound;
 }
 
-/** Sets a channel's live-stream sound: a locked channel keeps it to itself. */
+/**
+ * Sets a channel's live-stream sound: a locked channel keeps it to itself. With several panels a mute is that channel's alone:
+ * unmuting one while the app is muted leaves the others that play silent.
+ */
 export function setChannelSound(slug: string, sound: { volume?: number; muted?: boolean }): void {
   const s = useSettings.getState();
   const own = s.channelVolumes[slug];
-  if (own) updateSettings({ channelVolumes: { ...s.channelVolumes, [slug]: { ...own, ...sound } } });
-  else updateSettings(sound);
+  const { panels, muted: panelsMuted, playing } = usePanelSound.getState();
+  const rest = panelsMuted.filter((k) => k !== slug);
+  if (own || panels < 2 || sound.muted === undefined) {
+    if (sound.muted !== undefined) usePanelSound.setState({ muted: rest });
+    if (own) updateSettings({ channelVolumes: { ...s.channelVolumes, [slug]: { ...own, ...sound } } });
+    else updateSettings(sound);
+    return;
+  }
+  const silent = s.muted && !sound.muted ? playing.filter((k) => !s.channelVolumes[k] && !rest.includes(k) && k !== slug) : [];
+  usePanelSound.setState({ muted: [...rest, ...silent, ...(sound.muted ? [slug] : [])] });
+  updateSettings({ ...sound, muted: s.muted && sound.muted });
 }
 
 /** Locks a channel's volume where it is now, or unlocks it back to the app's volume. */

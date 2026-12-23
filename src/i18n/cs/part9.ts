@@ -670,4 +670,7 @@ export const part9: Readonly<Record<string, string>> = {
   "Play recording": "Přehrát záznam",
   "Latest recording": "Poslední záznam",
   "You stopped here": "Tady jsi skončil(a)",
+  "The link could not be copied": "Odkaz se nepodařilo zkopírovat",
+  "Mute panel": "Ztlumit panel",
+  "Unmute panel": "Zapnout zvuk panelu",
 };

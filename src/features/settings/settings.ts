@@ -20,6 +20,8 @@ const SettingsSchema = z.object({
   closeAction: z.enum(["ask", "tray", "quit"]),
   /** The sidebar shows names next to the icons. */
   sidebarExpanded: z.boolean(),
+  /** The SIDEKICK theme's list of channels on the left shows names, not only pictures. */
+  sidePanelOpen: z.boolean(),
   /** Which platform's channels appear in the sidebar list. */
   sidebarPlatform: z.enum(["all", "kick", "twitch"]),
   /** Channels (keys, see channelKey) left out of the sidebar, from its right-click menu. */
@@ -275,7 +277,7 @@ const SettingsSchema = z.object({
   /** Text size on top of the UI scale (root font-size; spacing stays put). */
   textScale: z.number().min(0.75).max(1.5),
   /** Colours and pictures of the whole app: Kick green, the GTA VI look, the Avengers: Doomsday storm, the night sky, Ghost of Tsushima, or Metro 2039. */
-  theme: z.enum(["kick", "gta6", "doomsday", "stargazing", "tsushima", "metro"]),
+  theme: z.enum(["kick", "gta6", "doomsday", "stargazing", "tsushima", "metro", "sidekick"]),
   /** The loading screen of the GTA VI theme: the poster, the drawn sunset, or the plain Kick one. */
   themeSplash: z.enum(["poster", "sunset", "off"]),
   /** A themed look puts its key art and the release countdown on Home (Doomsday: and its lightning; night sky: the moving sky; Ghost of Tsushima: its key art, falling leaves and ink; Metro 2039: its key art, embers and snow). */
@@ -315,6 +317,7 @@ const DEFAULT_SETTINGS: Settings = {
   language: systemLanguage(),
   closeAction: "ask",
   sidebarExpanded: false,
+  sidePanelOpen: true,
   sidebarPlatform: "all",
   hiddenChannels: [],
   bigPictureAtStart: false,
@@ -471,7 +474,7 @@ const DEFAULT_SETTINGS: Settings = {
   sideChatTabs: [],
   uiScale: 1,
   textScale: 1,
-  theme: "gta6",
+  theme: "sidekick",
   themeSplash: "sunset",
   themeArt: true,
   miniPlayer: true,
@@ -545,6 +548,8 @@ function applyStored(stored: Stored): void {
   const { closeToTray, ...valid } = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== undefined)) as Stored;
   // Someone who had the tray switched on keeps it; everyone else is asked.
   if (valid.closeAction === undefined && closeToTray === true) valid.closeAction = "tray";
+  // Settings saved before the theme was one of them: that app wore the default of its time. New installs start in SIDEKICK.
+  if (hadStoredSettings && valid.theme === undefined) valid.theme = "gta6";
   // Whoever tuned the thresholds before the automatic target existed keeps their numbers.
   const { reducerMinThreshold: min, reducerMaxThreshold: max } = { ...DEFAULT_SETTINGS, ...valid };
   if (valid.latencyAuto === undefined && (min !== DEFAULT_SETTINGS.reducerMinThreshold || max !== DEFAULT_SETTINGS.reducerMaxThreshold)) {

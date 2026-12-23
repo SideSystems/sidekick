@@ -21,6 +21,8 @@ const BASKERVILLE_CAP = 0.77;
 export function SideKickLogo({ height = 18, className }: { height?: number; className?: string }) {
   const theme = useSettings((s) => s.theme);
   const lettered = theme === "gta6";
+  // The SIDEKICK theme's mark has both colours already; its accent may be Twitch's purple.
+  const accent = theme === "sidekick" ? undefined : "text-signal";
   // The Doomsday theme letters it in Big Shoulders, like the title and countdown on Home.
   if (theme === "doomsday") {
     return (
@@ -89,7 +91,7 @@ export function SideKickLogo({ height = 18, className }: { height?: number; clas
     >
       <img src={mark} alt="" draggable={false} style={{ height: height * MARK_SCALE, width: height * MARK_SCALE }} />
       <span>
-        Side<span className="text-signal">Kick</span>
+        Side<span className={accent}>Kick</span>
       </span>
     </span>
   );

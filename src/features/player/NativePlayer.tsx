@@ -85,6 +85,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const { volume, muted } = sound;
   // Volume is shared with clips, so changing it in an open clip must not unmute the ducked stream.
   const ducked = usePlaybackStats((s) => s.ducked);
+  const silenced = usePlaybackStats((s) => s.silenced);
   // Kept in a panel behind the one in front (`background`): plays on and is heard, but is not counted as watched (Kick counts one
   // stream at a time) and publishes nothing.
   const session = useKickSession((s) => s.status);
@@ -291,8 +292,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   // Muted for autoplay stays muted (`startPlayback` muted it) until the viewer unmutes.
   useEffect(() => {
     // A clip open in front silences the stream there, not the other panels.
-    engine?.setVolume(volume, autoplayMuted || muted || (ducked && !background));
-  }, [engine, volume, muted, ducked, autoplayMuted, background]);
+    engine?.setVolume(volume, autoplayMuted || muted || silenced || (ducked && !background));
+  }, [engine, volume, muted, silenced, ducked, autoplayMuted, background]);
 
   // The tab of its panel shows that it plays, and mutes it.
   const playing = source.data?.live === true && !paused;

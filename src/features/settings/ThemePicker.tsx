@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 
 /** Each with a picture of Home in it, public/themes/previews/<value>.webp (640 × 400). */
 export const THEMES: ReadonlyArray<{ value: Settings["theme"]; label: string }> = [
+  { value: "sidekick", label: "SIDEKICK" },
   { value: "kick", label: "Kick" },
   { value: "gta6", label: "GTA VI" },
   { value: "doomsday", label: "Avengers: Doomsday" },
@@ -16,6 +17,7 @@ export const THEMES: ReadonlyArray<{ value: Settings["theme"]; label: string }> 
 
 /** The announcement each theme came with, to play again on its own: its buttons switch the theme as they say, and nothing follows it. */
 const INTROS: Partial<Record<Settings["theme"], () => void>> = {
+  sidekick: () => void import("@/features/updates/SideKickThemeWelcome").then((m) => m.playSideKickThemeWelcome()),
   gta6: () => void import("@/features/updates/LeonidaWelcome").then((m) => m.previewLeonidaWelcome(true)),
   doomsday: () => void import("@/features/updates/DoomsdayWelcome").then((m) => m.previewDoomsdayWelcome(true)),
   stargazing: () => void import("@/features/updates/StargazingWelcome").then((m) => m.previewStargazingWelcome(true)),
@@ -53,7 +55,9 @@ export function ThemePicker() {
       <span className="flex flex-col gap-0.5">
         {t("Theme")}
         <span className="text-2xs leading-snug text-fog">
-          {t("Colours and pictures of the whole app. Ghost of Tsushima and Metro 2039 also rearrange Home.")}
+          {t(
+            "Colours and pictures of the whole app. SIDEKICK also rearranges the whole window, Ghost of Tsushima and Metro 2039 rearrange Home.",
+          )}
         </span>
       </span>
       <div className="relative">

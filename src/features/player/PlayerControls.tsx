@@ -113,6 +113,10 @@ export interface PlayerControlsProps {
   onPip?: () => void;
 }
 
+/** On a narrow video the lesser buttons give way, so theatre mode and fullscreen are never cut off at the edge. */
+const HIDE_NARROW = "contents @max-[580px]/controls:hidden";
+const HIDE_NARROWEST = "contents @max-[480px]/controls:hidden";
+
 export function PlayerControls(props: PlayerControlsProps) {
   const { video, engine, paused, fullscreen, visible, onToggleFullscreen, audioOnly, onToggleAudioOnly } = props;
   const pipSupported = document.pictureInPictureEnabled;
@@ -159,7 +163,7 @@ export function PlayerControls(props: PlayerControlsProps) {
     <div
       data-player-controls
       className={cn(
-        "absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pt-14 pb-3",
+        "@container/controls absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pt-14 pb-3",
         "transition-opacity duration-150",
         visible ? "opacity-100" : "pointer-events-none opacity-0",
       )}
@@ -205,22 +209,26 @@ export function PlayerControls(props: PlayerControlsProps) {
           }}
           onMenuOpenChange={props.onMenuOpenChange}
         />
-        <button
-          type="button"
-          className={cn(ICON_BUTTON, audioOnly && "text-signal hover:text-signal")}
-          aria-label={t("Audio only")}
-          aria-pressed={audioOnly}
-          title={audioOnly ? t("Audio only: on") : t("Audio only")}
-          onClick={onToggleAudioOnly}
-        >
-          <Headphones className="size-[18px]" />
-        </button>
+        <span className={HIDE_NARROWEST}>
+          <button
+            type="button"
+            className={cn(ICON_BUTTON, audioOnly && "text-signal hover:text-signal")}
+            aria-label={t("Audio only")}
+            aria-pressed={audioOnly}
+            title={audioOnly ? t("Audio only: on") : t("Audio only")}
+            onClick={onToggleAudioOnly}
+          >
+            <Headphones className="size-[18px]" />
+          </button>
+        </span>
         {props.onClip && (
           <button type="button" className={ICON_BUTTON} aria-label={t("Create clip")} title={t("Create clip")} onClick={props.onClip}>
             <Clapperboard animateOnHover animateOnTap className="size-[18px]" />
           </button>
         )}
-        {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} video={video} />}
+        <span className={HIDE_NARROWEST}>
+          {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} video={video} />}
+        </span>
         {fullscreen && (
           <button
             type="button"
@@ -234,32 +242,38 @@ export function PlayerControls(props: PlayerControlsProps) {
           </button>
         )}
         {bigPicture && <PlayerHelp buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} />}
-        <VideoFitToggle />
+        <span className={HIDE_NARROW}>
+          <VideoFitToggle />
+        </span>
         {!props.compact && (
           <>
-            <AmbientToggle />
+            <span className={HIDE_NARROW}>
+              <AmbientToggle />
+            </span>
             <TheaterToggle />
           </>
         )}
-        {((pipSupported && video) || props.onPip) && (
-          <button
-            type="button"
-            className={ICON_BUTTON}
-            aria-label={t("Picture in picture")}
-            title={props.onPip ? t("Picture in picture: the stream in a window of its own") : t("Picture in picture")}
-            onClick={
-              props.onPip ??
-              (() => {
-                if (!video) return;
-                void (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(
-                  () => undefined,
-                );
-              })
-            }
-          >
-            <PictureInPicture2 className="size-[18px]" />
-          </button>
-        )}
+        <span className={HIDE_NARROWEST}>
+          {((pipSupported && video) || props.onPip) && (
+            <button
+              type="button"
+              className={ICON_BUTTON}
+              aria-label={t("Picture in picture")}
+              title={props.onPip ? t("Picture in picture: the stream in a window of its own") : t("Picture in picture")}
+              onClick={
+                props.onPip ??
+                (() => {
+                  if (!video) return;
+                  void (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(
+                    () => undefined,
+                  );
+                })
+              }
+            >
+              <PictureInPicture2 className="size-[18px]" />
+            </button>
+          )}
+        </span>
         <button
           type="button"
           className={ICON_BUTTON}
@@ -480,7 +494,10 @@ function LiveSeekButtons({ engine, onSeek }: { engine: PlaybackEngine; onSeek?: 
             }}
           >
             <Icon className="size-[22px]" strokeWidth={1.75} />
-            <span aria-hidden className="absolute pt-px text-[0.4375rem] font-bold tabular-nums">
+            <span
+              aria-hidden
+              className="absolute translate-y-px text-[0.4375rem] leading-none font-bold [text-box:trim-both_cap_alphabetic]"
+            >
               {LIVE_SEEK_STEP_S}
             </span>
           </button>

@@ -244,11 +244,11 @@ export const EmoteEditor = forwardRef<EmoteEditorHandle, EmoteEditorProps>(funct
           aria-hidden
           // A locked editor can still hold focus (the user was typing), but its placeholder is the timeout countdown.
           className={cn(
-            "pointer-events-none absolute inset-y-0 left-0 flex items-center truncate text-[0.8125rem] text-fog transition-opacity duration-100",
+            "pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-nowrap text-[0.8125rem] text-fog transition-opacity duration-100",
             !props.disabled && "group-focus-within/editor:opacity-0",
           )}
         >
-          {props.placeholderContent ?? props.placeholder}
+          {props.placeholderContent ?? <span className="truncate">{props.placeholder}</span>}
         </span>
       )}
       {smoothCaret && (

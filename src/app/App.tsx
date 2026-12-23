@@ -152,7 +152,7 @@ export function App() {
   setLanguage(language);
   const [bootDone, setBootDone] = useState(false);
   const [bootError, setBootError] = useState<unknown>(null);
-  useAppearance();
+  useAppearance(bootDone);
 
   const start = () => {
     setBootError(null);

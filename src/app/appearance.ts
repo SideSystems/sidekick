@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { platform } from "@/lib/platform";
 import { updateSettings, useSettings } from "@/features/settings/settings";
-import { useSession } from "@/features/auth/session";
 import { useUi } from "./ui";
 
 export const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.5] as const;
@@ -16,8 +15,8 @@ export function webviewZoom(): number {
   return useSettings.getState().uiScale * (useUi.getState().bigPicture ? BIG_PICTURE_ZOOM : 1);
 }
 
-/** Applies UI scale (webview zoom) and text size (root font-size). Mount once. */
-export function useAppearance(): void {
+/** Applies UI scale (webview zoom), text size (root font-size) and the theme, that one once the stored settings are in (`booted`). Mount once. */
+export function useAppearance(booted: boolean): void {
   const uiScale = useSettings((s) => s.uiScale);
   const textScale = useSettings((s) => s.textScale);
   const bigPicture = useUi((s) => s.bigPicture);
@@ -40,7 +39,6 @@ export function useAppearance(): void {
   const themeSplash = useSettings((s) => s.themeSplash);
   const themeArt = useSettings((s) => s.themeArt);
   // Until the stored settings are in, the defaults would undo what index.html set from the last run.
-  const booted = useSession((s) => s.phase !== "booting");
   useEffect(() => {
     if (!booted) return;
     if (theme === "kick") delete document.documentElement.dataset.theme;
@@ -49,6 +47,9 @@ export function useAppearance(): void {
     const sky = (theme === "stargazing" || theme === "tsushima" || theme === "metro") && themeArt;
     if (sky) document.documentElement.dataset.sky = "";
     else delete document.documentElement.dataset.sky;
+    // The SIDEKICK theme's own pointer (index.css).
+    if (theme === "sidekick" && themeArt) document.documentElement.dataset.cursors = "";
+    else delete document.documentElement.dataset.cursors;
     // The splash in index.html runs before the settings store is readable, so it reads this copy.
     try {
       // The language too, for the splash's line in the Doomsday theme.

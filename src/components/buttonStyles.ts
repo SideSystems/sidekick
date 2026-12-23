@@ -12,9 +12,9 @@
  * Add a size, a radius and `inline-flex items-center justify-center` yourself; KEY_BASE has the motion.
  */
 
-/** The press: the button sinks 2px and its edge gets thinner. Needs one of the variants below for the edge. */
+/** The press: the button sinks 2px and its edge gets thinner. Needs one of the variants below for the edge. `keycap` is for themes (index.css). */
 export const KEY_BASE =
-  "transition-[background-color,color,box-shadow,translate] duration-150 ease-out-quick active:translate-y-0.5 disabled:pointer-events-none disabled:translate-y-0";
+  "keycap transition-[background-color,color,box-shadow,translate] duration-150 ease-out-quick active:translate-y-0.5 disabled:pointer-events-none disabled:translate-y-0";
 
 export const KEY_NEUTRAL =
   "bg-raised text-paper shadow-[inset_0_0_0_1px_var(--color-seam-strong),inset_0_-3px_0_var(--color-seam-strong)] hover:bg-hover active:shadow-[inset_0_0_0_1px_var(--color-seam-strong),inset_0_-1px_0_var(--color-seam-strong)] disabled:text-fog disabled:shadow-[inset_0_0_0_1px_var(--color-seam)]";

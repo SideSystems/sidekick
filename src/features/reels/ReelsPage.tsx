@@ -15,6 +15,7 @@ import { useClipSource } from "@/features/channel/ClipModal";
 import { VolumeControl, type OwnVolume } from "@/features/player/PlayerControls";
 import { isMp4 } from "@/features/player/vodSource";
 import { closeMiniPlayer } from "@/features/player/miniPlayer";
+import { usePlaybackStats } from "@/features/player/playbackStats";
 import { useSettings } from "@/features/settings/settings";
 import { openInTab } from "@/features/tabs/tabs";
 import { channelHref, keyOf } from "@/lib/channelKey";
@@ -610,12 +611,13 @@ function ReelVideo({ reel, kind, active, own }: { reel: Reel; kind: FeedKind; ac
     return () => hls.destroy();
   }, [src, startAt]);
 
+  const silenced = usePlaybackStats((s) => s.silenced);
   useEffect(() => {
     const element = video.current;
     if (!element) return;
     element.volume = own.volume;
-    element.muted = own.muted;
-  }, [own.volume, own.muted]);
+    element.muted = own.muted || silenced;
+  }, [own.volume, own.muted, silenced]);
 
   useEffect(() => {
     const element = video.current;

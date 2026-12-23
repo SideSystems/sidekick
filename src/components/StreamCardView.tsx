@@ -1,5 +1,7 @@
 import { memo, useRef, useState } from "react";
-import { PlatformMark } from "./PlatformMark";
+import { PlatformMark, PlatformTriangle } from "./PlatformMark";
+import { SHOT_ATTR } from "@/app/side/sideMotion";
+import { useSideTheme } from "@/app/side/sideTheme";
 import { channelHref, keyOf, parseChannelKey, type Platform } from "@/lib/channelKey";
 import { Link } from "wouter";
 import { formatUptime, formatViewers } from "@/lib/format";
@@ -23,6 +25,7 @@ export const StreamCardView = memo(function StreamCardView({ stream }: { stream:
   const key = keyOf(stream as { slug: string; platform?: Platform });
   const kick = parseChannelKey(key).platform === "kick";
   const partner = useIsPartner(stream.slug) && kick;
+  const side = useSideTheme();
   // Big Picture's hover preview plays Kick streams only.
   const { bind, preview } = useHoverPreview(stream.slug);
   // Only the pointer: the focus already belongs to the preview in `bind`.
@@ -36,9 +39,11 @@ export const StreamCardView = memo(function StreamCardView({ stream }: { stream:
       className="group flex flex-col gap-3 rounded-xl bp-card outline-offset-4"
     >
       <div
+        {...{ [SHOT_ATTR]: key }}
         className={cn(
           "bp-thumb relative aspect-video overflow-hidden rounded-xl bg-raised transition-[transform,translate,scale,box-shadow] duration-150 ease-out-quick group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-glow)]",
           // A partner's card wears the accent all the way round.
+          side ? "group-hover:translate-y-0 group-hover:shadow-none" : null,
           partner ? "shadow-[0_0_18px_-6px_var(--color-signal)] ring-2 ring-signal" : "ring-1 ring-white/[0.05]",
         )}
       >
@@ -59,20 +64,30 @@ export const StreamCardView = memo(function StreamCardView({ stream }: { stream:
         {partner && <PartnerCardMark />}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-          <LivePill />
+          {!side && <LivePill />}
           {stream.mature && (
             <span className="rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[0.625rem] font-bold tracking-[0.06em] text-mist">18+</span>
           )}
         </div>
-        <span className="absolute bottom-2.5 left-2.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-2xs font-medium tabular text-paper">
-          {formatViewers(stream.viewers)} {stream.viewers === 1 ? t("viewer") : t("viewers")}
-        </span>
+        {side ? (
+          <span
+            title={`${t("LIVE")} · ${formatViewers(stream.viewers)} ${stream.viewers === 1 ? t("viewer") : t("viewers")}`}
+            className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-[#0e0c13] py-1 pr-2.5 pl-2 text-xs leading-none font-semibold tabular text-paper"
+          >
+            <PlatformTriangle twitch={!kick} className="size-3" />
+            {formatViewers(stream.viewers)}
+          </span>
+        ) : (
+          <span className="absolute bottom-2.5 left-2.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-2xs font-medium tabular text-paper">
+            {formatViewers(stream.viewers)} {stream.viewers === 1 ? t("viewer") : t("viewers")}
+          </span>
+        )}
         {stream.startedAt && <CardUptime startedAt={stream.startedAt} />}
       </div>
       <div className="flex gap-3">
         <span className="relative shrink-0">
           <Avatar src={stream.avatarUrl} name={stream.username} size={36} />
-          <PlatformMark platform={parseChannelKey(key).platform} />
+          {!side && <PlatformMark platform={parseChannelKey(key).platform} />}
         </span>
         <div className="min-w-0 flex-1">
           <p

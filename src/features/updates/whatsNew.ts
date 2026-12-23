@@ -54,6 +54,8 @@ export const ANNOUNCEMENTS: Readonly<Record<string, string | null>> = {
   "jump-list-tip": "0.8.34",
   "latency-tip": "0.8.41",
   "open-source-welcome": "0.9.0",
+  // A theme with a version: whoever installed 0.9.0 had no SIDEKICK theme yet, so it is news to them too.
+  "sidekick-theme-welcome": "0.9.1",
 };
 
 /**
@@ -134,9 +136,9 @@ export function closeWhatsNew(): void {
   useWhatsNew.setState({ releases: null });
   if (version) {
     void writePersisted(STORAGE_KEY, version).catch(() => undefined);
-    // After an update: the open-source announcement and thanks for 1000 users once, the tip on the latency once (not on Linux), the tip on the taskbar menu once (Windows), the SideKick Partners announcement once, the tip on panels once, the thanks for 500 users once, the Metro 2039 announcement once, the Ghost of Tsushima announcement once, the invite to the SideKick Discord once, the SideKick Wrapped announcement once, the tip on hiding a channel once, the Twitch announcement once, then the Doomsday one once, the night sky one once, then the offer
+    // After an update: the SIDEKICK theme's announcement once, the open-source announcement and thanks for 1000 users once, the tip on the latency once (not on Linux), the tip on the taskbar menu once (Windows), the SideKick Partners announcement once, the tip on panels once, the thanks for 500 users once, the Metro 2039 announcement once, the Ghost of Tsushima announcement once, the invite to the SideKick Discord once, the SideKick Wrapped announcement once, the tip on hiding a channel once, the Twitch announcement once, then the Doomsday one once, the night sky one once, then the offer
     // to try Big Picture, once.
-    void import("./OpenSourceWelcome").then((m) => m.offerOpenSourceWelcome());
+    void import("./SideKickThemeWelcome").then((m) => m.offerSideKickThemeWelcome());
   }
   // The preview ends with the notes: someone who has seen the announcements gets nothing after them either. Themes have their own
   // previews in the theme picker.

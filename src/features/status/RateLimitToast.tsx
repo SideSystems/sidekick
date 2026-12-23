@@ -93,7 +93,14 @@ function SpinnerTick({ loaded }: { loaded: boolean }) {
         loaded ? "bg-[#53fc18]/15 text-[#53fc18] motion-safe:animate-[limit-tick-pop_420ms_cubic-bezier(0.34,1.56,0.64,1)]" : "text-mist",
       )}
     >
-      <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round" className="size-8">
+      {/* The whole picture turns, not the arc in it: a part of an SVG would be painted anew on every frame. */}
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={cn("size-8", !loaded && "motion-safe:animate-spin")}
+      >
         <circle cx="12" cy="12" r="10" strokeWidth="2" className="stroke-white/10" />
         <circle
           cx="12"
@@ -103,7 +110,7 @@ function SpinnerTick({ loaded }: { loaded: boolean }) {
           pathLength={100}
           stroke="currentColor"
           strokeDasharray={loaded ? "100 100" : "28 100"}
-          className={cn("origin-center transition-[stroke-dasharray] duration-300 ease-out-quick", !loaded && "motion-safe:animate-spin")}
+          className="transition-[stroke-dasharray] duration-300 ease-out-quick"
         />
         <path
           d="M7.5 12.5l3 3 6-6.5"

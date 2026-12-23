@@ -100,6 +100,7 @@ export function VodPlayer({
   const ownVolume: OwnVolume | undefined = ownSound ? { ...own, set: (v, m) => setOwn({ volume: v, muted: m }) } : undefined;
   // A recording under an open clip goes quiet like the live stream.
   const ducked = usePlaybackStats((s) => s.ducked) && duckable;
+  const silenced = usePlaybackStats((s) => s.silenced);
   const setSound = (v: number, m: boolean) => (ownSound ? setOwn({ volume: v, muted: m }) : updateSettings({ volume: v, muted: m }));
   const fitClass = useVideoFitClass();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -215,8 +216,8 @@ export function VodPlayer({
   useEffect(() => {
     if (!video) return;
     video.volume = volume;
-    video.muted = muted || ducked;
-  }, [video, volume, muted, ducked]);
+    video.muted = muted || ducked || silenced;
+  }, [video, volume, muted, ducked, silenced]);
 
   useEffect(() => {
     if (!video) return;
@@ -436,7 +437,10 @@ export function VodPlayer({
                   }}
                 >
                   <Icon className="size-[22px]" strokeWidth={1.75} />
-                  <span aria-hidden className="absolute pt-px text-[0.4375rem] font-bold tabular-nums">
+                  <span
+                    aria-hidden
+                    className="absolute translate-y-px text-[0.4375rem] leading-none font-bold [text-box:trim-both_cap_alphabetic]"
+                  >
                     {SEEK_STEP_S}
                   </span>
                 </button>

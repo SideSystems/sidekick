@@ -7,11 +7,27 @@
 //! including the maximised fit, is left to tao.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONULL};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GWL_STYLE, NCCALCSIZE_PARAMS, WM_NCCALCSIZE, WS_THICKFRAME};
 
 const SUBCLASS_ID: usize = 0x0051_DEF5;
+
+/// Asks Windows 11 for its rounded window corners, whatever frame the window has at the moment. Windows squares them itself while
+/// the window is maximised; Windows 10 does not know the setting and keeps square ones.
+pub fn round_corners(window: &tauri::WebviewWindow) {
+    let Ok(hwnd) = window.hwnd() else { return };
+    let round = DWMWCP_ROUND;
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            HWND(hwnd.0 as _),
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            std::ptr::from_ref(&round).cast(),
+            std::mem::size_of_val(&round) as u32,
+        );
+    }
+}
 
 /// Installs the hook on the main window. Failing to is harmless: fullscreen then keeps tao's behaviour.
 pub fn install(window: &tauri::WebviewWindow) {

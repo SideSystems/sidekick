@@ -13,6 +13,11 @@ import { openSettings, useChromeHidden, useSettingsDialog, useUi } from "./ui";
 import { useBigPicture } from "@/features/bigpicture/bigPicture";
 import { Rail } from "./Rail";
 import { TopBar } from "./TopBar";
+import { warmPage } from "./warmPage";
+import { SidePanel } from "./side/SidePanel";
+import { SideTopBar } from "./side/SideTopBar";
+import { sideNav, watchSideClicks } from "./side/sideMotion";
+import { usePageTint, useSideTheme } from "./side/sideTheme";
 import { ThemeSky } from "./ThemeSky";
 import { Lightning } from "./DoomsdayStorm";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
@@ -47,8 +52,8 @@ import { followLocation, watchTabClicks } from "@/features/tabs/tabs";
 import { LazyOverlayHost } from "./lazyOverlays";
 
 // Pages and heavy dialogs load on demand (ChannelPage is also hover-prefetched on stream links).
-const ChannelPage = lazy(() => import("@/features/channel/ChannelPage").then((m) => ({ default: m.ChannelPage })));
-const CategoryPage = lazy(() => import("@/features/categories/CategoryPage").then((m) => ({ default: m.CategoryPage })));
+const ChannelPage = warmPage(() => import("@/features/channel/ChannelPage").then((m) => ({ default: m.ChannelPage })));
+const CategoryPage = warmPage(() => import("@/features/categories/CategoryPage").then((m) => ({ default: m.CategoryPage })));
 const BigPictureBar = lazy(() => import("@/features/bigpicture/BigPictureChrome").then((m) => ({ default: m.BigPictureBar })));
 const BigPictureHints = lazy(() => import("@/features/bigpicture/BigPictureChrome").then((m) => ({ default: m.BigPictureHints })));
 const BigPictureChoice = lazy(() => import("@/features/bigpicture/BigPictureChoice").then((m) => ({ default: m.BigPictureChoice })));
@@ -60,21 +65,35 @@ const SignInWelcome = lazy(() => import("@/features/auth/SignInWelcome").then((m
 const WhatsNewDialog = lazy(() => import("@/features/updates/WhatsNewDialog").then((m) => ({ default: m.WhatsNewDialog })));
 const OnboardingDialog = lazy(() => import("@/features/onboarding/OnboardingDialog").then((m) => ({ default: m.OnboardingDialog })));
 const LanguageDialog = lazy(() => import("@/features/settings/LanguageDialog").then((m) => ({ default: m.LanguageDialog })));
-const VideoPage = lazy(() => import("@/features/channel/VideoPage").then((m) => ({ default: m.VideoPage })));
+const VideoPage = warmPage(() => import("@/features/channel/VideoPage").then((m) => ({ default: m.VideoPage })));
 const ModDashboardPage = lazy(() => import("@/features/moddash/ModDashboardPage").then((m) => ({ default: m.ModDashboardPage })));
-const FollowingPage = lazy(() => import("@/features/following/FollowingPage").then((m) => ({ default: m.FollowingPage })));
-const ReelsPage = lazy(() => import("@/features/reels/ReelsPage").then((m) => ({ default: m.ReelsPage })));
-const MultiStreamPage = lazy(() => import("@/features/multistream/MultiStreamPage").then((m) => ({ default: m.MultiStreamPage })));
-const BrowsePage = lazy(() => import("@/features/categories/BrowsePage").then((m) => ({ default: m.BrowsePage })));
-const EventsPage = lazy(() => import("@/features/events/EventsPage").then((m) => ({ default: m.EventsPage })));
+const FollowingPage = warmPage(() => import("@/features/following/FollowingPage").then((m) => ({ default: m.FollowingPage })));
+const ReelsPage = warmPage(() => import("@/features/reels/ReelsPage").then((m) => ({ default: m.ReelsPage })));
+const MultiStreamPage = warmPage(() => import("@/features/multistream/MultiStreamPage").then((m) => ({ default: m.MultiStreamPage })));
+const BrowsePage = warmPage(() => import("@/features/categories/BrowsePage").then((m) => ({ default: m.BrowsePage })));
+const EventsPage = warmPage(() => import("@/features/events/EventsPage").then((m) => ({ default: m.EventsPage })));
 const EventPage = lazy(() => import("@/features/events/EventPage").then((m) => ({ default: m.EventPage })));
 const DropsPage = lazy(() => import("@/features/rewards/DropsPage").then((m) => ({ default: m.DropsPage })));
 const SubscriptionsPage = lazy(() => import("@/features/rewards/SubscriptionsPage").then((m) => ({ default: m.SubscriptionsPage })));
-const TwitchChannelPage = lazy(() => import("@/features/channel/TwitchChannelPage").then((m) => ({ default: m.TwitchChannelPage })));
+const TwitchChannelPage = warmPage(() => import("@/features/channel/TwitchChannelPage").then((m) => ({ default: m.TwitchChannelPage })));
 const WrappedPage = lazy(() => import("@/features/wrapped/WrappedPage").then((m) => ({ default: m.WrappedPage })));
-const PartnersPage = lazy(() => import("@/features/partners/PartnersPage").then((m) => ({ default: m.PartnersPage })));
+const PartnersPage = warmPage(() => import("@/features/partners/PartnersPage").then((m) => ({ default: m.PartnersPage })));
 const AllPartnersPage = lazy(() => import("@/features/partners/AllPartnersPage").then((m) => ({ default: m.AllPartnersPage })));
 const CollectiblesPage = lazy(() => import("@/features/rewards/CollectiblesPage").then((m) => ({ default: m.CollectiblesPage })));
+
+/** The pages one click away, the likeliest first. */
+const WARM_PAGES = [
+  ChannelPage,
+  TwitchChannelPage,
+  BrowsePage,
+  CategoryPage,
+  FollowingPage,
+  VideoPage,
+  MultiStreamPage,
+  ReelsPage,
+  EventsPage,
+  PartnersPage,
+];
 
 export function Shell() {
   const hidden = useWindowHidden((s) => s.hidden);
@@ -94,13 +113,14 @@ export function Shell() {
     // Off the boot path but ready before a click: channels also open from the jump list, links and resume, with no hover to prefetch.
     // A timeout, not requestIdleCallback: WebKitGTK (Linux) has none.
     const warm = setTimeout(() => {
-      void import("@/features/channel/ChannelPage");
       void import("@/features/player/NativePlayer");
+      // One after another, so they never hold up what the user is doing. A page that fails here loads when it is opened.
+      void WARM_PAGES.reduce((before, page) => before.then(page.warm).catch(() => undefined), Promise.resolve());
     }, 2_000);
     return () => clearTimeout(warm);
   }, []);
   return (
-    <Router hook={useHashLocation}>
+    <Router hook={useHashLocation} aroundNav={sideNav}>
       <LiveNotifications />
       <KickFollowSync />
       {hidden ? null : <Frame />}
@@ -167,6 +187,9 @@ function Frame() {
   const bigPicture = useUi((s) => s.bigPicture);
   // Big Picture keeps its own bar on a recording page.
   const chromeHidden = useChromeHidden(onStreamPage && !(bigPicture && location.includes("/videos/")));
+  const side = useSideTheme();
+  usePageTint(location);
+  useEffect(() => watchSideClicks(), []);
   useGlobalShortcuts(onStreamPage);
   useBigPicture();
 
@@ -179,51 +202,63 @@ function Frame() {
       {!chromeHidden && !bigPicture && <ThemeSky />}
       {!chromeHidden && !bigPicture && <Lightning />}
       <div className="flex min-h-0 flex-1">
-        {!chromeHidden && !bigPicture && <Rail />}
+        {!chromeHidden && !bigPicture && !side && <Rail />}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!chromeHidden &&
             (bigPicture ? (
               <Suspense fallback={null}>
                 <BigPictureBar />
               </Suspense>
+            ) : side ? (
+              <SideTopBar />
             ) : (
               <TopBar />
             ))}
-          <main className={cn("min-h-0 min-w-0 flex-1", !chromeHidden && (bigPicture ? "px-6 pb-4" : "pr-3 pb-3"))}>
-            {/* Keyed by route: each page fades in on navigation. */}
-            {/* Under the mini player, cut around its video; no fade-in while that video is drawn under the page (index.css). */}
-            <div key={location} ref={holeClip} data-hole-still className="h-full motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]">
-              <Suspense fallback={null}>
-                <Switch>
-                  <Route path="/" component={HomePage} />
-                  <Route path="/following" component={FollowingPage} />
-                  <Route path="/multi" component={MultiStreamPage} />
-                  <Route path="/reels" component={ReelsPage} />
-                  <Route path="/browse" component={BrowsePage} />
-                  <Route path="/events" component={EventsPage} />
-                  <Route path="/events/:slug">{(params) => <EventPage key={params.slug} slug={params.slug} />}</Route>
-                  <Route path="/partners" component={PartnersPage} />
-                  <Route path="/partners/all" component={AllPartnersPage} />
-                  <Route path="/drops" component={DropsPage} />
-                  <Route path="/subscriptions" component={SubscriptionsPage} />
-                  <Route path="/collectibles" component={CollectiblesPage} />
-                  <Route path="/wrapped" component={WrappedPage} />
-                  <Route path="/category/:slug">{(params) => <CategoryPage key={params.slug} slug={params.slug} />}</Route>
-                  <Route path="/settings" component={SettingsRedirect} />
-                  <Route path="/c/:slug">{(params) => <ChannelPage key={params.slug} slug={params.slug} />}</Route>
-                  <Route path="/t/:login">{(params) => <TwitchChannelPage key={params.login} login={params.login} />}</Route>
-                  <Route path="/c/:slug/mod">{(params) => <ModDashboardPage key={params.slug} slug={params.slug} />}</Route>
-                  <Route path="/t/:login/videos/:id">
-                    {(params) => <VideoPage key={params.id} slug={channelKey("twitch", params.login)} id={params.id} />}
-                  </Route>
-                  <Route path="/c/:slug/videos/:id">{(params) => <VideoPage key={params.id} slug={params.slug} id={params.id} />}</Route>
-                  <Route>
-                    <HomePage />
-                  </Route>
-                </Switch>
-              </Suspense>
-            </div>
-          </main>
+          <div className="flex min-h-0 flex-1">
+            {side && !chromeHidden && !bigPicture && <SidePanel />}
+            <main className={cn("min-h-0 min-w-0 flex-1", !chromeHidden && (bigPicture ? "px-6 pb-4" : side ? "px-3 pb-3" : "pr-3 pb-3"))}>
+              {/* Keyed by route: each page fades in on navigation. */}
+              {/* Under the mini player, cut around its video; no fade-in while that video is drawn under the page (index.css). */}
+              {/* The SIDEKICK theme moves between pages by itself (sideMotion.ts). */}
+              <div
+                key={location}
+                ref={holeClip}
+                data-hole-still
+                data-side-page
+                className={cn("h-full", !side && "motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]")}
+              >
+                <Suspense fallback={null}>
+                  <Switch>
+                    <Route path="/" component={HomePage} />
+                    <Route path="/following" component={FollowingPage} />
+                    <Route path="/multi" component={MultiStreamPage} />
+                    <Route path="/reels" component={ReelsPage} />
+                    <Route path="/browse" component={BrowsePage} />
+                    <Route path="/events" component={EventsPage} />
+                    <Route path="/events/:slug">{(params) => <EventPage key={params.slug} slug={params.slug} />}</Route>
+                    <Route path="/partners" component={PartnersPage} />
+                    <Route path="/partners/all" component={AllPartnersPage} />
+                    <Route path="/drops" component={DropsPage} />
+                    <Route path="/subscriptions" component={SubscriptionsPage} />
+                    <Route path="/collectibles" component={CollectiblesPage} />
+                    <Route path="/wrapped" component={WrappedPage} />
+                    <Route path="/category/:slug">{(params) => <CategoryPage key={params.slug} slug={params.slug} />}</Route>
+                    <Route path="/settings" component={SettingsRedirect} />
+                    <Route path="/c/:slug">{(params) => <ChannelPage key={params.slug} slug={params.slug} />}</Route>
+                    <Route path="/t/:login">{(params) => <TwitchChannelPage key={params.login} login={params.login} />}</Route>
+                    <Route path="/c/:slug/mod">{(params) => <ModDashboardPage key={params.slug} slug={params.slug} />}</Route>
+                    <Route path="/t/:login/videos/:id">
+                      {(params) => <VideoPage key={params.id} slug={channelKey("twitch", params.login)} id={params.id} />}
+                    </Route>
+                    <Route path="/c/:slug/videos/:id">{(params) => <VideoPage key={params.id} slug={params.slug} id={params.id} />}</Route>
+                    <Route>
+                      <HomePage />
+                    </Route>
+                  </Switch>
+                </Suspense>
+              </div>
+            </main>
+          </div>
         </div>
       </div>
       {bigPicture && !chromeHidden && (

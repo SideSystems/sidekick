@@ -390,8 +390,8 @@ export const part9: Readonly<Record<string, string>> = {
   "Streamers who support SideKick become SideKick Partners: a badge on their stream, a spot at the top of Home for everyone who uses SideKick, and the song they listen to under their stream. More benefits will come over time.":
     "Streameři, kteří podporují SideKick, se stanou SideKick Partnery: odznak na streamu, místo nahoře na Home u všech uživatelů SideKicku a skladba, kterou poslouchají, pod streamem. Další výhody budou časem přibývat.",
   "More benefits will come over time.": "Další výhody budou časem přibývat.",
-  "The whole app changes colour right away, this tour too. Ghost of Tsushima and Metro 2039 also rearrange Home. You can change it any time in Settings.":
-    "Celá appka se přebarví hned, i tahle prohlídka. Ghost of Tsushima a Metro 2039 navíc přeskládají Home. Změnit to můžeš kdykoli v Nastavení.",
+  "The whole app changes colour right away, this tour too. SIDEKICK also rearranges the whole window, Ghost of Tsushima and Metro 2039 rearrange Home. You can change it any time in Settings.":
+    "Celá appka se přebarví hned, i tahle prohlídka. SIDEKICK navíc přeskládá celé okno, Ghost of Tsushima a Metro 2039 Home. Změnit to můžeš kdykoli v Nastavení.",
   "Pick your ": "Vyber si ",
   "How to": "Návod",
   "Your game": "Tvoje hra",
@@ -678,7 +678,21 @@ export const part9: Readonly<Record<string, string>> = {
   "Remove from the search history": "Odebrat z historie hledání",
   "Remove {name} from the search history": "Odebrat {name} z historie hledání",
   "Go to": "Přejít na",
+  "The new default look of SideKick": "Nový výchozí vzhled SideKicku",
+  "SIDEKICK is our own theme, made to match the logo. New installs start with it and you can turn it on right now.":
+    "SIDEKICK je náš vlastní motiv, postavený podle loga. Nové instalace s ním rovnou začínají a ty si ho můžeš zapnout hned teď.",
+  "Smooth animations": "Plynulé animace",
+  "Pages, lists and the player flow into each other.": "Stránky, seznamy i přehrávač na sebe plynule navazují.",
+  "A rebuilt window": "Přestavěné okno",
+  "Navigation is at the top, your channels on the left.": "Navigace je nahoře, tvoje kanály vlevo.",
+  "Clean and black": "Čistá černá",
+  "No frames and no noise, just streams.": "Žádné rámečky ani šum, jen streamy.",
+  "You can change it any time in Settings.": "Změnit to můžeš kdykoli v Nastavení.",
+  "Keep my look": "Nechat svůj vzhled",
+  "Turn it on": "Zapnout",
   "Copy m3u8 address": "Kopírovat adresu m3u8",
   "Mute panel": "Ztlumit panel",
   "Unmute panel": "Zapnout zvuk panelu",
+  "Own mouse pointer": "Vlastní kurzor myši",
+  "The app's own mouse pointer. Off keeps the system's.": "Vlastní kurzor aplikace. Vypnuté nechá kurzor systému.",
 };

@@ -44,7 +44,6 @@ const NAV_BUTTON =
  * their words, and at last the search is an icon. The left side always keeps room for its buttons.
  */
 export function TopBar() {
-  const searchKeys = useHotkey("search");
   const tabbed = useTabs((s) => s.tabs.length > 1);
   const art = useSettings((s) => (s.themeArt ? s.theme : "kick"));
   const welcome = art === "gta6";
@@ -65,28 +64,12 @@ export function TopBar() {
       >
         <History />
         <div className="@container/search min-w-0">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            aria-label={t("Search channels, streams, categories")}
-            className={cn(
-              "group flex h-9 w-full min-w-0 items-center gap-2.5 @max-[100px]/search:justify-center @max-[100px]/search:px-0 rounded-lg bg-white/[0.045] [view-transition-name:top-search] px-3.5 text-[0.8125rem] text-fog shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] ring-1 ring-white/[0.07] transition-colors duration-150 hover:bg-white/[0.07] hover:text-mist",
-              // Over the Ghost of Tsushima theme's bright sky, or Metro 2039's fire.
-              (art === "tsushima" || art === "metro") && "bg-ink/60 text-mist ring-white/[0.12] hover:bg-ink/80 hover:text-paper",
-            )}
-          >
-            <Search animateOnHover animateOnTap className="size-4 shrink-0 transition-colors group-hover:text-signal" />
-            <span className="flex-1 truncate text-left @max-[100px]/search:hidden">{t("Search channels, streams, categories")}</span>
-            {searchKeys && (
-              <span className="flex items-center gap-1 @max-[340px]/search:hidden">
-                {hotkeyParts(searchKeys).map((key) => (
-                  <kbd key={key} className={KEYCAP}>
-                    {key}
-                  </kbd>
-                ))}
-              </span>
-            )}
-          </button>
+          <SearchButton
+            // Over the Ghost of Tsushima theme's bright sky, or Metro 2039's fire.
+            className={
+              art === "tsushima" || art === "metro" ? "bg-ink/60 text-mist ring-white/[0.12] hover:bg-ink/80 hover:text-paper" : undefined
+            }
+          />
         </div>
         <div data-tauri-drag-region className="flex h-full items-center justify-end gap-2">
           {/* The GTA VI theme's Lucia and Jason, cut out (transparent), beside the search as the VI logo is on its other side; their shoulders fade out at the bottom. */}
@@ -123,14 +106,40 @@ export function TopBar() {
   );
 }
 
+export function SearchButton({ className }: { className?: string }) {
+  const searchKeys = useHotkey("search");
+  return (
+    <button
+      type="button"
+      onClick={() => setPaletteOpen(true)}
+      aria-label={t("Search channels, streams, categories")}
+      className={cn(
+        "group flex h-9 w-full min-w-0 items-center gap-2.5 @max-[100px]/search:justify-center @max-[100px]/search:px-0 rounded-lg bg-white/[0.045] [view-transition-name:top-search] px-3.5 text-[0.8125rem] text-fog shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] ring-1 ring-white/[0.07] transition-colors duration-150 hover:bg-white/[0.07] hover:text-mist",
+        className,
+      )}
+    >
+      <Search animateOnHover animateOnTap className="size-4 shrink-0 transition-colors group-hover:text-signal" />
+      <span className="flex-1 truncate text-left @max-[100px]/search:hidden">{t("Search channels, streams, categories")}</span>
+      {searchKeys && (
+        <span className="flex items-center gap-1 @max-[340px]/search:hidden">
+          {hotkeyParts(searchKeys).map((key) => (
+            <kbd key={key} className={KEYCAP}>
+              {key}
+            </kbd>
+          ))}
+        </span>
+      )}
+    </button>
+  );
+}
+
 /** The Navigation API (Chromium, so WebView2) knows whether there is a way back or forward; without it both stay enabled. */
 type NavigationApi = EventTarget & { canGoBack: boolean; canGoForward: boolean };
 const navigation = (window as Window & { navigation?: NavigationApi }).navigation;
 
-function History() {
+export function HistoryButtons() {
   const backHint = useHotkeyHint("back");
   const forwardHint = useHotkeyHint("forward");
-  const [location] = useLocation();
   const [, rerender] = useState(0);
   useEffect(() => {
     if (!navigation) return;
@@ -138,12 +147,8 @@ function History() {
     navigation.addEventListener("currententrychange", update);
     return () => navigation.removeEventListener("currententrychange", update);
   }, []);
-  const crumbs = crumbsFor(location);
-  const tabbed = useTabs((s) => s.tabs.length > 1);
-  const art = useSettings((s) => (s.themeArt ? s.theme : "kick"));
-  const welcome = art === "gta6";
   return (
-    <div data-tauri-drag-region className="flex h-full min-w-0 items-center gap-0.5 overflow-hidden">
+    <>
       <button
         type="button"
         onClick={() => history.back()}
@@ -164,6 +169,28 @@ function History() {
       >
         <ArrowRight className="size-[17px]" />
       </button>
+    </>
+  );
+}
+
+function History() {
+  return (
+    <div data-tauri-drag-region className="flex h-full min-w-0 items-center gap-0.5 overflow-hidden">
+      <HistoryButtons />
+      <Where />
+    </div>
+  );
+}
+
+/** Where you are: the open panels, or the page's name. */
+export function Where() {
+  const [location] = useLocation();
+  const crumbs = crumbsFor(location);
+  const tabbed = useTabs((s) => s.tabs.length > 1);
+  const art = useSettings((s) => (s.themeArt ? s.theme : "kick"));
+  const welcome = art === "gta6";
+  return (
+    <>
       {/* Two panels or more: the strip takes the place of the page's name (and the theme's logo beside it). */}
       {tabbed ? (
         <Suspense fallback={null}>
@@ -227,7 +254,7 @@ function History() {
           )}
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -268,7 +295,7 @@ function CopyPageLink({ location }: { location: string }) {
   );
 }
 
-function Account() {
+export function Account() {
   const finishHint = useFinishSigningInHint("");
   const phase = useSession((s) => s.phase);
   const user = useSession((s) => s.user);

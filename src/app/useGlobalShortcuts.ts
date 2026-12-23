@@ -78,7 +78,11 @@ export function useGlobalShortcuts(onStreamPage: boolean): void {
         return input !== null;
       }
       case "sidebar":
-        updateSettings({ sidebarExpanded: !useSettings.getState().sidebarExpanded });
+        updateSettings(
+          useSettings.getState().theme === "sidekick"
+            ? { sidePanelOpen: !useSettings.getState().sidePanelOpen }
+            : { sidebarExpanded: !useSettings.getState().sidebarExpanded },
+        );
         return true;
       case "immersive":
         void setImmersive(!useUi.getState().immersive);

@@ -16,6 +16,9 @@ import { usePartnerStreams } from "@/features/partners/usePartnerStreams";
 import { usePlayerDock } from "@/features/player/miniPlayer";
 import { useSettings } from "@/features/settings/settings";
 import { LivePreview } from "./LivePreview";
+import { PlatformTriangle } from "@/components/PlatformMark";
+import { SHOT_ATTR } from "@/app/side/sideMotion";
+import { useSideTheme } from "@/app/side/sideTheme";
 import { t } from "@/i18n";
 
 const HERO_COUNT = 6;
@@ -147,6 +150,7 @@ function Spotlight({ stream }: { stream: StreamCard }) {
   const miniPlaying = usePlayerDock((s) => s.slug !== null);
   const [previewReady, setPreviewReady] = useState(false);
   const [sound, setSound] = useState(false);
+  const side = useSideTheme();
   useEffect(() => {
     const timer = setTimeout(() => setPreviewReady(true), PREVIEW_DELAY_MS);
     return () => clearTimeout(timer);
@@ -156,9 +160,14 @@ function Spotlight({ stream }: { stream: StreamCard }) {
     <div
       role="link"
       tabIndex={0}
+      {...{ [SHOT_ATTR]: stream.slug }}
       onClick={() => navigate(`/c/${stream.slug}`)}
       onKeyDown={(e) => e.key === "Enter" && navigate(`/c/${stream.slug}`)}
-      className="group relative aspect-[16/8] max-h-[680px] min-h-[300px] w-full cursor-pointer overflow-hidden rounded-2xl bg-raised ring-1 ring-white/[0.06] motion-safe:animate-[fade-in_400ms_ease-out]"
+      className={cn(
+        "group relative aspect-[16/8] max-h-[680px] min-h-[300px] w-full cursor-pointer overflow-hidden rounded-2xl bg-raised ring-1 ring-white/[0.06] motion-safe:animate-[fade-in_400ms_ease-out]",
+        // As tall as the list beside it when that is the taller one.
+        side && "self-stretch",
+      )}
     >
       {stream.thumbnailUrl && (
         <img
@@ -175,9 +184,16 @@ function Spotlight({ stream }: { stream: StreamCard }) {
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-transparent" />
 
       <div className="absolute top-4 left-4 flex items-center gap-2">
-        <span className="rounded-[5px] bg-signal px-2 py-0.5 text-2xs font-bold tracking-[0.06em] text-signal-ink">{t("LIVE")}</span>
-        <span className="flex items-center gap-1 rounded-[5px] bg-black/75 px-2 py-0.5 text-2xs font-semibold text-paper tabular">
-          <Users animateOnHover animateOnTap className="size-3" />
+        {!side && (
+          <span className="rounded-[5px] bg-signal px-2 py-0.5 text-2xs font-bold tracking-[0.06em] text-signal-ink">{t("LIVE")}</span>
+        )}
+        <span
+          className={cn(
+            "flex items-center gap-1 bg-black/75 px-2 py-0.5 text-2xs font-semibold text-paper tabular",
+            side ? "gap-1.5 rounded-full bg-[#0e0c13] px-2.5 py-1 text-xs" : "rounded-[5px]",
+          )}
+        >
+          {side ? <PlatformTriangle twitch={false} className="size-3" /> : <Users animateOnHover animateOnTap className="size-3" />}
           {formatViewers(stream.viewers)}
         </span>
         {stream.startedAt && <SpotlightUptime startedAt={stream.startedAt} />}

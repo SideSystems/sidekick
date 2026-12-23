@@ -122,13 +122,13 @@ export function ChatPanel({
             data-tauri-drag-region={theater || undefined}
             className="@container/chathead flex h-12 shrink-0 items-center justify-between gap-2 px-4"
           >
-            {/* A narrow theatre chat (with the window's buttons) drops the title, then the status chips, never the buttons.
-                Without the window's buttons only the title truncates; the chips always fit. */}
+            {/* The title stays: as the chat narrows, 7TV goes first, then the latency. Beside the window's own buttons (theatre) that comes
+                sooner, and there a very narrow chat gives up the title too, but never a button. */}
             <h2
               data-tauri-drag-region={theater || undefined}
               className={cn(
                 "min-w-0 flex-1 truncate text-[0.8125rem] font-semibold tracking-[-0.01em] text-paper",
-                framelessControls && "@max-[34rem]/chathead:hidden",
+                framelessControls && "@max-[29rem]/chathead:hidden",
               )}
             >
               {t("Stream chat")}
@@ -137,15 +137,15 @@ export function ChatPanel({
               data-tauri-drag-region={theater || undefined}
               className={cn(
                 "flex items-center justify-end gap-2",
-                framelessControls ? "min-w-0 flex-1 overflow-hidden @min-[34rem]/chathead:flex-none" : "shrink-0",
+                framelessControls ? "min-w-0 flex-1 overflow-hidden @min-[29rem]/chathead:flex-none" : "shrink-0",
               )}
             >
               {buffer && <ChatStatus buffer={buffer} />}
-              <span className={cn("contents", framelessControls && "@max-[24rem]/chathead:hidden")}>
+              <span className={cn("contents", framelessControls ? "@max-[37rem]/chathead:hidden" : "@max-[28rem]/chathead:hidden")}>
                 <SevenTvStatus broadcasterUserId={identity?.userId ?? null} platform={platform} />
               </span>
               {!twitch && <ChattersBadge slug={slug} channelId={own.channelId} stats={stats} />}
-              <span className={cn("contents", framelessControls && "@max-[28rem]/chathead:hidden")}>
+              <span className={cn("contents", framelessControls ? "@max-[33rem]/chathead:hidden" : "@max-[25rem]/chathead:hidden")}>
                 {/* Twitch's buffer swings a whole segment at a time, so the number jumps around and means little there. */}
                 {!twitch && <LatencyBadge />}
               </span>

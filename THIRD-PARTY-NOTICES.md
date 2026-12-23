@@ -81,6 +81,12 @@ Licensed under the SIL Open Font License 1.1, https://openfontlicense.org.
 (https://github.com/xotypeco/big_shoulders), used in the Metro 2039 theme's headings and wordmark. Copyright 2019 The Big
 Shoulders Project Authors. Licensed under the SIL Open Font License 1.1, https://openfontlicense.org.
 
+## Onest font
+
+`public/themes/sidekick/onest-latin.woff2` and `onest-latin-ext.woff2` are Onest by Simpals (https://github.com/simpals/onest), used
+in the SIDEKICK theme. Copyright 2021 The Onest Project Authors. Licensed under the SIL Open Font License 1.1,
+https://openfontlicense.org.
+
 ## Archivo font
 
 `public/themes/wrapped/archivo.ttf` is Archivo by Omnibus-Type (https://github.com/Omnibus-Type/Archivo), used in SideKick
@@ -101,7 +107,7 @@ Copyright 2024 The Geist Project Authors. Licensed under the SIL Open Font Licen
 
 ## SIL Open Font License 1.1
 
-The fonts above (Big Shoulders Display, Big Shoulders Stencil, Libre Baskerville, Figtree, Archivo, Bungee and Geist) are
+The fonts above (Big Shoulders Display, Big Shoulders Stencil, Libre Baskerville, Figtree, Onest, Archivo, Bungee and Geist) are
 licensed under the SIL Open Font License, Version 1.1, which is reproduced here in full:
 
 ```text

@@ -303,6 +303,42 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The first windows of this run.
+fn open_start_windows(app: &AppHandle) -> tauri::Result<()> {
+    // SideChat alone when asked on the command line or in its settings; the main window comes from the tray or SideChat's button.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(key) = jump_list::channel_from_args(&args) {
+        open_in_app::open_at_start(app, key);
+    }
+    if sidechat::wants_sidechat(&args) || sidechat::startup_only(app) {
+        if let Err(e) = sidechat::open_window(app, false) {
+            log::error!("could not open SideChat at start: {e}");
+            build_main_window(app)?;
+        }
+    } else {
+        build_main_window(app)?;
+    }
+    Ok(())
+}
+
+/// The rest of a start that cleared the browser's data first (see `cache_reset::clear_then`), called off the main thread.
+#[cfg(target_os = "linux")]
+fn open_delayed_start(app: &AppHandle) {
+    let tray_app = app.clone();
+    let started = open_start_windows(app).and_then(|()| {
+        app.run_on_main_thread(move || {
+            if let Err(e) = build_tray(&tray_app) {
+                log::error!("could not build the tray: {e}");
+            }
+        })
+    });
+    // No window and no tray: running on would leave a SideKick nobody can reach.
+    if let Err(e) = started {
+        log::error!("could not open SideKick after clearing the browser's data: {e}");
+        app.exit(1);
+    }
+}
+
 fn navigation_guard<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("navigation-guard")
         .on_navigation(|webview, url| {
@@ -340,6 +376,10 @@ pub fn run() {
     tauri::Builder::default()
         // Must be registered first so a second launch focuses this one.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // The browser's data is being cleared; the window opens right after.
+            if cache_reset::in_progress() {
+                return;
+            }
             if let Some(key) = jump_list::channel_from_args(&args) {
                 open_in_app::open_from_jump_list(app, key);
             } else if sidechat::wants_sidechat(&args) {
@@ -388,7 +428,7 @@ pub fn run() {
             if let (true, Ok(data)) = (clear_browser_data, app.path().app_local_data_dir()) {
                 cache_reset::remove_webview2_data(&data);
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
             let _ = clear_browser_data;
             // A sign-in the app was killed during leaves its browser profile behind.
             #[cfg(target_os = "linux")]
@@ -400,19 +440,12 @@ pub fn run() {
                 web_session::remove_stale_login_profiles(&data);
                 twitch_web::forget_signed_out_profile(&data);
             }
-            // SideChat alone when asked on the command line or in its settings; the main window comes from the tray or SideChat's button.
-            let args: Vec<String> = std::env::args().collect();
-            if let Some(key) = jump_list::channel_from_args(&args) {
-                open_in_app::open_at_start(app.handle(), key);
+            #[cfg(target_os = "linux")]
+            if clear_browser_data {
+                cache_reset::clear_then(app.handle().clone(), open_delayed_start);
+                return Ok(());
             }
-            if sidechat::wants_sidechat(&args) || sidechat::startup_only(app.handle()) {
-                if let Err(e) = sidechat::open_window(app.handle(), false) {
-                    log::error!("could not open SideChat at start: {e}");
-                    build_main_window(app.handle())?;
-                }
-            } else {
-                build_main_window(app.handle())?;
-            }
+            open_start_windows(app.handle())?;
             build_tray(app.handle())?;
             Ok(())
         })

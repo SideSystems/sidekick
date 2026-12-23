@@ -774,7 +774,12 @@ pub fn media_keys_set<R: Runtime>(app: AppHandle<R>, enabled: bool) -> AppResult
 #[tauri::command]
 pub fn app_restart<R: Runtime>(app: AppHandle<R>) {
     crate::native_player::shutdown();
+    #[cfg(windows)]
     app.restart();
+    // This runs on the main thread, where `restart` skips the exit event: the single-instance plugin would keep its socket or
+    // D-Bus name, and the new process could take this one for a running SideKick and quit.
+    #[cfg(not(windows))]
+    app.request_restart();
 }
 
 #[cfg(test)]

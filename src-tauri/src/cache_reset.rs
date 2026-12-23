@@ -5,6 +5,13 @@
 
 use std::fs;
 use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(target_os = "linux", test))]
+use std::time::Duration;
+
+#[cfg(any(target_os = "linux", test))]
+use tokio::sync::oneshot;
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -12,8 +19,20 @@ use crate::error::{AppError, AppResult};
 
 /// Written before the restart; taken by the next start.
 const RESET_CACHE_MARKER: &str = "reset-webview-cache";
+/// Locked by the process that asked for a reset for as long as it lives.
+#[cfg(unix)]
+const LOCK_FILE: &str = "reset-webview-cache.lock";
+/// How long the next start waits for that process to end.
+#[cfg(target_os = "linux")]
+const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long it waits for WebKit to clear. The windows open afterwards either way.
+#[cfg(target_os = "linux")]
+const CLEAR_TIMEOUT: Duration = Duration::from_secs(10);
 
-#[cfg(any(windows, test))]
+#[cfg(target_os = "linux")]
+static IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+
+#[cfg(any(windows, target_os = "linux", test))]
 fn write_request(config_dir: &Path) -> AppResult<()> {
     let failed = |e: std::io::Error| AppError::Storage { message: e.to_string() };
     fs::create_dir_all(config_dir).map_err(failed)?;
@@ -68,18 +87,131 @@ fn remove_folder(local_data_dir: &Path, name: &str) -> bool {
     false
 }
 
+/// The lock that tells the next start whether the process that asked for the reset is gone. The system releases it when that
+/// process ends, however it ends. A process ID would not do: it can be reused, and an AppImage's runtime sits in between.
+/// `None` while another holder lives.
+#[cfg(unix)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn try_lock(config_dir: &Path) -> std::io::Result<Option<fs::File>> {
+    use std::os::fd::AsRawFd;
+    fs::create_dir_all(config_dir)?;
+    let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(config_dir.join(LOCK_FILE))?;
+    // SAFETY: the descriptor belongs to `file`, which is open.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return Ok(Some(file));
+    }
+    match std::io::Error::last_os_error() {
+        e if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
+        e => Err(e),
+    }
+}
+
+/// Checks `ready` until it is true. False when `limit` passes first.
+#[cfg(any(target_os = "linux", test))]
+async fn wait_until(mut ready: impl FnMut() -> bool, limit: Duration) -> bool {
+    tokio::time::timeout(limit, async {
+        while !ready() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
+
+/// Waits for WebKit's callback, which sends on `done`; it drops the sender when it could not clear.
+#[cfg(any(target_os = "linux", test))]
+async fn wait_for_clear(done: oneshot::Receiver<()>, limit: Duration) -> AppResult<()> {
+    let failed = |what: &str| AppError::Storage { message: format!("clearing the browser data {what}") };
+    match tokio::time::timeout(limit, done).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(_)) => Err(failed("was dropped")),
+        Err(_) => Err(failed("timed out")),
+    }
+}
+
+/// Clears WebKitGTK's data through its own API: its files lie next to `app-state.json` and the logs. The data manager is set up
+/// like wry's, so it finds the same files, cookies included.
+#[cfg(target_os = "linux")]
+async fn clear_webkit_data(app: &AppHandle) -> AppResult<()> {
+    use webkit2gtk::{CookieManagerExt, CookiePersistentStorage, WebContext, WebsiteDataManager, WebsiteDataTypes};
+    use webkit2gtk::{WebsiteDataManagerExt, WebsiteDataManagerExtManual};
+
+    let failed = |e: tauri::Error| AppError::Storage { message: format!("could not clear the browser data: {e}") };
+    let data = app.path().app_local_data_dir().map_err(failed)?;
+    let (tx, rx) = oneshot::channel::<()>();
+    app.run_on_main_thread(move || {
+        let folder = data.to_string_lossy();
+        let manager = WebsiteDataManager::builder().base_data_directory(&*folder).base_cache_directory(&*folder).build();
+        if let Some(cookies) = manager.cookie_manager() {
+            cookies.set_persistent_storage(&data.join("cookies").to_string_lossy(), CookiePersistentStorage::Text);
+        }
+        let _context = WebContext::builder().website_data_manager(&manager).build();
+        manager.clear(WebsiteDataTypes::ALL, glib::TimeSpan::from_seconds(0), None::<&webkit2gtk::gio::Cancellable>, move |result| {
+            match result {
+                Ok(()) => drop(tx.send(())),
+                Err(e) => log::warn!("browser cache reset: WebKit reported {e}"),
+            }
+        });
+    })
+    .map_err(failed)?;
+    wait_for_clear(rx, CLEAR_TIMEOUT).await
+}
+
+/// Clears the browser's data, then calls `open` to open the first windows, whether clearing worked or not. Returns at once: the
+/// work happens off the main thread, which WebKit needs for its callback.
+#[cfg(target_os = "linux")]
+pub fn clear_then<F>(app: AppHandle, open: F)
+where
+    F: FnOnce(&AppHandle) + Send + 'static,
+{
+    IN_PROGRESS.store(true, Ordering::Relaxed);
+    tauri::async_runtime::spawn(async move {
+        match clear_after_exit(&app).await {
+            Ok(()) => log::info!("browser cache reset: WebKit data cleared"),
+            Err(e) => log::warn!("browser cache reset: {e}"),
+        }
+        open(&app);
+        IN_PROGRESS.store(false, Ordering::Relaxed);
+    });
+}
+
+/// Clears once the process that asked for it is gone, and with it the pages that could write their data back.
+#[cfg(target_os = "linux")]
+async fn clear_after_exit(app: &AppHandle) -> AppResult<()> {
+    let dir = app.path().app_config_dir().map_err(|e| AppError::Storage { message: e.to_string() })?;
+    if !wait_until(|| matches!(try_lock(&dir), Ok(Some(_))), EXIT_TIMEOUT).await {
+        return Err(AppError::Storage { message: "the previous SideKick is still running, nothing was cleared".into() });
+    }
+    clear_webkit_data(app).await
+}
+
+/// Whether this start is still clearing, so no window may open yet.
+pub fn in_progress() -> bool {
+    #[cfg(target_os = "linux")]
+    return IN_PROGRESS.load(Ordering::Relaxed);
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
 /// Asks the next start to clear the browser's data, and restarts the app.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[tauri::command]
 pub fn reset_webview_cache<R: Runtime>(app: AppHandle<R>) -> AppResult<()> {
     let dir = app.path().app_config_dir().map_err(|e| AppError::Storage { message: e.to_string() })?;
+    #[cfg(unix)]
+    let lock = try_lock(&dir)
+        .map_err(|e| AppError::Storage { message: e.to_string() })?
+        .ok_or_else(|| AppError::invalid_request("a reset is already running"))?;
     write_request(&dir)?;
+    // Held until this process ends (see `try_lock`).
+    #[cfg(unix)]
+    std::mem::forget(lock);
     log::info!("browser cache reset requested; restarting");
     crate::browser::app_restart(app);
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[tauri::command]
 pub fn reset_webview_cache() -> AppResult<()> {
     Err(AppError::invalid_request("not available yet"))
@@ -87,8 +219,13 @@ pub fn reset_webview_cache() -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{remove_webview2_data, take_request, write_request, RESET_CACHE_MARKER};
+    #[cfg(unix)]
+    use super::try_lock;
+    use super::{remove_webview2_data, take_request, wait_for_clear, wait_until, write_request, RESET_CACHE_MARKER};
+    use crate::error::AppError;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
 
     /// A folder of its own for each test, deleted afterwards.
     struct TempDir(PathBuf);
@@ -142,5 +279,48 @@ mod tests {
         assert!(!dir.join("twitch-profile").exists());
         assert!(dir.join("app-state.json").exists());
         assert!(remove_webview2_data(&dir), "already gone counts as done");
+    }
+
+    #[tokio::test]
+    async fn clearing_ends_when_webkit_confirms() {
+        let (tx, rx) = oneshot::channel();
+        tx.send(()).unwrap();
+        assert!(wait_for_clear(rx, Duration::from_secs(5)).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn clearing_gives_up_when_webkit_never_answers() {
+        let (_tx, rx) = oneshot::channel();
+        let result = wait_for_clear(rx, Duration::from_millis(10)).await;
+        assert!(matches!(result, Err(AppError::Storage { message }) if message.contains("timed out")));
+    }
+
+    #[tokio::test]
+    async fn clearing_fails_at_once_when_the_callback_is_dropped() {
+        let (tx, rx) = oneshot::channel::<()>();
+        drop(tx);
+        let result = wait_for_clear(rx, Duration::from_secs(5)).await;
+        assert!(matches!(result, Err(AppError::Storage { message }) if message.contains("dropped")));
+    }
+
+    #[tokio::test]
+    async fn waits_for_the_old_process_but_not_forever() {
+        let mut checks = 0;
+        let gone_on_third_check = || {
+            checks += 1;
+            checks >= 3
+        };
+        assert!(wait_until(gone_on_third_check, Duration::from_secs(5)).await);
+        assert!(!wait_until(|| false, Duration::from_millis(10)).await);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_lock_is_free_only_after_its_holder_is_gone() {
+        let dir = temp_dir("lock");
+        let held = try_lock(&dir).unwrap().expect("free at first");
+        assert!(try_lock(&dir).unwrap().is_none());
+        drop(held);
+        assert!(try_lock(&dir).unwrap().is_some());
     }
 }

@@ -303,6 +303,9 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Whether the first windows of this run are open.
+static STARTED: AtomicBool = AtomicBool::new(false);
+
 /// The first windows of this run.
 fn open_start_windows(app: &AppHandle) -> tauri::Result<()> {
     // SideChat alone when asked on the command line or in its settings; the main window comes from the tray or SideChat's button.
@@ -318,6 +321,7 @@ fn open_start_windows(app: &AppHandle) -> tauri::Result<()> {
     } else {
         build_main_window(app)?;
     }
+    STARTED.store(true, Ordering::Relaxed);
     Ok(())
 }
 
@@ -376,8 +380,9 @@ pub fn run() {
     tauri::Builder::default()
         // Must be registered first so a second launch focuses this one.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            // The browser's data is being cleared; the window opens right after.
-            if cache_reset::in_progress() {
+            // Still starting: the first window is about to open. One built here would get in its way, or in the way of clearing
+            // the browser's data before it.
+            if !STARTED.load(Ordering::Relaxed) {
                 return;
             }
             if let Some(key) = jump_list::channel_from_args(&args) {

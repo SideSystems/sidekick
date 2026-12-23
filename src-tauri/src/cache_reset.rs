@@ -5,8 +5,6 @@
 
 use std::fs;
 use std::path::Path;
-#[cfg(not(windows))]
-use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(any(not(windows), test))]
 use std::time::Duration;
 
@@ -28,9 +26,6 @@ const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long it waits for WebKit to clear. The windows open afterwards either way.
 #[cfg(not(windows))]
 const CLEAR_TIMEOUT: Duration = Duration::from_secs(10);
-
-#[cfg(not(windows))]
-static IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 fn write_request(config_dir: &Path) -> AppResult<()> {
     let failed = |e: std::io::Error| AppError::Storage { message: e.to_string() };
@@ -189,14 +184,12 @@ pub fn clear_then<F>(app: AppHandle, open: F)
 where
     F: FnOnce(&AppHandle) + Send + 'static,
 {
-    IN_PROGRESS.store(true, Ordering::Relaxed);
     tauri::async_runtime::spawn(async move {
         match clear_after_exit(&app).await {
             Ok(()) => log::info!("browser cache reset: WebKit data cleared"),
             Err(e) => log::warn!("browser cache reset: {e}"),
         }
         open(&app);
-        IN_PROGRESS.store(false, Ordering::Relaxed);
     });
 }
 
@@ -208,14 +201,6 @@ async fn clear_after_exit(app: &AppHandle) -> AppResult<()> {
         return Err(AppError::Storage { message: "the previous SideKick is still running, nothing was cleared".into() });
     }
     clear_webkit_data(app).await
-}
-
-/// Whether this start is still clearing, so no window may open yet.
-pub fn in_progress() -> bool {
-    #[cfg(not(windows))]
-    return IN_PROGRESS.load(Ordering::Relaxed);
-    #[cfg(windows)]
-    false
 }
 
 /// Asks the next start to clear the browser's data, and restarts the app.

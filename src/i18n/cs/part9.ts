@@ -672,6 +672,12 @@ export const part9: Readonly<Record<string, string>> = {
   "You stopped here": "Tady jsi skončil(a)",
   "The link could not be copied": "Odkaz se nepodařilo zkopírovat",
   "SideKick Owner": "SideKick Owner",
+  "Recent searches": "Naposledy hledané",
+  "Following, live now": "Sledovaní, právě živě",
+  "Clear the search history": "Vymazat historii hledání",
+  "Remove from the search history": "Odebrat z historie hledání",
+  "Remove {name} from the search history": "Odebrat {name} z historie hledání",
+  "Go to": "Přejít na",
   "Mute panel": "Ztlumit panel",
   "Unmute panel": "Zapnout zvuk panelu",
 };

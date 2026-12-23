@@ -9,6 +9,7 @@ import { loadKickLoginAvailable, loadKickSession, markKickSessionExpired } from 
 import { loadLibrary } from "@/features/library/library";
 import { loadSidePicker } from "@/features/sidepicker/store";
 import { loadFavorites } from "@/features/library/favorites";
+import { loadSearchHistory } from "@/features/search/searchHistory";
 import { loadChatPrefs } from "@/features/chat/chatPrefs";
 import { loadPunishmentLog } from "@/features/chat/punishmentLog";
 import { loadModDashLayout } from "@/features/moddash/modDashLayout";
@@ -134,9 +135,14 @@ async function boot(): Promise<void> {
     sessionBoot,
     rootChunk,
   ]);
-  void Promise.all([loadEmoteUsage(), loadChatPrefs(), loadPunishmentLog(), loadModDashLayout(), loadSidePicker()]).finally(
-    finishPersistedPreload,
-  );
+  void Promise.all([
+    loadEmoteUsage(),
+    loadChatPrefs(),
+    loadPunishmentLog(),
+    loadModDashLayout(),
+    loadSidePicker(),
+    loadSearchHistory(),
+  ]).finally(finishPersistedPreload);
 }
 
 export function App() {

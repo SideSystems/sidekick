@@ -18,7 +18,11 @@ export async function copyDiagnostics(): Promise<void> {
   await navigator.clipboard.writeText(await diagnosticsReport());
 }
 
-/** Clears WebView2's EBWebView cache on restart without touching app settings or saved accounts. */
+/** What `resetBrowserCache` keeps and loses, shown before the user confirms. */
+export const RESET_CACHE_HINT =
+  "Clears the browser cache and site data, then restarts SideKick. Your settings and saved accounts are kept. Sound mutes, resume positions and sign-ins in the Blerp and Twitch chat windows are reset.";
+
+/** Restarts the app, which then clears the browser's data before its first window opens. Resolves before the restart. */
 export function resetBrowserCache(): Promise<void> {
   return call<void>("reset_webview_cache");
 }

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { describeError } from "@/kick/errors";
-import { platform } from "@/lib/platform";
-import { copyDiagnostics, exportDiagnostics, openLogFolder, resetBrowserCache } from "./diagnostics";
+import { copyDiagnostics, exportDiagnostics, openLogFolder, RESET_CACHE_HINT, resetBrowserCache } from "./diagnostics";
 import { t } from "@/i18n";
 
 type Status = { kind: "idle" } | { kind: "done"; text: string } | { kind: "failed"; text: string };
@@ -33,22 +32,17 @@ export function DiagnosticsActions({ size = "sm" }: { size?: "sm" | "md" }) {
         <Button size={size} variant="ghost" onClick={run(openLogFolder, "")}>
           {t("Open log folder")}
         </Button>
-        {platform === "windows" &&
-          (confirmReset ? (
-            <Button size={size} variant="primary" onClick={run(resetBrowserCache, t("Clearing browser cache and restarting…"))}>
-              {t("Confirm cache reset & restart")}
-            </Button>
-          ) : (
-            <Button size={size} variant="ghost" onClick={() => setConfirmReset(true)}>
-              {t("Clear browser cache")}
-            </Button>
-          ))}
+        {confirmReset ? (
+          <Button size={size} variant="primary" onClick={run(resetBrowserCache, t("Clearing browser cache and restarting…"))}>
+            {t("Confirm cache reset & restart")}
+          </Button>
+        ) : (
+          <Button size={size} variant="ghost" onClick={() => setConfirmReset(true)}>
+            {t("Clear browser cache")}
+          </Button>
+        )}
       </div>
-      {confirmReset && platform === "windows" && (
-        <p className="text-xs text-fog">
-          {t("Clears WebView2 cache and restarts SideKick. Fixes stuck sign-in without losing your settings or saved accounts.")}
-        </p>
-      )}
+      {confirmReset && <p className="text-xs text-fog">{t(RESET_CACHE_HINT)}</p>}
       {status.kind !== "idle" && status.text && (
         <p className={status.kind === "failed" ? "text-xs text-alert" : "text-xs text-fog"} role="status">
           {status.text}

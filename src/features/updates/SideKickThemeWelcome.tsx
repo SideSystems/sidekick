@@ -3,6 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { create } from "zustand";
 import { z } from "zod";
 import { mountLazyOverlay } from "@/app/lazyOverlays";
+import { closeSettings } from "@/app/ui";
 import { WindowControls } from "@/app/WindowControls";
 import { Button } from "@/components/Button";
 import { withViewTransition } from "@/features/multistream/viewTransition";
@@ -48,6 +49,7 @@ export async function offerSideKickThemeWelcome(): Promise<void> {
 
 export function playSideKickThemeWelcome(): void {
   // The settings it is played from close first, so the picture is of the app.
+  closeSettings();
   setTimeout(() => void show(true), 350);
 }
 

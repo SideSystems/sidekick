@@ -44,7 +44,8 @@ export function useRecordingMenu(slug: string, video: ChannelVideo | undefined, 
   const url = pageUrlFor(`${channelHref(slug)}/videos/${video.id}`);
   const items: ContextMenuItem[] = [
     ...(url ? [{ label: t("Copy link"), icon: Link, onSelect: () => copyLink(url, open.of, "bottom") }] : []),
-    ...(locked
+    // Twitch gives the app no sub-only recording, whoever asks.
+    ...(locked || (video.subOnly && !isKickKey(slug))
       ? []
       : [{ label: t("Copy m3u8 address"), icon: FileVideo, onSelect: () => copyLink(bestPlaylistUrl(slug, video), open.of, "bottom") }]),
   ];

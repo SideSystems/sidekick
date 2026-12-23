@@ -89,7 +89,7 @@ function Palette() {
   const watched = recents.filter((r) => !followed.has(keyOf(r)));
   const listed = new Set([...followed, ...watched.map(keyOf)]);
   const kickStreams = new Map((results?.streams ?? []).map((s) => [keyOf(s), s]));
-  const channels: FoundChannel[] = [
+  const allFound: FoundChannel[] = [
     ...(results?.channels ?? []).map((c) => ({
       key: channelKey("kick", c.slug),
       slug: c.slug,
@@ -112,7 +112,10 @@ function Palette() {
       thumbnailUrl: c.thumbnailUrl,
       verified: false,
     })),
-  ]
+  ];
+  // Also for the channels listed from local data, which knows only of the followed ones whether they are live.
+  const liveFound = new Map(allFound.filter((c) => c.live).map((c) => [c.key, c]));
+  const channels = allFound
     .filter((c) => !listed.has(c.key))
     .sort((a, b) => searchRank([b.name, b.slug], query, b.live) - searchRank([a.name, a.slug], query, a.live));
   const found = new Set([...listed, ...channels.map((c) => c.key)]);
@@ -122,7 +125,7 @@ function Palette() {
   const anyRemote = channels.length + streams.length + categories.length > 0;
 
   // Before anything is typed: what was opened from here last, who is live, what was watched. Typing goes through all of them.
-  const inHistory = new Set(history.map((e) => e.id));
+  const inHistory = new Set(history.filter((e) => e.kind === "channel").map((e) => e.id));
   const shownFollows = typed
     ? follows
     : follows
@@ -193,7 +196,7 @@ function Palette() {
           {!typed && history.length > 0 && (
             <Command.Group heading={t("Recent searches")} className={GROUP}>
               {history.map((entry) => {
-                const stream = snapshot.streams.get(entry.id);
+                const stream = entry.kind === "channel" ? snapshot.streams.get(entry.id) : undefined;
                 return (
                   <Command.Item
                     key={`${entry.kind}:${entry.id}`}
@@ -259,7 +262,7 @@ function Palette() {
           {shownWatched.length > 0 && (
             <Command.Group heading={t("Recently watched")} className={GROUP}>
               {shownWatched.map((r) => {
-                const live = kickStreams.get(keyOf(r));
+                const live = liveFound.get(keyOf(r)) ?? kickStreams.get(keyOf(r));
                 return (
                   <Command.Item
                     key={keyOf(r)}
@@ -269,7 +272,7 @@ function Palette() {
                   >
                     <Avatar src={r.avatarUrl} name={r.name} size={AVATAR} live={!!live} />
                     <RowText name={r.name} title={live?.title} />
-                    {live && <LiveNow viewers={null} thumbnailUrl={live.thumbnailUrl} />}
+                    {live && <LiveNow viewers={liveFound.get(keyOf(r))?.viewers ?? null} thumbnailUrl={live.thumbnailUrl} />}
                     <PlatformLogo id={keyOf(r)} />
                   </Command.Item>
                 );

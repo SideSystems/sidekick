@@ -6,6 +6,7 @@ import { channelHref } from "@/lib/channelKey";
 import type { ChannelVideo } from "@/kick/unofficial/channelMedia";
 import { leftLiveAt, resumePosition } from "@/features/player/resumePosition";
 import { t } from "@/i18n";
+import { useRecordingMenu } from "./recordingMenu";
 
 /** Seconds into a recording where the viewer stopped, in it or in the live stream it was made from; 0 when neither. */
 export const resumeSeconds = (slug: string, video: ChannelVideo) => resumePosition(String(video.id), leftLiveAt(slug, video));
@@ -39,9 +40,11 @@ export function RecordingThumbnail({ video }: { video: ChannelVideo }) {
 
 /** A recording in a list: a small thumbnail with its title beside it. */
 export function VideoRow({ slug, video, active, now }: { slug: string; video: ChannelVideo; active: boolean; now: number }) {
+  const { onContextMenu, menu } = useRecordingMenu(slug, video);
   return (
     <li>
       <Link
+        onContextMenu={onContextMenu}
         href={`${channelHref(slug)}/videos/${video.id}`}
         aria-current={active ? "page" : undefined}
         className={cn("group flex gap-3 rounded-lg p-2 transition-colors duration-150", active ? "bg-signal-soft" : "hover:bg-hover")}
@@ -66,6 +69,7 @@ export function VideoRow({ slug, video, active, now }: { slug: string; video: Ch
           </p>
         </div>
       </Link>
+      {menu}
     </li>
   );
 }

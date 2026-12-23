@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Lock } from "@/components/animate-ui/icons/lock";
 import { useKickSession } from "@/features/auth/kickSession";
@@ -17,6 +17,7 @@ import { ChannelAbout } from "./ChannelAbout";
 import { ChannelPanels } from "./ChannelPanels";
 import { OfflineHome } from "./OfflineChannel";
 import { useChannelClips, useChannelVideos } from "./channelMediaQueries";
+import { useRecordingMenu } from "./recordingMenu";
 import { WatchedBar } from "./recordingParts";
 import { ClipRangePicker, type DateRange } from "./ClipRangePicker";
 import { useSession } from "@/features/auth/session";
@@ -188,23 +189,29 @@ function VideoCard({ slug, video, now }: { slug: string; video: ChannelVideo; no
   const me = useChannelMe(slug);
   // Undefined while /me loads: no lock flashes over a sub's videos.
   const subAccess = signedIn ? me.data?.subAccess : false;
+  // Twitch plays no sub-only recording here (the sign-in has no token for it), so it is locked for everyone.
+  const locked = video.subOnly && (!isKickKey(slug) || subAccess === false);
+  const { onContextMenu, menu } = useRecordingMenu(slug, video, locked);
   return (
-    <MediaCard
-      href={`${channelHref(slug)}/videos/${video.id}`}
-      subOnly={video.subOnly}
-      // Twitch plays no sub-only recording here (the sign-in has no token for it), so it is locked for everyone.
-      locked={video.subOnly && (!isKickKey(slug) || subAccess === false)}
-      thumbnailUrl={video.thumbnailUrl}
-      fallbackThumbnailUrl={video.fallbackThumbnailUrl}
-      duration={video.durationSeconds}
-      progress={<WatchedBar slug={slug} video={video} />}
-      title={video.title}
-      meta={[
-        video.startedAt ? formatAgo(video.startedAt, now) : null,
-        t("{count} views", { count: formatViewers(video.views) }),
-        video.category,
-      ]}
-    />
+    <>
+      <MediaCard
+        href={`${channelHref(slug)}/videos/${video.id}`}
+        onContextMenu={onContextMenu}
+        subOnly={video.subOnly}
+        locked={locked}
+        thumbnailUrl={video.thumbnailUrl}
+        fallbackThumbnailUrl={video.fallbackThumbnailUrl}
+        duration={video.durationSeconds}
+        progress={<WatchedBar slug={slug} video={video} />}
+        title={video.title}
+        meta={[
+          video.startedAt ? formatAgo(video.startedAt, now) : null,
+          t("{count} views", { count: formatViewers(video.views) }),
+          video.category,
+        ]}
+      />
+      {menu}
+    </>
   );
 }
 
@@ -403,6 +410,7 @@ type CardProps = {
   locked?: boolean;
   /** How far the viewer got (WatchedBar), over the thumbnail. */
   progress?: ReactNode;
+  onContextMenu?(event: MouseEvent): void;
 } & ({ href: string; onClick?: never } | { onClick(): void; href?: never });
 
 /** Thumbnail card for a video or clip; same hover language as the live cards. */
@@ -417,6 +425,7 @@ export function MediaCard({
   subOnly = false,
   locked = false,
   progress,
+  onContextMenu,
   href,
   onClick,
 }: CardProps) {
@@ -480,12 +489,12 @@ export function MediaCard({
   // Not a sub: nothing to open, the card only shows what's there.
   if (locked)
     return (
-      <div aria-disabled className={cn(className.replace("group ", ""), "cursor-not-allowed")}>
+      <div aria-disabled onContextMenu={onContextMenu} className={cn(className.replace("group ", ""), "cursor-not-allowed")}>
         {body}
       </div>
     );
   return href ? (
-    <Link href={href} {...preview.focusHandlers} className={className}>
+    <Link href={href} onContextMenu={onContextMenu} {...preview.focusHandlers} className={className}>
       {body}
     </Link>
   ) : (

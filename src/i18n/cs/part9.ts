@@ -678,6 +678,7 @@ export const part9: Readonly<Record<string, string>> = {
   "Remove from the search history": "Odebrat z historie hledání",
   "Remove {name} from the search history": "Odebrat {name} z historie hledání",
   "Go to": "Přejít na",
+  "Copy m3u8 address": "Kopírovat adresu m3u8",
   "Mute panel": "Ztlumit panel",
   "Unmute panel": "Zapnout zvuk panelu",
 };

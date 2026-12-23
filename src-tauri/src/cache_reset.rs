@@ -5,12 +5,12 @@
 
 use std::fs;
 use std::path::Path;
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(not(windows), test))]
 use std::time::Duration;
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(not(windows), test))]
 use tokio::sync::oneshot;
 
 use tauri::{AppHandle, Manager, Runtime};
@@ -20,19 +20,18 @@ use crate::error::{AppError, AppResult};
 /// Written before the restart; taken by the next start.
 const RESET_CACHE_MARKER: &str = "reset-webview-cache";
 /// Locked by the process that asked for a reset for as long as it lives.
-#[cfg(unix)]
+#[cfg(not(windows))]
 const LOCK_FILE: &str = "reset-webview-cache.lock";
 /// How long the next start waits for that process to end.
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long it waits for WebKit to clear. The windows open afterwards either way.
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 const CLEAR_TIMEOUT: Duration = Duration::from_secs(10);
 
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 static IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
-#[cfg(any(windows, target_os = "linux", test))]
 fn write_request(config_dir: &Path) -> AppResult<()> {
     let failed = |e: std::io::Error| AppError::Storage { message: e.to_string() };
     fs::create_dir_all(config_dir).map_err(failed)?;
@@ -90,8 +89,7 @@ fn remove_folder(local_data_dir: &Path, name: &str) -> bool {
 /// The lock that tells the next start whether the process that asked for the reset is gone. The system releases it when that
 /// process ends, however it ends. A process ID would not do: it can be reused, and an AppImage's runtime sits in between.
 /// `None` while another holder lives.
-#[cfg(unix)]
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg(not(windows))]
 fn try_lock(config_dir: &Path) -> std::io::Result<Option<fs::File>> {
     use std::os::fd::AsRawFd;
     fs::create_dir_all(config_dir)?;
@@ -107,7 +105,7 @@ fn try_lock(config_dir: &Path) -> std::io::Result<Option<fs::File>> {
 }
 
 /// Checks `ready` until it is true. False when `limit` passes first.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(not(windows), test))]
 async fn wait_until(mut ready: impl FnMut() -> bool, limit: Duration) -> bool {
     tokio::time::timeout(limit, async {
         while !ready() {
@@ -119,7 +117,7 @@ async fn wait_until(mut ready: impl FnMut() -> bool, limit: Duration) -> bool {
 }
 
 /// Waits for WebKit's callback, which sends on `done`; it drops the sender when it could not clear.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(not(windows), test))]
 async fn wait_for_clear(done: oneshot::Receiver<()>, limit: Duration) -> AppResult<()> {
     let failed = |what: &str| AppError::Storage { message: format!("clearing the browser data {what}") };
     match tokio::time::timeout(limit, done).await {
@@ -157,9 +155,36 @@ async fn clear_webkit_data(app: &AppHandle) -> AppResult<()> {
     wait_for_clear(rx, CLEAR_TIMEOUT).await
 }
 
+/// Clears the default WKWebsiteDataStore, which every window that is not incognito uses.
+#[cfg(target_os = "macos")]
+async fn clear_webkit_data(app: &AppHandle) -> AppResult<()> {
+    use objc2_foundation::NSDate;
+    use objc2_web_kit::WKWebsiteDataStore;
+
+    let (tx, rx) = oneshot::channel::<()>();
+    app.run_on_main_thread(move || {
+        let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+        // The block type is `Fn`, the sender can be used only once.
+        let tx = std::cell::Cell::new(Some(tx));
+        let done = block2::RcBlock::new(move || {
+            if let Some(tx) = tx.take() {
+                let _ = tx.send(());
+            }
+        });
+        // SAFETY: on the main thread, as WebKit requires; WebKit copies the block and calls it on the main thread.
+        unsafe {
+            let types = WKWebsiteDataStore::allWebsiteDataTypes(mtm);
+            let since = NSDate::dateWithTimeIntervalSince1970(0.0);
+            WKWebsiteDataStore::defaultDataStore(mtm).removeDataOfTypes_modifiedSince_completionHandler(&types, &since, &done);
+        }
+    })
+    .map_err(|e| AppError::Storage { message: format!("could not clear the browser data: {e}") })?;
+    wait_for_clear(rx, CLEAR_TIMEOUT).await
+}
+
 /// Clears the browser's data, then calls `open` to open the first windows, whether clearing worked or not. Returns at once: the
 /// work happens off the main thread, which WebKit needs for its callback.
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 pub fn clear_then<F>(app: AppHandle, open: F)
 where
     F: FnOnce(&AppHandle) + Send + 'static,
@@ -176,7 +201,7 @@ where
 }
 
 /// Clears once the process that asked for it is gone, and with it the pages that could write their data back.
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 async fn clear_after_exit(app: &AppHandle) -> AppResult<()> {
     let dir = app.path().app_config_dir().map_err(|e| AppError::Storage { message: e.to_string() })?;
     if !wait_until(|| matches!(try_lock(&dir), Ok(Some(_))), EXIT_TIMEOUT).await {
@@ -187,39 +212,32 @@ async fn clear_after_exit(app: &AppHandle) -> AppResult<()> {
 
 /// Whether this start is still clearing, so no window may open yet.
 pub fn in_progress() -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(not(windows))]
     return IN_PROGRESS.load(Ordering::Relaxed);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     false
 }
 
 /// Asks the next start to clear the browser's data, and restarts the app.
-#[cfg(any(windows, target_os = "linux"))]
 #[tauri::command]
 pub fn reset_webview_cache<R: Runtime>(app: AppHandle<R>) -> AppResult<()> {
     let dir = app.path().app_config_dir().map_err(|e| AppError::Storage { message: e.to_string() })?;
-    #[cfg(unix)]
+    #[cfg(not(windows))]
     let lock = try_lock(&dir)
         .map_err(|e| AppError::Storage { message: e.to_string() })?
         .ok_or_else(|| AppError::invalid_request("a reset is already running"))?;
     write_request(&dir)?;
     // Held until this process ends (see `try_lock`).
-    #[cfg(unix)]
+    #[cfg(not(windows))]
     std::mem::forget(lock);
     log::info!("browser cache reset requested; restarting");
     crate::browser::app_restart(app);
     Ok(())
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-#[tauri::command]
-pub fn reset_webview_cache() -> AppResult<()> {
-    Err(AppError::invalid_request("not available yet"))
-}
-
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
+    #[cfg(not(windows))]
     use super::try_lock;
     use super::{remove_webview2_data, take_request, wait_for_clear, wait_until, write_request, RESET_CACHE_MARKER};
     use crate::error::AppError;
@@ -314,7 +332,7 @@ mod tests {
         assert!(!wait_until(|| false, Duration::from_millis(10)).await);
     }
 
-    #[cfg(unix)]
+    #[cfg(not(windows))]
     #[test]
     fn the_lock_is_free_only_after_its_holder_is_gone() {
         let dir = temp_dir("lock");

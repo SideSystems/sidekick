@@ -322,7 +322,7 @@ fn open_start_windows(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// The rest of a start that cleared the browser's data first (see `cache_reset::clear_then`), called off the main thread.
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 fn open_delayed_start(app: &AppHandle) {
     let tray_app = app.clone();
     let started = open_start_windows(app).and_then(|()| {
@@ -428,8 +428,6 @@ pub fn run() {
             if let (true, Ok(data)) = (clear_browser_data, app.path().app_local_data_dir()) {
                 cache_reset::remove_webview2_data(&data);
             }
-            #[cfg(target_os = "macos")]
-            let _ = clear_browser_data;
             // A sign-in the app was killed during leaves its browser profile behind.
             #[cfg(target_os = "linux")]
             if let (Ok(data), Ok(home)) = (app.path().app_local_data_dir(), app.path().home_dir()) {
@@ -440,7 +438,7 @@ pub fn run() {
                 web_session::remove_stale_login_profiles(&data);
                 twitch_web::forget_signed_out_profile(&data);
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(not(windows))]
             if clear_browser_data {
                 cache_reset::clear_then(app.handle().clone(), open_delayed_start);
                 return Ok(());

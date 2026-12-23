@@ -3,7 +3,7 @@ import Hls, { Events } from "hls.js";
 import { cn } from "@/lib/cn";
 import { platform } from "@/lib/platform";
 import { useSettings } from "@/features/settings/settings";
-import { duckLiveAudio } from "./playbackStats";
+import { duckLiveAudio, usePlaybackStats } from "./playbackStats";
 import { hoverPreviewDelayMs, hoverPreviewHlsOptions } from "./hoverPreviewOptions";
 
 export { hoverPreviewDelayMs, hoverPreviewHlsOptions };
@@ -22,13 +22,14 @@ export function HoverPreview({ src }: { src: string }) {
   const volume = useSettings((s) => s.volume);
   const muted = useSettings((s) => s.muted);
   const sound = useSettings((s) => s.clipPreviewSound);
+  const silenced = usePlaybackStats((s) => s.silenced);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.volume = volume;
-    video.muted = muted || !sound;
-  }, [volume, muted, sound]);
+    video.muted = muted || !sound || silenced;
+  }, [volume, muted, sound, silenced]);
 
   useEffect(() => (sound ? duckLiveAudio() : undefined), [sound]);
 

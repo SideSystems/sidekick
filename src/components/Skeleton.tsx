@@ -6,7 +6,8 @@ export function Skeleton({ className }: { className?: string }) {
     <span
       aria-hidden
       className={cn(
-        "block rounded-md bg-raised bg-[linear-gradient(90deg,transparent,rgb(255_255_255/0.04),transparent)] bg-[length:200%_100%] motion-safe:animate-[shimmer_1.6s_ease-in-out_infinite]",
+        // The light is a layer that slides across: a moving background would be painted anew on every frame.
+        "relative block overflow-hidden rounded-md bg-raised after:absolute after:inset-0 after:bg-[linear-gradient(90deg,transparent,rgb(255_255_255/0.05),transparent)] after:animate-[shimmer_1.6s_ease-in-out_infinite] motion-reduce:after:hidden",
         className,
       )}
     />

@@ -148,6 +148,9 @@ export interface TwitchSearchChannel {
   name: string;
   avatarUrl: string | null;
   viewers: number | null;
+  /** The stream's, while it is live. */
+  title: string | null;
+  thumbnailUrl: string | null;
 }
 
 export interface TwitchSearchResults {
@@ -164,7 +167,9 @@ const SearchSchema = z.object({
             login: z.string(),
             displayName: z.string(),
             profileImageURL: z.string().nullish(),
-            stream: z.object({ viewersCount: z.number().nullish() }).nullish(),
+            stream: z
+              .object({ viewersCount: z.number().nullish(), title: z.string().nullish(), previewImageURL: z.string().nullish() })
+              .nullish(),
           }),
         }),
       ),
@@ -185,6 +190,8 @@ export function parseTwitchSearch(raw: unknown): TwitchSearchResults {
       name: u.displayName,
       avatarUrl: u.profileImageURL ?? null,
       viewers: u.stream ? (u.stream.viewersCount ?? 0) : null,
+      title: u.stream?.title ?? null,
+      thumbnailUrl: u.stream?.previewImageURL ?? null,
     })),
     categories: searchCategories.edges.map(({ node: c }) => ({
       slug: twitchCategorySlug(c.slug),
@@ -197,7 +204,7 @@ export function parseTwitchSearch(raw: unknown): TwitchSearchResults {
 /** Twitch channels and categories matching what was typed. */
 export async function searchTwitch(term: string): Promise<TwitchSearchResults> {
   const query = `query($q: String!) {
-    searchUsers(userQuery: $q, first: 5) { edges { node { login displayName profileImageURL(width: 70) stream { viewersCount } } } }
+    searchUsers(userQuery: $q, first: 5) { edges { node { login displayName profileImageURL(width: 70) stream { viewersCount title previewImageURL(width: 144, height: 80) } } } }
     searchCategories(query: $q, first: 4) { edges { node { slug name boxArtURL(width: 57, height: 76) } } }
   }`;
   return parseTwitchSearch(await twitchGql(query, { q: term.slice(0, 100) }));

@@ -296,7 +296,7 @@ export function MultiPlayer({
 
   useAudioEnhancer(video);
 
-  const ducked = usePlaybackStats((s) => s.ducked);
+  const ducked = usePlaybackStats((s) => s.ducked || s.silenced);
   const level = sound.muted || ducked ? 0 : sound.volume;
   useEffect(() => {
     if (!video) return;

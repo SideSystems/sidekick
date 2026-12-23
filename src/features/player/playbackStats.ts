@@ -30,6 +30,8 @@ interface PlaybackStats extends PlaybackSample {
   clock: ReplayClock | null;
   /** Something else is playing sound over the stream (see duckLiveAudio); the player stays muted. */
   ducked: boolean;
+  /** A full-screen announcement plays its own sound: every player is silent, those `ducked` leaves alone too. */
+  silenced: boolean;
   /** The live player of `slug` is rewound: its chat replays what was said at `at()` (wall clock of the frame on screen, ms). */
   rewind: { slug: string; at(): number | null } | null;
 }
@@ -65,6 +67,7 @@ export const usePlaybackStats = create<PlaybackStats>(() => ({
   video: null,
   clock: null,
   ducked: false,
+  silenced: false,
   rewind: null,
 }));
 
@@ -105,6 +108,12 @@ export function publishVideo(video: HTMLVideoElement | null): void {
 
 export function publishClock(clock: ReplayClock | null): void {
   usePlaybackStats.setState({ clock });
+}
+
+/** Silences every player, whatever its own sound is set to. Returns how to let them be heard again. */
+export function silencePlayers(): () => void {
+  usePlaybackStats.setState({ silenced: true });
+  return () => usePlaybackStats.setState({ silenced: false });
 }
 
 let duckers = 0;

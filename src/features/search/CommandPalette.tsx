@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { channelHref, channelKey, keyOf } from "@/lib/channelKey";
+import { channelHref, channelKey, keyOf, parseChannelKey } from "@/lib/channelKey";
 import { SocialIcon } from "@/components/SocialIcon";
 import { searchTwitch } from "@/platforms/twitch/directory";
 import { Command, defaultFilter } from "cmdk";
 import { useQuery } from "@tanstack/react-query";
-import { Crown, Gamepad2, Gift, Home, Settings as SettingsIcon } from "lucide-react";
+import { Crown, Gamepad2, Gift, Home, Settings as SettingsIcon, X } from "lucide-react";
 import { toggleBigPicture } from "@/features/bigpicture/bigPicture";
 import { BigPictureSearch } from "@/features/bigpicture/BigPictureSearch";
 import { BadgeCheck } from "@/components/animate-ui/icons/badge-check";
@@ -14,20 +14,24 @@ import { Heart } from "@/components/animate-ui/icons/heart";
 import { Sparkles } from "@/components/animate-ui/icons/sparkles";
 import { useLocation } from "wouter";
 import { Avatar } from "@/components/Avatar";
-import { PlatformMark } from "@/components/PlatformMark";
+import { KickMark } from "@/components/PlatformMark";
 import { describeError } from "@/kick/errors";
 import { ViewerCount } from "@/components/LiveSignal";
 import { openSettings, setPaletteOpen, useUi } from "@/app/ui";
-import { isFollowing, useLibrary, useAllFollows } from "@/features/library/library";
+import { useLibrary, useAllFollows } from "@/features/library/library";
 import { ChannelBubble, dropChannel, dropTargetAt, useChannelDrag, type DraggedChannel } from "@/features/multistream/channelDrag";
 import { cn } from "@/lib/cn";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { searchKick } from "@/kick/unofficial/search";
-import { PartnerSealIcon } from "@/features/partners/PartnerBadge";
+import { clearSearchHistory, forgetSearch, rememberSearch, searchRank, useSearchHistory, type SearchEntry } from "./searchHistory";
+import { MarkGlyph } from "@/features/partners/PartnerBadge";
 import { t } from "@/i18n";
 
 const SEARCH_DEBOUNCE_MS = 200;
 const SEARCH_MIN_CHARS = 2;
+/** Channels per group while nothing is typed. */
+const MAX_BEFORE_TYPING = 5;
+const AVATAR = 28;
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -41,10 +45,10 @@ function useDebounced<T>(value: T, ms: number): T {
 const ITEM =
   "flex h-10 items-center gap-3 rounded-lg px-3 text-[0.8125rem] text-mist transition-colors duration-75 data-[selected=true]:bg-signal-soft data-[selected=true]:text-paper";
 const GROUP =
-  "px-1.5 pb-1 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-[0.08em] [&_[cmdk-group-heading]]:text-fog [&_[cmdk-group-heading]]:uppercase";
+  "px-1.5 pb-1 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-fog";
 
 /**
- * Instant results come from local data (follows, recents); Kick's own search
+ * Before anything is typed it offers what was opened from it last (searchHistory.ts). Instant results come from local data (follows, recents); Kick's own search
  * (search.kick.com) adds matching channels and live streams as you type. Followed channels rank first. Any channel row can be
  * dragged onto a player or the multistream, like a channel from the sidebar.
  */
@@ -78,16 +82,57 @@ function Palette() {
   });
   const results = query.trim().length >= SEARCH_MIN_CHARS ? search.data : undefined;
   const twitchResults = query.trim().length >= SEARCH_MIN_CHARS ? twitchSearch.data : undefined;
+  const typed = query.trim() !== "";
+  const history = useSearchHistory((s) => s.entries);
   // Followed channels are already listed (and ranked first) under Following.
-  const kickChannels = results?.channels.filter((c) => !isFollowing(c.slug)) ?? [];
+  const followed = new Set(follows.map(keyOf));
+  const watched = recents.filter((r) => !followed.has(keyOf(r)));
+  const listed = new Set([...followed, ...watched.map(keyOf)]);
+  const kickStreams = new Map((results?.streams ?? []).map((s) => [keyOf(s), s]));
+  const allFound: FoundChannel[] = [
+    ...(results?.channels ?? []).map((c) => ({
+      key: channelKey("kick", c.slug),
+      slug: c.slug,
+      name: c.username,
+      avatarUrl: c.avatarUrl,
+      live: c.live || kickStreams.has(channelKey("kick", c.slug)),
+      viewers: null,
+      title: kickStreams.get(channelKey("kick", c.slug))?.title ?? null,
+      thumbnailUrl: kickStreams.get(channelKey("kick", c.slug))?.thumbnailUrl ?? null,
+      verified: c.verified,
+    })),
+    ...(twitchResults?.channels ?? []).map((c) => ({
+      key: channelKey("twitch", c.login),
+      slug: c.login,
+      name: c.name,
+      avatarUrl: c.avatarUrl,
+      live: c.viewers !== null,
+      viewers: c.viewers,
+      title: c.title,
+      thumbnailUrl: c.thumbnailUrl,
+      verified: false,
+    })),
+  ];
+  // Also for the channels listed from local data, which knows only of the followed ones whether they are live.
+  const liveFound = new Map(allFound.filter((c) => c.live).map((c) => [c.key, c]));
+  const channels = allFound
+    .filter((c) => !listed.has(c.key))
+    .sort((a, b) => searchRank([b.name, b.slug], query, b.live) - searchRank([a.name, a.slug], query, a.live));
+  const found = new Set([...listed, ...channels.map((c) => c.key)]);
+  const streams = (results?.streams ?? []).filter((s) => !found.has(keyOf(s)));
+  const categories = [...(results?.categories ?? []), ...(twitchResults?.categories ?? [])];
   // Search results are always shown (cmdk does not filter them), so "No matches" would sit next to them.
-  const anyRemote =
-    (results?.streams.length ?? 0) +
-      kickChannels.length +
-      (results?.categories.length ?? 0) +
-      (twitchResults?.channels.length ?? 0) +
-      (twitchResults?.categories.length ?? 0) >
-    0;
+  const anyRemote = channels.length + streams.length + categories.length > 0;
+
+  // Before anything is typed: what was opened from here last, who is live, what was watched. Typing goes through all of them.
+  const inHistory = new Set(history.filter((e) => e.kind === "channel").map((e) => e.id));
+  const shownFollows = typed
+    ? follows
+    : follows
+        .filter((f) => snapshot.streams.has(keyOf(f)) && !inHistory.has(keyOf(f)))
+        .sort((a, b) => (snapshot.streams.get(keyOf(b))?.viewers ?? 0) - (snapshot.streams.get(keyOf(a))?.viewers ?? 0))
+        .slice(0, MAX_BEFORE_TYPING);
+  const shownWatched = typed ? watched : watched.filter((r) => !inHistory.has(keyOf(r))).slice(0, MAX_BEFORE_TYPING);
 
   const close = () => setPaletteOpen(false);
   const go = (path: string) => {
@@ -95,8 +140,23 @@ function Palette() {
     close();
   };
   const drag = useSearchDrag(close);
-
-  const recentOnly = recents.filter((r) => !follows.some((f) => f.slug === r.slug));
+  /** What every row that opens a channel or a category has in common: opening it, here or in a new panel, puts it in the history. */
+  const opens = (entry: SearchEntry) => {
+    const path = entry.kind === "channel" ? channelHref(entry.id) : `/category/${entry.id}`;
+    const carry = entry.kind === "channel" ? drag.start({ key: entry.id, name: entry.name, avatarUrl: entry.imageUrl }) : undefined;
+    return {
+      "data-tab-path": path,
+      onSelect: () => {
+        rememberSearch(entry);
+        go(path);
+      },
+      onPointerDown: (event: ReactPointerEvent) => {
+        // A middle click or Ctrl+click opens a panel (features/tabs), which never gets to `onSelect`.
+        if (event.button === 1 || (event.button === 0 && event.ctrlKey)) rememberSearch(entry);
+        else carry?.(event);
+      },
+    };
+  };
 
   return (
     <div
@@ -133,162 +193,144 @@ function Palette() {
         <Command.List className="max-h-[min(480px,60vh)] overflow-y-auto py-1">
           {!anyRemote && <Command.Empty className="px-4 py-3 text-xs text-fog">{t("No matches.")}</Command.Empty>}
 
-          {follows.length > 0 && (
-            <Command.Group heading="Following" className={GROUP}>
-              {follows.map((f) => {
+          {!typed && history.length > 0 && (
+            <Command.Group heading={t("Recent searches")} className={GROUP}>
+              {history.map((entry) => {
+                const stream = entry.kind === "channel" ? snapshot.streams.get(entry.id) : undefined;
+                return (
+                  <Command.Item
+                    key={`${entry.kind}:${entry.id}`}
+                    value={`history:${entry.kind}:${entry.id}`}
+                    {...opens(entry)}
+                    className={cn(ITEM, "group/item", stream && LIVE_ITEM)}
+                  >
+                    {entry.kind === "channel" ? (
+                      <Avatar src={entry.imageUrl} name={entry.name} size={AVATAR} live={!!stream} />
+                    ) : (
+                      <CategoryArt url={entry.imageUrl} />
+                    )}
+                    <RowText name={entry.name} title={stream?.title} />
+                    {stream && <LiveNow {...stream} />}
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        forgetSearch(entry);
+                      }}
+                      aria-label={t("Remove {name} from the search history", { name: entry.name })}
+                      title={t("Remove from the search history")}
+                      className="flex size-6 items-center justify-center rounded-md text-fog opacity-0 transition-opacity group-hover/item:opacity-100 group-data-[selected=true]/item:opacity-100 hover:bg-white/10 hover:text-paper"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                    <PlatformLogo id={entry.id} />
+                  </Command.Item>
+                );
+              })}
+              <Command.Item value="history:clear" onSelect={clearSearchHistory} className={cn(ITEM, "text-xs text-fog")}>
+                <span className="flex w-7 justify-center">
+                  <X className="size-3.5" />
+                </span>
+                {t("Clear the search history")}
+              </Command.Item>
+            </Command.Group>
+          )}
+
+          {shownFollows.length > 0 && (
+            <Command.Group heading={typed ? t("Following") : t("Following, live now")} className={GROUP}>
+              {shownFollows.map((f) => {
                 const stream = snapshot.streams.get(keyOf(f));
                 return (
                   <Command.Item
                     key={keyOf(f)}
-                    value={`${FOLLOW_PREFIX}${f.name} ${f.slug}`}
-                    data-tab-path={channelHref(keyOf(f))}
-                    onSelect={() => go(channelHref(keyOf(f)))}
-                    onPointerDown={drag.start({ key: keyOf(f), name: f.name, avatarUrl: stream?.avatarUrl ?? f.avatarUrl })}
-                    className={ITEM}
+                    value={`${FOLLOW_PREFIX}${f.name} ${keyOf(f)}`}
+                    {...opens({ kind: "channel", id: keyOf(f), name: f.name, imageUrl: stream?.avatarUrl ?? f.avatarUrl })}
+                    className={cn(ITEM, stream && LIVE_ITEM)}
                   >
-                    <Avatar src={f.avatarUrl} name={f.name} size={22} live={!!stream} />
-                    <span className="flex-1 truncate">{f.name}</span>
-                    {stream && <ViewerCount viewers={stream.viewers} />}
+                    <Avatar src={f.avatarUrl} name={f.name} size={AVATAR} live={!!stream} />
+                    <RowText name={f.name} title={stream?.title} />
+                    {stream && <LiveNow {...stream} />}
+                    <PlatformLogo id={keyOf(f)} />
                   </Command.Item>
                 );
               })}
             </Command.Group>
           )}
 
-          {recentOnly.length > 0 && (
+          {shownWatched.length > 0 && (
             <Command.Group heading={t("Recently watched")} className={GROUP}>
-              {recentOnly.map((r) => (
+              {shownWatched.map((r) => {
+                const live = liveFound.get(keyOf(r)) ?? kickStreams.get(keyOf(r));
+                return (
+                  <Command.Item
+                    key={keyOf(r)}
+                    value={`${r.name} ${keyOf(r)}`}
+                    {...opens({ kind: "channel", id: keyOf(r), name: r.name, imageUrl: r.avatarUrl })}
+                    className={cn(ITEM, live && LIVE_ITEM)}
+                  >
+                    <Avatar src={r.avatarUrl} name={r.name} size={AVATAR} live={!!live} />
+                    <RowText name={r.name} title={live?.title} />
+                    {live && <LiveNow viewers={liveFound.get(keyOf(r))?.viewers ?? null} thumbnailUrl={live.thumbnailUrl} />}
+                    <PlatformLogo id={keyOf(r)} />
+                  </Command.Item>
+                );
+              })}
+            </Command.Group>
+          )}
+
+          {channels.length > 0 && (
+            <Command.Group heading={t("Channels")} className={GROUP} forceMount>
+              {channels.map((channel) => (
                 <Command.Item
-                  key={keyOf(r)}
-                  value={`${r.name} ${r.slug}`}
-                  data-tab-path={channelHref(keyOf(r))}
-                  onSelect={() => go(channelHref(keyOf(r)))}
-                  onPointerDown={drag.start({ key: keyOf(r), name: r.name, avatarUrl: r.avatarUrl })}
-                  className={ITEM}
+                  key={channel.key}
+                  value={`channel:${channel.key}`}
+                  forceMount
+                  {...opens({ kind: "channel", id: channel.key, name: channel.name, imageUrl: channel.avatarUrl })}
+                  className={cn(ITEM, channel.live && LIVE_ITEM)}
                 >
-                  <Avatar src={r.avatarUrl} name={r.name} size={22} />
-                  <span className="flex-1 truncate">{r.name}</span>
+                  <Avatar src={channel.avatarUrl} name={channel.name} size={AVATAR} live={channel.live} />
+                  <RowText name={channel.name} title={channel.title} verified={channel.verified} />
+                  {channel.live && <LiveNow {...channel} />}
+                  <PlatformLogo id={channel.key} />
                 </Command.Item>
               ))}
             </Command.Group>
           )}
 
-          {results && results.streams.length > 0 && (
+          {streams.length > 0 && (
             <Command.Group heading={t("Live now")} className={GROUP} forceMount>
-              {results.streams.map((stream) => (
+              {streams.map((stream) => (
                 <Command.Item
                   key={stream.slug}
                   value={`stream:${stream.slug}`}
                   forceMount
-                  data-tab-path={channelHref(keyOf(stream))}
-                  onSelect={() => go(channelHref(keyOf(stream)))}
-                  onPointerDown={drag.start({ key: keyOf(stream), name: stream.slug, avatarUrl: null })}
-                  className={`${ITEM} h-14`}
+                  {...opens({ kind: "channel", id: keyOf(stream), name: stream.slug, imageUrl: null })}
+                  className={cn(ITEM, LIVE_ITEM)}
                 >
-                  <span className="relative h-10 w-[72px] shrink-0 overflow-hidden rounded-md bg-raised">
-                    {stream.thumbnailUrl && (
-                      <img src={stream.thumbnailUrl} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
-                    )}
-                    <span className="absolute top-0.5 left-0.5 rounded-[3px] bg-signal px-1 text-[0.5625rem] leading-[14px] font-bold text-signal-ink">
-                      {t("LIVE")}
-                    </span>
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-semibold text-paper">{stream.slug}</span>
-                    <span className="truncate text-xs text-fog">{stream.title}</span>
-                  </span>
+                  <Avatar src={null} name={stream.slug} size={AVATAR} live />
+                  <RowText name={stream.slug} title={stream.title} />
+                  <LiveNow viewers={null} thumbnailUrl={stream.thumbnailUrl} />
+                  <PlatformLogo id={keyOf(stream)} />
                 </Command.Item>
               ))}
             </Command.Group>
           )}
 
-          {kickChannels.length > 0 && (
-            <Command.Group heading="Channels" className={GROUP} forceMount>
-              {kickChannels.map((channel) => (
-                <Command.Item
-                  key={channel.slug}
-                  value={`channel:${channel.slug}`}
-                  forceMount
-                  data-tab-path={channelHref(keyOf(channel))}
-                  onSelect={() => go(channelHref(keyOf(channel)))}
-                  onPointerDown={drag.start({ key: keyOf(channel), name: channel.username, avatarUrl: channel.avatarUrl })}
-                  className={ITEM}
-                >
-                  <Avatar src={channel.avatarUrl} name={channel.username} size={22} live={channel.live} />
-                  <span className="flex min-w-0 flex-1 items-center gap-1 truncate">
-                    {channel.username}
-                    {channel.verified && (
-                      <BadgeCheck animateOnHover animateOnTap className="size-3.5 shrink-0 text-signal" aria-label={t("Verified")} />
-                    )}
-                  </span>
-                  {channel.live && (
-                    <span className="rounded-[4px] bg-signal px-1.5 py-px text-[0.625rem] font-bold tracking-[0.06em] text-signal-ink">
-                      {t("LIVE")}
-                    </span>
-                  )}
-                </Command.Item>
-              ))}
-            </Command.Group>
-          )}
-
-          {results && results.categories.length > 0 && (
-            <Command.Group heading="Categories" className={GROUP} forceMount>
-              {results.categories.map((category) => (
+          {categories.length > 0 && (
+            <Command.Group heading={t("Categories")} className={GROUP} forceMount>
+              {categories.map((category) => (
                 <Command.Item
                   key={category.slug}
                   value={`category:${category.slug}`}
                   forceMount
-                  data-tab-path={`/category/${category.slug}`}
-                  onSelect={() => go(`/category/${category.slug}`)}
-                  className={`${ITEM} h-12`}
+                  {...opens({ kind: "category", id: category.slug, name: category.name, imageUrl: category.thumbnailUrl })}
+                  className={cn(ITEM, "h-12")}
                 >
-                  <span className="h-9 w-[27px] shrink-0 overflow-hidden rounded bg-raised">
-                    {category.thumbnailUrl && (
-                      <img src={category.thumbnailUrl} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
-                    )}
-                  </span>
+                  <CategoryArt url={category.thumbnailUrl} />
                   <span className="flex-1 truncate">{category.name}</span>
-                </Command.Item>
-              ))}
-            </Command.Group>
-          )}
-
-          {twitchResults && (twitchResults.channels.length > 0 || twitchResults.categories.length > 0) && (
-            <Command.Group heading="Twitch" className={GROUP} forceMount>
-              {twitchResults.channels.map((channel) => (
-                <Command.Item
-                  key={channel.login}
-                  value={`twitch-channel:${channel.login}`}
-                  forceMount
-                  data-tab-path={channelHref(channelKey("twitch", channel.login))}
-                  onSelect={() => go(channelHref(channelKey("twitch", channel.login)))}
-                  onPointerDown={drag.start({ key: channelKey("twitch", channel.login), name: channel.name, avatarUrl: channel.avatarUrl })}
-                  className={ITEM}
-                >
-                  <span className="relative shrink-0">
-                    <Avatar src={channel.avatarUrl} name={channel.name} size={22} live={channel.viewers !== null} />
-                    <PlatformMark platform="twitch" size={11} />
-                  </span>
-                  <span className="flex-1 truncate">{channel.name}</span>
-                  {channel.viewers !== null && <ViewerCount viewers={channel.viewers} />}
-                </Command.Item>
-              ))}
-              {twitchResults.categories.map((category) => (
-                <Command.Item
-                  key={category.slug}
-                  value={`twitch-category:${category.slug}`}
-                  forceMount
-                  data-tab-path={`/category/${category.slug}`}
-                  onSelect={() => go(`/category/${category.slug}`)}
-                  className={`${ITEM} h-12`}
-                >
-                  <span className="h-9 w-[27px] shrink-0 overflow-hidden rounded bg-raised">
-                    {category.thumbnailUrl && (
-                      <img src={category.thumbnailUrl} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
-                    )}
-                  </span>
-                  <span className="flex-1 truncate">{category.name}</span>
-                  <SocialIcon platform="twitch" className="size-3.5 text-[#a970ff]" />
+                  <PlatformLogo id={category.slug} />
                 </Command.Item>
               ))}
             </Command.Group>
@@ -304,7 +346,7 @@ function Palette() {
             </p>
           )}
 
-          <Command.Group heading="Go to" className={GROUP}>
+          <Command.Group heading={t("Go to")} className={GROUP}>
             <Command.Item value="home" data-tab-path={"/"} onSelect={() => go("/")} className={ITEM}>
               <Home className="size-4 text-fog" /> {t("Home")}
             </Command.Item>
@@ -312,7 +354,7 @@ function Palette() {
               <Compass animateOnHover animateOnTap className="size-4 text-fog" /> {t("Browse")}
             </Command.Item>
             <Command.Item value="sidekick partners" data-tab-path={"/partners"} onSelect={() => go("/partners")} className={ITEM}>
-              <PartnerSealIcon className="size-4 text-fog" /> {t("SideKick Partners")}
+              <MarkGlyph className="size-4 text-fog" /> {t("SideKick Partners")}
             </Command.Item>
             <Command.Item value="drops rewards inventory" data-tab-path={"/drops"} onSelect={() => go("/drops")} className={ITEM}>
               <Gift className="size-4 text-fog" /> {t("Drops")}
@@ -362,6 +404,75 @@ function Palette() {
           document.body,
         )}
     </div>
+  );
+}
+
+interface FoundChannel {
+  key: string;
+  slug: string;
+  name: string;
+  avatarUrl: string | null;
+  live: boolean;
+  /** Only Twitch's search says how many watch. */
+  viewers: number | null;
+  title: string | null;
+  thumbnailUrl: string | null;
+  verified: boolean;
+}
+
+const LIVE_ITEM = "h-14";
+
+/** A channel's name, and under it what it streams right now. */
+function RowText({ name, title, verified }: { name: string; title?: string | null; verified?: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex items-center gap-1">
+        <span className={cn("truncate", title && "text-paper")}>{name}</span>
+        {verified && <BadgeCheck animateOnHover animateOnTap className="size-3.5 shrink-0 text-signal" aria-label={t("Verified")} />}
+      </span>
+      {title && <span className="truncate text-xs text-fog">{title}</span>}
+    </span>
+  );
+}
+
+/** How many watch (Kick's search does not say) and the picture of a stream that is on. */
+function LiveNow({ viewers, thumbnailUrl }: { viewers: number | null; thumbnailUrl: string | null }) {
+  return (
+    <>
+      {viewers !== null ? <ViewerCount viewers={viewers} /> : <span className="text-2xs font-semibold text-signal">{t("Live")}</span>}
+      {thumbnailUrl && (
+        <img
+          src={thumbnailUrl}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          className="h-10 w-[72px] shrink-0 rounded-md bg-raised object-cover"
+        />
+      )}
+    </>
+  );
+}
+
+/** At the end of every row, in one column: whose channel or category it is. */
+function PlatformLogo({ id }: { id: string }) {
+  const { platform } = parseChannelKey(id);
+  const name = platform === "twitch" ? "Twitch" : "Kick";
+  return (
+    <span role="img" aria-label={name} title={name} className="flex w-4 shrink-0 justify-center">
+      {platform === "twitch" ? (
+        <SocialIcon platform="twitch" className="size-4 text-[#a970ff]" />
+      ) : (
+        <KickMark className="h-3.5 w-auto fill-[#53fc18]" />
+      )}
+    </span>
+  );
+}
+
+function CategoryArt({ url }: { url: string | null }) {
+  return (
+    <span className="mx-0.5 h-8 w-6 shrink-0 overflow-hidden rounded bg-raised">
+      {url && <img src={url} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}
+    </span>
   );
 }
 

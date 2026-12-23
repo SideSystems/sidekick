@@ -70,101 +70,104 @@ export function ChannelHeader({
   };
 
   return (
-    <div className="flex shrink-0 items-center gap-4 px-1 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]">
-      <Avatar src={identity.avatarUrl} name={identity.name} size={offlineDetail ? 84 : 52} live={live !== null} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className={cn("font-display leading-tight font-semibold tracking-[-0.02em]", offlineDetail ? "text-3xl" : "text-xl")}>
-            {identity.name}
-          </h1>
-          {partner && (
-            <Link
-              href="/partners"
-              title={t("SideKick Partners")}
-              className="inline-flex rounded-[4px] transition-[filter,scale] duration-150 ease-out-quick hover:brightness-125 active:scale-[0.97]"
-            >
-              <PartnerBadge size="inline" />
-            </Link>
-          )}
-          {live ? (
-            <span className="inline-flex items-center gap-2.5">
-              <LivePill />
-              {live.startedAt && <Uptime startedAt={live.startedAt} />}
-            </span>
+    // Under a narrow video the buttons and the numbers go on a line of their own, or they would squeeze the title into a column.
+    <div className="@container/channel w-full shrink-0">
+      <div className="flex items-center gap-4 px-1 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)] @max-[760px]/channel:flex-wrap @max-[760px]/channel:gap-y-3">
+        <Avatar src={identity.avatarUrl} name={identity.name} size={offlineDetail ? 84 : 52} live={live !== null} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className={cn("font-display leading-tight font-semibold tracking-[-0.02em]", offlineDetail ? "text-3xl" : "text-xl")}>
+              {identity.name}
+            </h1>
+            {partner && (
+              <Link
+                href="/partners"
+                title={t("SideKick Partners")}
+                className="inline-flex rounded-[4px] transition-[filter,scale] duration-150 ease-out-quick hover:brightness-125 active:scale-[0.97]"
+              >
+                <PartnerBadge size="inline" />
+              </Link>
+            )}
+            {live ? (
+              <span className="inline-flex items-center gap-2.5">
+                <LivePill />
+                {live.startedAt && <Uptime startedAt={live.startedAt} />}
+              </span>
+            ) : (
+              <span className="rounded-[4px] bg-raised px-1.5 py-0.5 text-[0.625rem] font-bold tracking-[0.06em] text-fog">
+                {t("OFFLINE")}
+              </span>
+            )}
+          </div>
+          {offlineDetail ? (
+            <p className="mt-1 truncate text-[0.8125rem] text-mist">{offlineDetail}</p>
           ) : (
-            <span className="rounded-[4px] bg-raised px-1.5 py-0.5 text-[0.625rem] font-bold tracking-[0.06em] text-fog">
-              {t("OFFLINE")}
+            channel.title && (
+              <p className="mt-1 w-fit max-w-full truncate text-[0.8125rem] text-mist" title={channel.title} data-selectable>
+                {channel.title}
+              </p>
+            )
+          )}
+          {error ? (
+            <p className="mt-1.5 text-2xs text-alert">{error}</p>
+          ) : (
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
+              {channel.category && <CategoryChip slug={slug} name={channel.category.name} />}
+              {channel.live && channel.category && <DropsChip slug={slug} categoryId={channel.category.id} />}
+              <EventChip slug={slug} />
+              {channel.live && <GiftRankChip slug={slug} />}
+              {channel.live && <StreamTags slug={slug} />}
+              <NowPlaying slug={slug} variant="pill" />
             </span>
           )}
         </div>
-        {offlineDetail ? (
-          <p className="mt-1 truncate text-[0.8125rem] text-mist">{offlineDetail}</p>
-        ) : (
-          channel.title && (
-            <p className="mt-1 w-fit max-w-full truncate text-[0.8125rem] text-mist" title={channel.title} data-selectable>
-              {channel.title}
-            </p>
-          )
-        )}
-        {error ? (
-          <p className="mt-1.5 text-2xs text-alert">{error}</p>
-        ) : (
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
-            {channel.category && <CategoryChip slug={slug} name={channel.category.name} />}
-            {channel.live && channel.category && <DropsChip slug={slug} categoryId={channel.category.id} />}
-            <EventChip slug={slug} />
-            {channel.live && <GiftRankChip slug={slug} />}
-            {channel.live && <StreamTags slug={slug} />}
-            <NowPlaying slug={slug} variant="pill" />
-          </span>
-        )}
-      </div>
-      <NowPlaying slug={slug} variant="vinyl" />
-      <div className="flex shrink-0 flex-col items-end gap-2">
-        <div data-bp-actions className="flex items-center gap-2">
-          {!own && <SubscribeButtons slug={channel.slug} />}
-          {own ? null : following ? (
+        <NowPlaying slug={slug} variant="vinyl" />
+        <div className="flex shrink-0 flex-col items-end gap-2 @max-[760px]/channel:w-full @max-[760px]/channel:flex-row-reverse @max-[760px]/channel:flex-wrap @max-[760px]/channel:items-center @max-[760px]/channel:justify-between">
+          <div data-bp-actions className="flex items-center gap-2">
+            {!own && <SubscribeButtons slug={channel.slug} />}
+            {own ? null : following ? (
+              <button
+                type="button"
+                onClick={() => void toggleFollow()}
+                disabled={busy}
+                aria-label={t("Unfollow")}
+                title={onKick ? t("Following · click to unfollow") : t("Following · click to remove")}
+                className={cn(ACTION, KEY_ON, "group/follow w-9 justify-center")}
+              >
+                <Heart animateOnHover animateOnTap className="size-4 fill-signal text-signal transition-colors group-hover/follow:hidden" />
+                <HeartOff className="hidden size-4 text-alert group-hover/follow:block" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void toggleFollow()}
+                disabled={busy}
+                title={
+                  onKick
+                    ? t("Follow on Kick")
+                    : kickSessionPossible
+                      ? t("Saved in this app. Sign in with Kick to follow on your account.")
+                      : t("Saved in this app. Following on your Kick account isn't available on Linux.")
+                }
+                className={cn(ACTION, KEY_PRIMARY, "px-3.5")}
+              >
+                <Heart animateOnHover animateOnTap className="size-4" />
+                {t("Follow")}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => void toggleFollow()}
-              disabled={busy}
-              aria-label={t("Unfollow")}
-              title={onKick ? t("Following · click to unfollow") : t("Following · click to remove")}
-              className={cn(ACTION, KEY_ON, "group/follow w-9 justify-center")}
+              aria-label={t("Open on kick.com")}
+              title={t("Open on kick.com")}
+              onClick={() => void openExternal(`https://kick.com/${encodeURIComponent(channel.slug)}`)}
+              className={cn(ACTION, KEY_GHOST, "w-9 justify-center")}
             >
-              <Heart animateOnHover animateOnTap className="size-4 fill-signal text-signal transition-colors group-hover/follow:hidden" />
-              <HeartOff className="hidden size-4 text-alert group-hover/follow:block" />
+              <ExternalLink animateOnHover animateOnTap className="size-4" />
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void toggleFollow()}
-              disabled={busy}
-              title={
-                onKick
-                  ? t("Follow on Kick")
-                  : kickSessionPossible
-                    ? t("Saved in this app. Sign in with Kick to follow on your account.")
-                    : t("Saved in this app. Following on your Kick account isn't available on Linux.")
-              }
-              className={cn(ACTION, KEY_PRIMARY, "px-3.5")}
-            >
-              <Heart animateOnHover animateOnTap className="size-4" />
-              {t("Follow")}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={t("Open on kick.com")}
-            title={t("Open on kick.com")}
-            onClick={() => void openExternal(`https://kick.com/${encodeURIComponent(channel.slug)}`)}
-            className={cn(ACTION, KEY_GHOST, "w-9 justify-center")}
-          >
-            <ExternalLink animateOnHover animateOnTap className="size-4" />
-          </button>
+          </div>
+          {live && <LiveStats viewers={live.viewers} subscribers={channel.subscribers} />}
+          <ChannelGoals slug={slug} />
         </div>
-        {live && <LiveStats viewers={live.viewers} subscribers={channel.subscribers} />}
-        <ChannelGoals slug={slug} />
       </div>
     </div>
   );

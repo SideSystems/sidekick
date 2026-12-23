@@ -9,6 +9,8 @@ const clamp = (value: number, { min, max }: { min: number; max: number }) => Mat
 /** The gutters at the sides of the video and the gap above the chat, outside the theatre. */
 const GUTTERS_PX = 24;
 const GAP_PX = 12;
+/** The most of the window's width the chat beside the video takes: a width chosen in a big window must not crowd out the video in a small one. */
+const MAX_WIDTH_VW = 36;
 /** The chat's least part of the height until it is dragged: a wide window leaves almost nothing under a full-width video. */
 const MIN_DEFAULT_CQH = 35;
 
@@ -52,7 +54,9 @@ export function useChatResize({ theater, infoRow = 96 }: { theater: boolean; inf
   const [dragged, setDragged] = useState<number | null>(null);
   const drag = useRef<{ start: number; size: number; page: number } | null>(null);
   const dragging = dragged !== null;
-  const style: CSSProperties = below ? { height: chatHeight(dragged ?? savedShare, theater, infoRow) } : { width: dragged ?? savedWidth };
+  const style: CSSProperties = below
+    ? { height: chatHeight(dragged ?? savedShare, theater, infoRow) }
+    : { width: `max(${CHAT_WIDTH_RANGE.min}px, min(${dragged ?? savedWidth}px, ${MAX_WIDTH_VW}vw))` };
 
   const onPointerUp = () => {
     if (drag.current && dragged !== null) updateSettings(below ? { chatShare: dragged } : { chatWidth: dragged });

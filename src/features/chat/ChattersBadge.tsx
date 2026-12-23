@@ -63,7 +63,8 @@ export function ChattersBadge({ slug, channelId, stats }: { slug: string; channe
   const badge = (
     <>
       <span className="size-1.5 rounded-full bg-signal" />
-      {t("Chatters")} <span className="font-mono tabular text-paper">{count}</span>
+      <span className="@max-[20rem]/chathead:hidden">{t("Chatters")}</span>
+      <span className="font-mono tabular text-paper">{count}</span>
     </>
   );
   const title = `${t("Chatting now")}${share}`;

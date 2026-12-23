@@ -446,7 +446,85 @@
           transform: translate(-50%, 30%);
         }
       }
+      /* SIDEKICK theme: the two triangles of the app's own mark close into each other, then it flies to its place in the title bar (src/app/splash.ts). */
+      #side-mark {
+        display: none;
+      }
+      html[data-theme="sidekick"],
+      html[data-theme="sidekick"] body,
+      html[data-theme="sidekick"] #splash {
+        background: #0a0a0b;
+      }
+      html[data-theme="sidekick"] #side-mark {
+        display: block;
+        position: relative;
+        width: 168px;
+        height: 168px;
+        will-change: transform;
+      }
+      html[data-theme="sidekick"] .splash-logo,
+      html[data-theme="sidekick"] .splash-track {
+        display: none;
+      }
+      /* Each part is a sheet of its own, moved only by transform and opacity: the app is loading and must not make it stutter. */
+      #side-mark svg,
+      #side-mark .part {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      #side-mark .part {
+        opacity: 0;
+        will-change: transform, opacity;
+        animation: side-part 780ms linear;
+      }
+      #side-mark .part > .p {
+        animation: side-from-above 640ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      }
+      #side-mark .part > .g {
+        animation: side-from-below 640ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      }
+      /* Where one triangle passes under the other, a gap opens once they lie still. */
+      #side-mark .part > .gaps {
+        animation: side-fade 260ms ease-out 460ms backwards;
+      }
+      /* The finished mark takes over from its parts. */
+      #side-mark .whole {
+        animation: side-hold 740ms step-end;
+      }
+      @keyframes side-part {
+        0% {
+          opacity: 0;
+        }
+        28%,
+        99.9% {
+          opacity: 1;
+        }
+      }
+      @keyframes side-from-above {
+        from {
+          transform: translate(-9%, -30%);
+        }
+      }
+      @keyframes side-from-below {
+        from {
+          transform: translate(9%, 30%);
+        }
+      }
+      @keyframes side-fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes side-hold {
+        from {
+          opacity: 0;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
+        #side-mark *,
         .splash-logo,
         .splash-kick,
         #splash.leaving .splash-logo,
@@ -474,6 +552,50 @@
           <path transform="translate(93.6 0)" d="M0 .028h7.7v5.32h2.561v-2.66h2.562V.028h7.7v7.996H17.96v2.66h-2.562v2.66h2.562v2.66h2.562V24h-7.699v-2.66h-2.562v-2.66H7.7V24H0V.028Zm51.364 0h7.7v5.32h2.561v-2.66h2.562V.028h7.7v7.996h-2.563v2.66h-2.562v2.66h2.563v2.66h2.561V24h-7.699v-2.66h-2.562v-2.66h-2.562V24h-7.699V.028Zm-28.251 0h7.699V24h-7.7V.028Zm12.837 0v2.66h-2.562v18.638h2.562v2.66h12.838V15.99h-7.7V7.994h7.7V0H35.95v.028Z" fill="#53FC18" fill-rule="evenodd" clip-rule="evenodd" />
         </g>
       </svg>
+      <div id="side-mark" aria-hidden="true">
+      <svg class="whole" xmlns="http://www.w3.org/2000/svg" viewBox="170 176 690 690">
+        <defs>
+          <linearGradient id="sm-g" gradientUnits="userSpaceOnUse" x1="540" y1="525" x2="1390" y2="1405"><stop offset="0" stop-color="#18f07f"/><stop offset="1" stop-color="#00d866"/></linearGradient>
+          <linearGradient id="sm-p" gradientUnits="userSpaceOnUse" x1="540" y1="525" x2="1390" y2="1405"><stop offset="0" stop-color="#9333ff"/><stop offset="1" stop-color="#7d2ef0"/></linearGradient>
+          <path id="sm-green" fill-rule="evenodd" d="M776.34 755.21 A150 150 0 0 1 990.27 688.22 L1237.19 836.38 A150 150 0 0 1 1237.19 1093.62 L807.21 1351.61 A150 150 0 0 1 593.28 1161.35 Z M891.14 821.75 A30 30 0 0 1 933.92 808.35 L1152.13 939.28 A30 30 0 0 1 1152.13 990.72 L772.15 1218.71 A30 30 0 0 1 729.37 1180.65 Z"/>
+          <path id="sm-purple" fill-rule="evenodd" d="M807.21 578.39 A150 150 0 0 0 593.28 768.65 L776.34 1174.79 A150 150 0 0 0 990.27 1241.78 L1237.19 1093.62 A150 150 0 0 0 1237.19 836.38 Z M772.15 711.29 A30 30 0 0 0 729.37 749.35 L891.14 1108.25 A30 30 0 0 0 933.92 1121.65 L1152.13 990.72 A30 30 0 0 0 1152.13 939.28 Z"/>
+          <clipPath id="sm-leg"><path d="M1468518.61 1651044.81 L-1467138.61 -1649720.81 L-3117521.42 -181892.21 L-181864.21 3118873.42 Z"/><path d="M-5000 965 L5000 965 L5000 5000 L-5000 5000 Z"/></clipPath>
+          <clipPath id="sm-beforeTuck"><path d="M1795.75 1106.78 L930.72 1123.57 L930.72 -1876.43 L-3000 -3000 L-3000 4000 L1795.75 4106.78 Z"/></clipPath>
+          <clipPath id="sm-onPurple"><path clip-rule="evenodd" d="M807.21 578.39 A150 150 0 0 0 593.28 768.65 L776.34 1174.79 A150 150 0 0 0 990.27 1241.78 L1237.19 1093.62 A150 150 0 0 0 1237.19 836.38 Z M772.15 711.29 A30 30 0 0 0 729.37 749.35 L891.14 1108.25 A30 30 0 0 0 933.92 1121.65 L1152.13 990.72 A30 30 0 0 0 1152.13 939.28 Z"/></clipPath>
+          <clipPath id="sm-onGreen"><path clip-rule="evenodd" d="M776.34 755.21 A150 150 0 0 1 990.27 688.22 L1237.19 836.38 A150 150 0 0 1 1237.19 1093.62 L807.21 1351.61 A150 150 0 0 1 593.28 1161.35 Z M891.14 821.75 A30 30 0 0 1 933.92 808.35 L1152.13 939.28 A30 30 0 0 1 1152.13 990.72 L772.15 1218.71 A30 30 0 0 1 729.37 1180.65 Z"/></clipPath>
+        </defs>
+        <g transform="scale(0.73405) translate(-270 -255)">
+          <mask id="sm-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="2000" height="2000">
+            <rect width="2000" height="2000" fill="#fff"/>
+            <g clip-path="url(#sm-onPurple)"><use href="#sm-green" fill="none" stroke="#000" stroke-width="32"/></g>
+            <use href="#sm-green" fill="#fff"/>
+            <g clip-path="url(#sm-onGreen)"><g clip-path="url(#sm-leg)"><g clip-path="url(#sm-beforeTuck)"><use href="#sm-purple" fill="none" stroke="#000" stroke-width="32"/></g></g>
+              <g clip-path="url(#sm-onPurple)"><path d="M890.73 1124.34 L1235.85 1117.64" stroke="#000" stroke-width="16"/></g></g>
+            <g clip-path="url(#sm-leg)"><g clip-path="url(#sm-beforeTuck)"><use href="#sm-purple" fill="#fff"/></g></g>
+          </mask>
+          <g mask="url(#sm-gaps)">
+            <use href="#sm-purple" fill="url(#sm-p)"/>
+            <use href="#sm-green" fill="url(#sm-g)"/>
+            <g clip-path="url(#sm-leg)"><g clip-path="url(#sm-beforeTuck)"><use href="#sm-purple" fill="url(#sm-p)"/></g></g>
+          </g>
+        </g>
+      </svg>
+      <div class="part">
+        <svg class="p" viewBox="170 176 690 690"><g transform="scale(0.73405) translate(-270 -255)"><use href="#sm-purple" fill="url(#sm-p)"/></g></svg>
+        <svg class="g" viewBox="170 176 690 690"><g transform="scale(0.73405) translate(-270 -255)"><use href="#sm-green" fill="url(#sm-g)"/></g></svg>
+        <svg class="p" viewBox="170 176 690 690"><g transform="scale(0.73405) translate(-270 -255)"><g clip-path="url(#sm-leg)"><g clip-path="url(#sm-beforeTuck)"><use href="#sm-purple" fill="url(#sm-p)"/></g></g></g></svg>
+        <!-- The finished mark on a ground of its own: only its gaps differ from the parts under it. -->
+        <svg class="gaps" viewBox="170 176 690 690"><g transform="scale(0.73405) translate(-270 -255)">
+          <use href="#sm-green" fill="#0a0a0b"/>
+          <use href="#sm-purple" fill="#0a0a0b"/>
+          <g mask="url(#sm-gaps)">
+            <use href="#sm-purple" fill="url(#sm-p)"/>
+            <use href="#sm-green" fill="url(#sm-g)"/>
+            <g clip-path="url(#sm-leg)"><g clip-path="url(#sm-beforeTuck)"><use href="#sm-purple" fill="url(#sm-p)"/></g></g>
+          </g>
+        </g></svg>
+      </div>
+      </div>
       <div class="ink-word" aria-hidden="true">Side<b>Kick</b></div>
       <div class="splash-track"></div>
       <p id="doom-quote" aria-hidden="true"><span></span><small>Avengers: Doomsday · 18. 12. 2026</small></p>

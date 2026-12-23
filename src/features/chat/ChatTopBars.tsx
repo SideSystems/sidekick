@@ -63,21 +63,15 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
           <div
             key={message.id}
             aria-hidden={hidden}
+            data-pinned
             className={cn(
-              "relative mx-2 mt-1 mb-1.5 overflow-hidden rounded-xl bg-gradient-to-br from-signal/[0.11] via-raised to-raised ring-1 ring-signal/25 shadow-[0_8px_24px_-14px_rgb(0_0_0/0.7)] transition-[transform,translate,scale,opacity] duration-300 ease-out-quick motion-safe:animate-[pop-in_220ms_ease-out]",
+              "relative mx-2 mt-1 mb-1.5 overflow-hidden rounded-xl bg-raised transition-[transform,translate,scale,opacity] duration-300 ease-out-quick motion-safe:animate-[pop-in_220ms_ease-out]",
               hidden ? "translate-x-[calc(100%+16px)] delay-0" : "translate-x-0 delay-200",
             )}
           >
-            {/* An accent down the left edge, like a quote, and a soft glow behind the pin. */}
-            <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-gradient-to-b from-signal to-signal/30" />
-            <span aria-hidden className="pointer-events-none absolute -top-8 -left-6 size-24 rounded-full bg-signal/15 blur-2xl" />
-            <div className="relative flex items-center gap-2 pt-2 pr-2.5 pl-3.5 text-2xs text-fog">
-              <span className="grid size-5 shrink-0 place-items-center rounded-md bg-signal/15 text-signal ring-1 ring-signal/25">
-                <Pin animateOnHover animateOnTap className="size-3 fill-signal/30" />
-              </span>
-              <span className="shrink-0 font-semibold tracking-[0.08em] text-signal uppercase">{t("Pinned message")}</span>
+            <div className="flex items-center gap-1.5 pt-2 pr-2.5 pl-3 text-2xs text-fog">
+              <Pin animateOnHover animateOnTap role="img" aria-label={t("Pinned message")} className="size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate">
-                <span className="text-fog/60">· </span>
                 {t("Pinned by")}{" "}
                 <span className="font-semibold" style={{ color: pinnedBy?.color ?? undefined }}>
                   {pinnedBy?.username ?? t("a moderator")}
@@ -107,7 +101,7 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
                 <ChevronRight animateOnHover animateOnTap className="size-4" />
               </button>
             </div>
-            <p className="relative pt-1.5 pr-3 pb-2.5 pl-3.5 text-[0.8125rem] leading-snug break-words text-paper">
+            <p className="pt-1 pr-3 pb-2.5 pl-3 text-[0.8125rem] leading-snug break-words text-paper">
               <RoleBadges roles={message.sender.roles} />
               <span className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
                 {message.sender.username}

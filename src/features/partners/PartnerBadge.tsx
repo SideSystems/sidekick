@@ -2,26 +2,43 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { openSettings } from "@/app/ui";
 import { usePartnerMe } from "./partners";
+import badgeMark from "../../../assets/logo-badge.svg";
 
-/** A pixel sparkle on a 5×5 grid, in the blocky style of the SideKick wordmark. */
-const SPARKLE = "M2 0h1v1h-1zM1 1h3v1h-3zM0 2h5v1h-5zM1 3h3v1h-3zM2 4h1v1h-1z";
+/** SideKick's mark in one colour, the text's: for a coloured ground, or as an icon among icons. */
+export function MarkGlyph({ className }: { className?: string }) {
+  const mask = `url("${badgeMark}") center / contain no-repeat`;
+  return <span aria-hidden className={cn("block shrink-0 bg-current", className)} style={{ mask, WebkitMask: mask }} />;
+}
+
+/** The mark as the icon of a navigation link: one colour like its neighbours, and its own two while the link is pointed at. The open page's stays plain. */
+export function NavMark({ className }: { className?: string }) {
+  return (
+    <span className={cn("relative block", className)}>
+      <MarkGlyph className="size-full transition-opacity duration-300 ease-out [a:hover:not([aria-current])_&]:opacity-0" />
+      <img
+        src={badgeMark}
+        alt=""
+        draggable={false}
+        className="absolute inset-0 size-full opacity-0 transition-opacity duration-300 ease-out [a:hover:not([aria-current])_&]:opacity-100"
+      />
+    </span>
+  );
+}
 
 /**
- * "SideKick Partner" for approved partners. `inline` (beside a name): the seal alone. `md` (settings): the seal and the words.
- * `sm` (the wizard's card demo): a plain accent chip.
+ * "SideKick Partner" for approved partners, led by SideKick's own mark. `inline` (beside a name): on a quiet ground. `md` (settings):
+ * the mark and the words. `sm` (the wizard's card demo): small, on the window's own ground.
  */
 export function PartnerBadge({ size = "sm", className }: { size?: "sm" | "md" | "inline"; className?: string }) {
   if (size === "sm") {
     return (
       <span
         className={cn(
-          "inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[4px] bg-signal px-1.5 text-[0.5625rem] leading-none font-black tracking-[0.06em] text-ink uppercase",
+          "inline-flex h-[18px] shrink-0 items-center gap-1 rounded-md bg-ink px-1.5 text-[0.625rem] leading-none font-semibold text-paper",
           className,
         )}
       >
-        <svg viewBox="0 0 5 5" aria-hidden className="size-2" shapeRendering="crispEdges">
-          <path d={SPARKLE} fill="currentColor" />
-        </svg>
+        <PartnerSeal decorative className="size-3" />
         {t("SideKick Partner")}
       </span>
     );
@@ -30,11 +47,11 @@ export function PartnerBadge({ size = "sm", className }: { size?: "sm" | "md" | 
     return (
       <span
         className={cn(
-          "inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-[4px] bg-signal/[0.13] pr-2 pl-1 text-xs leading-none font-semibold whitespace-nowrap text-signal",
+          "inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-md bg-white/[0.08] pr-2 pl-1.5 text-xs leading-none font-semibold whitespace-nowrap text-paper",
           className,
         )}
       >
-        <PartnerSeal decorative className="size-4" />
+        <PartnerSeal decorative className="size-3.5" />
         {t("SideKick Partner")}
       </span>
     );
@@ -47,51 +64,22 @@ export function PartnerBadge({ size = "sm", className }: { size?: "sm" | "md" | 
   );
 }
 
-/** Lucide's badge outline: the seal, like the verified mark beside a name. */
-const SEAL =
-  "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z";
-
-/** The partner mark beside a name: an accent seal with the pixel sparkle cut into it; its tooltip says what it is. */
+/** The partner mark beside a name: SideKick's own mark in its two colours; its tooltip says what it is. */
 export function PartnerSeal({ className, decorative = false }: { className?: string; decorative?: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": t("SideKick Partner") })}
-      className={cn("shrink-0", className)}
-    >
-      {!decorative && <title>{t("SideKick Partner")}</title>}
-      <path d={SEAL} fill="var(--color-signal)" />
-      <path d={SPARKLE} transform="translate(7 7) scale(2)" fill="var(--color-ink)" shapeRendering="crispEdges" />
-    </svg>
-  );
+  const label = decorative ? "" : t("SideKick Partner");
+  return <img src={badgeMark} alt={label} title={label || undefined} draggable={false} className={cn("shrink-0", className)} />;
 }
 
-/** The seal in outline, for the sidebar. */
-export function PartnerSealIcon({ className }: { className?: string }) {
+/** The mark in the corner of a partner's stream card. Place it inside the card's thumbnail (relative). */
+export function PartnerCardMark() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={className}>
-      <path d={SEAL} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      <path d={SPARKLE} transform="translate(8.25 8.25) scale(1.5)" fill="currentColor" />
-    </svg>
-  );
-}
-
-/**
- * The tab a partner's stream card hangs from its accent border: the label sits in the frame itself,
- * centred on the top edge. Place it inside the card's thumbnail (relative, overflow hidden).
- */
-export function PartnerFrameTab() {
-  return (
-    <span className="absolute top-0 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-b-md bg-signal px-2.5 pt-[0.2rem] pb-[0.3rem] text-[0.5625rem] leading-none font-black tracking-[0.08em] whitespace-nowrap text-ink uppercase">
-      <svg viewBox="0 0 5 5" aria-hidden className="size-2" shapeRendering="crispEdges">
-        <path d={SPARKLE} fill="currentColor" />
-      </svg>
-      {t("SideKick Partner")}
+    <span title={t("SideKick Partner")} className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-ink">
+      <PartnerSeal className="size-[18px]" />
     </span>
   );
 }
 
-/** In the title bar, beside the Discord button, for a signed-in partner: "SIDEKICK PARTNER", opening their partner settings. */
+/** In the title bar, beside the Discord button, for a signed-in partner: the mark and "Partner", opening their partner settings. */
 export function TopBarPartnerBadge() {
   const approved = usePartnerMe().data?.status === "approved";
   if (!approved) return null;
@@ -100,12 +88,10 @@ export function TopBarPartnerBadge() {
       type="button"
       onClick={() => openSettings("partner")}
       title={t("SideKick Partner")}
-      className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-signal px-2.5 text-[0.625rem] leading-none font-black tracking-[0.08em] whitespace-nowrap text-ink uppercase transition-[filter,scale] duration-150 ease-out-quick hover:brightness-110 active:scale-[0.97]"
+      className="flex h-8 shrink-0 items-center gap-2 rounded-full bg-white/[0.08] px-3 text-xs leading-none font-semibold whitespace-nowrap text-paper transition-[background-color,scale] duration-150 ease-out-quick hover:bg-white/[0.14] active:scale-[0.97]"
     >
-      <svg viewBox="0 0 5 5" aria-hidden className="size-2" shapeRendering="crispEdges">
-        <path d={SPARKLE} fill="currentColor" />
-      </svg>
-      <span className="@max-[1000px]/bar:sr-only">{t("SideKick Partner")}</span>
+      <PartnerSeal decorative className="size-4" />
+      <span className="@max-[1000px]/bar:sr-only">{t("Partner")}</span>
     </button>
   );
 }

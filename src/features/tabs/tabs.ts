@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { create } from "zustand";
 import { navigate } from "wouter/use-hash-location";
 import { closeMiniPlayer, keepFrontPlayer, keepPlayersWhere, setLeavingForPanel, usePlayerDock } from "@/features/player/miniPlayer";
+import { usePanelSound } from "@/features/player/panelSound";
 import { withViewTransition } from "@/features/multistream/viewTransition";
 import { channelHref } from "@/lib/channelKey";
 
@@ -32,6 +33,15 @@ let switching = false;
 
 export const useTabs = create<TabsState>(() => ({ tabs: [{ id: 1, path: currentPath(), opener: null }], active: 1, flash: null }));
 
+// A player kept behind goes with its panel, whenever that one goes: closing the last but one takes effect only after the switch to
+// the other (setTabs waits for a view transition). A channel's own mute lasts as long as a panel shows it, or the mini player.
+useTabs.subscribe(({ tabs }) => {
+  keepPlayersWhere((k) => tabs.some((t) => t.path === channelHref(k)));
+  const { panels, muted } = usePanelSound.getState();
+  const kept = muted.filter((k) => k === usePlayerDock.getState().slug || tabs.some((t) => t.path === channelHref(k)));
+  if (panels !== tabs.length || kept.length !== muted.length) usePanelSound.setState({ panels: tabs.length, muted: kept });
+});
+
 function currentPath(): string {
   return window.location.hash.replace(/^#/, "") || "/";
 }
@@ -52,7 +62,7 @@ export function followLocation(path: string): void {
   if (!switching) return;
   switching = false;
   setLeavingForPanel(false);
-  // Only the panel in front is seen and heard. The players of channels a panel behind shows stay, paused; the rest stop.
+  // Only the panel in front is seen. The players of channels a panel behind shows play on there; the rest stop.
   const shown = new Set(useTabs.getState().tabs.map((t) => t.path));
   const { slug, slot } = usePlayerDock.getState();
   if (slug && slot === null && !(shown.has(channelHref(slug)) && keepFrontPlayer())) closeMiniPlayer();
@@ -91,7 +101,7 @@ export function newTab(): void {
   flash(tab.id);
 }
 
-/** Brings a panel to the front. The stream of the one left stays loaded and paused, so coming back to it needs no reload. */
+/** Brings a panel to the front. The stream of the one left plays on, heard unless its panel is muted. */
 export function switchTab(id: number): void {
   const { tabs, active } = useTabs.getState();
   const tab = tabs.find((t) => t.id === id);
@@ -111,8 +121,6 @@ export function closeTab(id: number): void {
   if (at < 0) return;
   const rest = tabs.filter((t) => t.id !== id).map((t) => (t.opener === id ? { ...t, opener: null } : t));
   setTabs(rest);
-  // A panel behind takes its kept stream with it (unless another panel shows the same channel).
-  if (id !== active) keepPlayersWhere((k) => rest.some((t) => t.path === channelHref(k)));
   if (id === active) {
     const next = rest[Math.min(at, rest.length - 1)]!;
     useTabs.setState({ active: -1 });

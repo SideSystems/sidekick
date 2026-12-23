@@ -40,10 +40,13 @@ export function LatencyBadge() {
           )}
         >
           <span className={cn("size-1.5 rounded-full", good ? "bg-ok" : "bg-amber")} />
-          {t("Latency")}{" "}
+          {/* In a chat beside the video the number says it by itself. */}
+          <span className="@max-[40rem]/chathead:hidden">{t("Latency")}</span>
           <span className="font-mono tabular text-paper">{bufferLatency === null ? "–" : `${bufferLatency.toFixed(2)}s`}</span>
           {catchingUp && <img src={catchUpImage} alt="" className="h-4 w-auto" />}
-          {Math.abs(rate - 1) >= 0.005 && <span className="font-mono tabular text-fog">{rate.toFixed(2)}×</span>}
+          {Math.abs(rate - 1) >= 0.005 && (
+            <span className="font-mono tabular text-fog @max-[40rem]/chathead:hidden">{rate.toFixed(2)}×</span>
+          )}
         </span>
       )}
     >

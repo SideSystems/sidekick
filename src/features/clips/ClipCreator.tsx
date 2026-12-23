@@ -26,6 +26,7 @@ import {
   type TempClip,
 } from "@/kick/unofficial/clipCreate";
 import { kickSessionPossible, noKickSessionOnLinuxHint } from "@/features/auth/kickSession";
+import { usePlaybackStats } from "@/features/player/playbackStats";
 import { useSettings } from "@/features/settings/settings";
 import { closeClipCreator, useClipCreator, type ClipSource } from "./clipEditorStore";
 import { ClipRangeBar } from "./ClipRangeBar";
@@ -159,12 +160,13 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
 
   const volume = useSettings((s) => s.volume);
   const muted = useSettings((s) => s.muted);
+  const silenced = usePlaybackStats((s) => s.silenced);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.volume = volume;
-    video.muted = muted;
-  }, [volume, muted, previewUrl]);
+    video.muted = muted || silenced;
+  }, [volume, muted, silenced, previewUrl]);
 
   const getTime = useCallback(() => videoRef.current?.currentTime ?? 0, []);
   const seek = useCallback((time: number) => {

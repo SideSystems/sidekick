@@ -13,6 +13,7 @@ import { openClipCreator } from "@/features/clips/clipEditorStore";
 import { useKickSession } from "@/features/auth/kickSession";
 import { useChannelVideos, useStoryboard, useVideoSource } from "./channelMediaQueries";
 import { VodChat } from "./VodChat";
+import { useRecordingMenu } from "./recordingMenu";
 import { VideoRow } from "./recordingParts";
 import { leftLiveAt } from "@/features/player/resumePosition";
 import { useChannelIdentity } from "@/platforms/useChannelIdentity";
@@ -64,6 +65,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
   });
   const video = listed ?? single.data ?? undefined;
   const source = useVideoSource(video, slug);
+  const { onContextMenu, menu } = useRecordingMenu(slug, video);
   const storyboard = useStoryboard(video?.recordingId).data ?? null;
 
   const notListed = kick ? videos.isSuccess && !video : single.isSuccess && !video;
@@ -99,6 +101,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
         <div className={cn("absolute inset-0 [scrollbar-width:none]", theater ? "overflow-hidden" : "overflow-y-auto")}>
           <div className="flex flex-col items-center gap-4">
             <div
+              onContextMenu={onContextMenu}
               className={cn(
                 "overflow-hidden bg-black",
                 theater ? "h-[100cqh] w-[100cqw]" : "aspect-video w-(--video-w) rounded-2xl ring-1 ring-white/[0.06]",
@@ -166,6 +169,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
         </div>
       </div>
 
+      {menu}
       {below && theater && <TheaterWindowControls chatHidden={false} />}
 
       <div className="group/chat relative flex shrink-0" style={chatStyle}>

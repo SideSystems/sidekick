@@ -109,7 +109,14 @@ describe("Twitch directory", () => {
       data: {
         searchUsers: {
           edges: [
-            { node: { login: "ohnepixel", displayName: "ohnePixel", profileImageURL: "https://a", stream: { viewersCount: 29667 } } },
+            {
+              node: {
+                login: "ohnepixel",
+                displayName: "ohnePixel",
+                profileImageURL: "https://a",
+                stream: { viewersCount: 29667, title: "Majors", previewImageURL: "https://p" },
+              },
+            },
             { node: { login: "ohnepix", displayName: "ohnepix", profileImageURL: null, stream: null } },
           ],
         },
@@ -118,8 +125,8 @@ describe("Twitch directory", () => {
     };
     expect(parseTwitchSearch(raw)).toEqual({
       channels: [
-        { login: "ohnepixel", name: "ohnePixel", avatarUrl: "https://a", viewers: 29667 },
-        { login: "ohnepix", name: "ohnepix", avatarUrl: null, viewers: null },
+        { login: "ohnepixel", name: "ohnePixel", avatarUrl: "https://a", viewers: 29667, title: "Majors", thumbnailUrl: "https://p" },
+        { login: "ohnepix", name: "ohnepix", avatarUrl: null, viewers: null, title: null, thumbnailUrl: null },
       ],
       categories: [{ slug: "twitch:grand-theft-auto-vi", name: "Grand Theft Auto VI", thumbnailUrl: "https://c" }],
     });

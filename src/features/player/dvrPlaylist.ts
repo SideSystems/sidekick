@@ -78,6 +78,20 @@ export function firstVariantUrl(master: string, masterUrl: string): string | nul
   return line ? new URL(line, masterUrl).href : null;
 }
 
+/** URL of the variant with the highest bitrate in a master playlist; null when it lists none. */
+export function bestVariantUrl(master: string, masterUrl: string): string | null {
+  const lines = master.split("\n").map((l) => l.trim());
+  let best: { bandwidth: number; uri: string } | null = null;
+  lines.forEach((line, i) => {
+    if (!line.startsWith("#EXT-X-STREAM-INF:")) return;
+    const uri = lines.slice(i + 1).find((l) => l && !l.startsWith("#"));
+    const bandwidth = Number(/[:,]BANDWIDTH=(\d+)/.exec(line)?.[1] ?? 0);
+    if (uri && (!best || bandwidth > best.bandwidth)) best = { bandwidth, uri };
+  });
+  const found = best as { uri: string } | null;
+  return found && new URL(found.uri, masterUrl).href;
+}
+
 /** Level playlists of the live recording without their end marker (see `stripEndList`). */
 export class DvrPlaylistLoader implements Loader<PlaylistLoaderContext> {
   context: PlaylistLoaderContext | null = null;

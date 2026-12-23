@@ -86,7 +86,7 @@ export const THEME_STEP: WizardStep = {
   title: ["Pick your ", "theme", ""],
   get text() {
     return t(
-      "The whole app changes colour right away, this tour too. Ghost of Tsushima and Metro 2039 also rearrange Home. You can change it any time in Settings.",
+      "The whole app changes colour right away, this tour too. SIDEKICK also rearranges the whole window, Ghost of Tsushima and Metro 2039 rearrange Home. You can change it any time in Settings.",
     );
   },
   controls: <ThemeGrid />,

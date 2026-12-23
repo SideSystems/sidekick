@@ -925,6 +925,9 @@ function ThemeSettings() {
   return (
     <>
       <ThemePicker />
+      {theme === "sidekick" && (
+        <Toggle setting="themeArt" label={t("Own mouse pointer")} hint={t("The app's own mouse pointer. Off keeps the system's.")} />
+      )}
       {theme === "stargazing" && (
         <Toggle
           setting="themeArt"

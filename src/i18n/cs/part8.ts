@@ -110,8 +110,8 @@ export const part8: Readonly<Record<string, string>> = {
   "This link can't be saved: only images and GIFs from known sites work, and Discord GIFs expire.":
     "Tenhle odkaz nejde uložit: fungují jen obrázky a GIFy ze známých stránek a Discord GIFy vyprší.",
   Theme: "Téma",
-  "Colours and pictures of the whole app. Ghost of Tsushima and Metro 2039 also rearrange Home.":
-    "Barvy a obrázky celé aplikace. Ghost of Tsushima a Metro 2039 přeskládají i Domů.",
+  "Colours and pictures of the whole app. SIDEKICK also rearranges the whole window, Ghost of Tsushima and Metro 2039 rearrange Home.":
+    "Barvy a obrázky celé aplikace. SIDEKICK přeskládá i celé okno, Ghost of Tsushima a Metro 2039 Domů.",
   "Loading screen": "Načítací obrazovka",
   "Shown while the app starts. Off shows the usual one.": "Ukáže se při spuštění aplikace. Vypnuto ukáže tu obvyklou.",
   Poster: "Plakát",

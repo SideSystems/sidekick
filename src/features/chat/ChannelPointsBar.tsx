@@ -141,7 +141,7 @@ export function ChannelPointsBar({ slug, onDashboard }: { slug: string; onDashbo
             <Coins className="size-4 text-signal" />
             <span className="tabular">{formatViewers(balance)}</span>
             {list.length > 0 && (
-              <span className="font-normal text-fog">
+              <span className="font-normal whitespace-nowrap text-fog">
                 · {list.length} {list.length === 1 ? t("reward") : t("rewards")}
               </span>
             )}

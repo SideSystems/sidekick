@@ -455,6 +455,26 @@ async fn window_closed(app: &AppHandle) {
     }
 }
 
+/// Keeps the window silent: kick.com plays its stream previews behind the sign-in form.
+// shortcut: Windows only, macOS needs its own way once somebody hears a preview there.
+#[cfg(windows)]
+fn mute(window: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use windows::core::Interface;
+
+    let applied = window.with_webview(|platform| {
+        let muted = unsafe {
+            platform.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_8>()).and_then(|core| core.SetIsMuted(true))
+        };
+        if let Err(e) = muted {
+            log::warn!("sign-in: could not mute the window: {e}");
+        }
+    });
+    if let Err(e) = applied {
+        log::warn!("sign-in: could not mute the window: {e}");
+    }
+}
+
 /// Opens the kick.com login window in an isolated WebView profile and resolves once a working session is stored.
 /// The window stays open for the OAuth step; the caller closes it and cleans up the returned profile directory.
 #[cfg(not(target_os = "linux"))]
@@ -489,6 +509,8 @@ async fn wait_for_session(app: &AppHandle, state: &AppState) -> AppResult<Option
         }
     };
     crate::browser::configure_webview(&window);
+    #[cfg(windows)]
+    mute(&window);
 
     let deadline = Instant::now() + SIGN_IN_TIMEOUT;
     let mut rejected: Option<String> = None;

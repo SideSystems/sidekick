@@ -9,6 +9,7 @@ import { SeeAll } from "@/components/SeeAll";
 import { SectionLabel } from "@/components/Notice";
 import { StreamCardSkeleton, StreamCardView } from "@/components/StreamCardView";
 import { cn } from "@/lib/cn";
+import { useSideTheme } from "@/app/side/sideTheme";
 import { formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
 import { FEATURED_LANGUAGES, getFeaturedLivestreams } from "@/kick/unofficial/featured";
@@ -21,6 +22,7 @@ import { useKickSession } from "@/features/auth/kickSession";
 import { CategoryCard, CategoryCardSkeleton } from "@/features/categories/CategoryCard";
 import { useSession } from "@/features/auth/session";
 import { useUi } from "@/app/ui";
+import { DotGreeting } from "./DotGreeting";
 import { Hero } from "./Hero";
 
 const BigPictureHome = lazy(() => import("@/features/bigpicture/BigPictureHome").then((m) => ({ default: m.BigPictureHome })));
@@ -45,6 +47,7 @@ export function HomePage() {
   const bigPicture = useUi((s) => s.bigPicture);
   const tsushima = useTsushimaArt();
   const metro = useMetroArt();
+  const side = useSideTheme();
   if (bigPicture)
     return (
       <Suspense fallback={null}>
@@ -53,6 +56,7 @@ export function HomePage() {
     );
   if (tsushima) return <TsushimaHome />;
   if (metro) return <MetroHome />;
+  if (side) return <SideHome />;
   return (
     <Panel>
       {/* Isolated so the theme's sunset sits over the panel's own colour but under the page. */}
@@ -79,6 +83,15 @@ export function HomePage() {
 
 /** The streams on the left, the person's own channels beside them: wide windows are used, narrow ones stack. */
 function Columns({ children }: { children: ReactNode }) {
+  const side = useSideTheme();
+  // The SIDEKICK theme has the person's channels in its own panel already.
+  if (side)
+    return (
+      <div className="flex min-w-0 flex-col gap-10">
+        {children}
+        <RecentlyWatched />
+      </div>
+    );
   return (
     <div className="grid gap-x-8 gap-y-10 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-10">{children}</div>
@@ -143,6 +156,28 @@ function MetroHome() {
   );
 }
 
+/** Home in the SIDEKICK theme: no panel, the page lies on the window itself, over a tail that chases the pointer. */
+function SideHome() {
+  return (
+    <div className="relative isolate -mr-3 h-[calc(100%+12px)]">
+      <Panel className="rounded-none bg-transparent shadow-none ring-0">
+        <div className="mx-auto flex max-w-[1800px] flex-col gap-10 px-8 pt-10 pb-12">
+          <Greeting />
+          <Hero />
+          <Columns>
+            <FollowedLive />
+            <LivePartners />
+            <Recommended />
+            <LiveEvents />
+            <TopCategories />
+            <Featured />
+          </Columns>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
 function CardGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-x-5 gap-y-7">{children}</div>;
 }
@@ -159,6 +194,8 @@ function Greeting({ seeAll = false }: { seeAll?: boolean }) {
   const user = useSession((s) => s.user);
   const { snapshot } = useLiveFollows();
   const live = snapshot.streams.size;
+  const side = useSideTheme();
+  const hello = greeting(new Date().getHours());
   const totals = useQuery({
     queryKey: ["live-totals"],
     queryFn: getLiveTotals,
@@ -168,12 +205,16 @@ function Greeting({ seeAll = false }: { seeAll?: boolean }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-2">
       {/* With the link it is a row's header, so all on one line. */}
-      <div className={cn(seeAll && "flex flex-wrap items-baseline gap-x-3.5")}>
-        <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-paper">
-          {greeting(new Date().getHours())}
-          {user ? `, ${user.name}` : ""}
-        </h1>
-        <p className="mt-0.5 text-[0.8125rem] text-fog">
+      <div className={cn(side && "min-w-0 flex-1", seeAll && "flex flex-wrap items-baseline gap-x-3.5")}>
+        {side ? (
+          <DotGreeting lead={hello} name={user?.name ?? null} />
+        ) : (
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-paper">
+            {hello}
+            {user ? `, ${user.name}` : ""}
+          </h1>
+        )}
+        <p className={cn("text-fog", side ? "mt-1 text-[0.9375rem]" : "mt-0.5 text-[0.8125rem]")}>
           {live > 0 ? (
             <>
               <span className="font-semibold text-signal">{live}</span>{" "}

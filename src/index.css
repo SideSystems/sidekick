@@ -134,6 +134,26 @@
     U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* The SIDEKICK theme's lettering, with the full Czech alphabet. Loaded only where used; OFL, see THIRD-PARTY-NOTICES.md. */
+@font-face {
+  font-family: "Onest";
+  src: url("/themes/sidekick/onest-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Onest";
+  src: url("/themes/sidekick/onest-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* The Doomsday lightning (DoomsdayStorm.tsx): a bolt strikes, flickers and dies; the sky it strikes lights up for a moment. */
 @keyframes doom-zap {
   0% {
@@ -565,6 +585,143 @@
   text-shadow: 0 1px 14px rgb(0 0 0 / 0.8);
 }
 
+/*
+ * SIDEKICK theme: the two colours of the app's own mark. Green is the main action and Kick, purple is Twitch: on a Twitch channel
+ * (data-on, src/app/side/sideTheme.ts) the accents change to it. Flat sheets on a black ground, round controls, no glows. It
+ * also has its own window (src/app/side): everything along the top and the channels on the right.
+ */
+:root[data-theme="sidekick"] {
+  --color-ink: #0a0a0b;
+  --color-graphite: #111113;
+  --color-raised: #1d1d20;
+  --color-hover: #2b2b2f;
+  --color-seam: #1f1f22;
+  --color-seam-strong: #37373c;
+  --color-fog: #95959d;
+  --color-mist: #b4b4bb;
+  --color-paper: #f5f5f7;
+
+  --color-signal: #18f07f;
+  --color-signal-hover: #52f7a0;
+  --color-signal-dim: #00d866;
+  --color-signal-ink: #06140c;
+  --color-signal-soft: rgb(24 240 127 / 0.12);
+  --color-signal-line: rgb(24 240 127 / 0.4);
+
+  --shadow-glow: 0 0 0 2px var(--color-signal);
+
+  --font-sans: "Onest", "Segoe UI Variable Text", system-ui, sans-serif;
+  --font-display: "Onest", "Segoe UI Variable Display", system-ui, sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+
+  --ease-side: cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* On a stream only the accents take its platform's colour (Kick's is the theme's own green); the ground stays black. */
+:root[data-theme="sidekick"][data-on="twitch"] {
+  --color-signal: #b893ff;
+  --color-signal-hover: #cdb3ff;
+  --color-signal-dim: #8a35f5;
+  --color-signal-ink: #150829;
+  --color-signal-soft: rgb(184 147 255 / 0.14);
+  --color-signal-line: rgb(184 147 255 / 0.45);
+}
+/* The mark's purple is too dark for text on these surfaces, so it only fills what has lettering of its own. */
+:root[data-theme="sidekick"][data-on="twitch"] .bg-signal.text-signal-ink {
+  --color-signal: #8a35f5;
+  --color-signal-hover: #9b51f8;
+  --color-signal-ink: #fff;
+}
+/* The pinned message covers the chat under it with the page's ground, not with a card. */
+:root[data-theme="sidekick"] [data-pinned] {
+  background: var(--color-ink);
+}
+/* Right-click menus: they grow out of the pointer, and are named like the rest of the theme, not in small capitals. */
+:root[data-theme="sidekick"] [data-context-menu] {
+  padding: 6px;
+  border-color: rgb(255 255 255 / 0.08);
+  border-radius: 18px;
+  background: var(--color-raised);
+  box-shadow: 0 18px 48px -12px rgb(0 0 0 / 0.6);
+  transform-origin: top left;
+}
+:root[data-theme="sidekick"] [data-context-menu] > p {
+  padding: 5px 10px 6px;
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+:root[data-theme="sidekick"] [data-context-menu] > [role="menuitem"] {
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: scale 120ms var(--ease-side);
+}
+:root[data-theme="sidekick"] [data-context-menu] > [role="menuitem"]:active {
+  scale: 0.98;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="sidekick"] [data-context-menu] {
+    animation: menu-out-of-pointer 180ms var(--ease-side);
+  }
+}
+@keyframes menu-out-of-pointer {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+/* The keycaps (buttonStyles.ts) lie flat here and give under the finger instead of sinking. */
+:root[data-theme="sidekick"] .keycap {
+  border-radius: 999px;
+  box-shadow: none;
+  transition-property: background-color, color, scale;
+  &:active {
+    translate: none;
+    scale: 0.97;
+  }
+}
+@layer base {
+  :root[data-theme="sidekick"] body {
+    font-feature-settings: normal;
+  }
+}
+/* Its own pointer (data-cursors: src/app/appearance.ts). Resizing and the rest keep the system's. */
+:root[data-cursors] {
+  --cursor-arrow: url("/themes/sidekick/cursor.svg") 3 3, default;
+  --cursor-hand: url("/themes/sidekick/cursor-pointer.svg") 11 3, pointer;
+  --cursor-blocked: url("/themes/sidekick/cursor-blocked.svg") 3 3, not-allowed;
+  --cursor-open: url("/themes/sidekick/cursor-grab.svg") 14 15, grab;
+  --cursor-closed: url("/themes/sidekick/cursor-grabbing.svg") 14 15, grabbing;
+  --cursor-write: url("/themes/sidekick/cursor-text.svg") 14 14, text;
+  --cursor-copying: url("/themes/sidekick/cursor-copy.svg") 3 3, copy;
+  /* The root itself is under the pointer while a view transition runs. */
+  cursor: var(--cursor-arrow);
+}
+@utility cursor-default {
+  cursor: var(--cursor-arrow, default);
+}
+@utility cursor-text {
+  cursor: var(--cursor-write, text);
+}
+@utility cursor-pointer {
+  cursor: var(--cursor-hand, pointer);
+}
+@utility cursor-not-allowed {
+  cursor: var(--cursor-blocked, not-allowed);
+}
+@utility cursor-grab {
+  cursor: var(--cursor-open, grab);
+}
+@utility cursor-grabbing {
+  cursor: var(--cursor-closed, grabbing);
+}
+
 @layer base {
   html,
   body,
@@ -583,7 +740,7 @@
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
     user-select: none;
-    cursor: default;
+    cursor: var(--cursor-arrow, default);
   }
 
   /* Text people may want to copy stays selectable. */
@@ -591,7 +748,7 @@
   textarea,
   [data-selectable] {
     user-select: text;
-    cursor: auto;
+    cursor: var(--cursor-write, auto);
   }
 
   /* Anything clickable says so (Tailwind's reset gives buttons the arrow). */
@@ -605,13 +762,13 @@
   input[type="radio"],
   input[type="range"],
   [cmdk-item] {
-    cursor: pointer;
+    cursor: var(--cursor-hand, pointer);
   }
 
   button:disabled,
   [aria-disabled="true"],
   input:disabled {
-    cursor: default;
+    cursor: var(--cursor-arrow, default);
   }
 
   :focus-visible {
@@ -733,16 +890,16 @@
 @keyframes copied-bubble {
   0% {
     opacity: 0;
-    transform: translate(-50%, -100%) translateY(4px) scale(0.96);
+    transform: translateY(4px) scale(0.96);
   }
   14%,
   72% {
     opacity: 1;
-    transform: translate(-50%, -100%);
+    transform: none;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -100%) translateY(-6px);
+    transform: translateY(-6px);
   }
 }
 @keyframes tip-in {
@@ -971,10 +1128,10 @@
 
 @keyframes shimmer {
   from {
-    background-position: 100% 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position: -100% 0;
+    transform: translateX(100%);
   }
 }
 
@@ -1027,12 +1184,12 @@
 }
 
 /* A message that Shift+click replies to shows the pointer while Shift is held (ChatList sets the class). */
-body.shift-held [data-shift-reply]:hover {
-  cursor: pointer;
+body.shift-held [data-shift-reply] {
+  cursor: var(--cursor-hand, pointer);
 }
 /* Likewise a message that Ctrl+click copies, with the copy cursor. */
-body.ctrl-held:not(.shift-held) [data-ctrl-copy]:hover {
-  cursor: copy;
+body.ctrl-held:not(.shift-held) [data-ctrl-copy] {
+  cursor: var(--cursor-copying, copy);
 }
 
 /* Daily reward case opening (CaseOpening). */
@@ -1957,6 +2114,73 @@ body.ctrl-held:not(.shift-held) [data-ctrl-copy]:hover {
 ::view-transition-group(*) {
   animation-duration: 320ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+ * SIDEKICK theme: opening a page is one move (src/app/side/sideMotion.ts). The clicked picture grows into the player and the list of
+ * channels folds to its pictures, while the rest of the window crosses over.
+ */
+:root[data-theme="sidekick"]::view-transition {
+  pointer-events: none;
+}
+:root[data-theme="sidekick"]::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+:root[data-theme="sidekick"]::view-transition-group(root) {
+  animation-duration: 260ms;
+}
+:root[data-theme="sidekick"]::view-transition-old(*),
+:root[data-theme="sidekick"]::view-transition-new(*) {
+  animation-duration: 260ms;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* sideMotion.ts moves the groups by a transform, sized from their corner. */
+:root[data-theme="sidekick"]::view-transition-group(*) {
+  transform-origin: 0 0;
+}
+/* The pictures of the panel hold still at its left edge, in their own size: the names only fade, and the pictures of the channels stay. */
+:root[data-theme="sidekick"]::view-transition-group(side-panel) {
+  z-index: 1;
+}
+/* The names of the bar's pages are laid out as they open: during a move they are there at once and fade in with the page. */
+:root[data-theme="sidekick"]:active-view-transition :is([data-nav-pill], [data-nav-lit], [data-nav-label]) {
+  transition: none;
+}
+/* The green ground glides from the page that was open to the one that opens, whole, under the icons that move aside for it. */
+:root[data-theme="sidekick"]::view-transition-group(nav-lit) {
+  z-index: 1;
+}
+:root[data-theme="sidekick"]::view-transition-group(*.nav-item) {
+  z-index: 2;
+}
+:root[data-theme="sidekick"]::view-transition-old(nav-lit) {
+  display: none;
+}
+:root[data-theme="sidekick"]::view-transition-new(nav-lit) {
+  animation: none;
+}
+/* Going to or from a page that is not in the bar, it only fades. */
+:root[data-theme="sidekick"]::view-transition-old(nav-lit):only-child {
+  display: block;
+}
+:root[data-theme="sidekick"]::view-transition-new(nav-lit):only-child {
+  animation: 260ms ease both -ua-view-transition-fade-in;
+}
+:root[data-theme="sidekick"]::view-transition-old(*.nav-item),
+:root[data-theme="sidekick"]::view-transition-new(*.nav-item) {
+  width: auto;
+  height: auto;
+}
+/* The search too: it shrinks to its icon beside a stream, and stretched the icon would swell. */
+:root[data-theme="sidekick"]::view-transition-old(top-search),
+:root[data-theme="sidekick"]::view-transition-new(top-search),
+:root[data-theme="sidekick"]::view-transition-old(side-panel),
+:root[data-theme="sidekick"]::view-transition-new(side-panel) {
+  width: auto;
+  height: auto;
 }
 
 /* A finished clip: the picture blurs and darkens behind its end screen, whose parts rise in one after another (each sets its delay). */

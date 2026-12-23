@@ -16,6 +16,18 @@ vi.mock("@/lib/persist", () => ({
 const { loadSettings, useSettings } = await import("./settings");
 
 describe("settings", () => {
+  it("starts a new install in the SIDEKICK theme and leaves an older one in its look", async () => {
+    delete stored["settings"];
+    await loadSettings();
+    expect(useSettings.getState().theme).toBe("sidekick");
+    stored["settings"] = { chatFontSize: "large" };
+    await loadSettings();
+    expect(useSettings.getState().theme).toBe("gta6");
+    stored["settings"] = { theme: "metro" };
+    await loadSettings();
+    expect(useSettings.getState().theme).toBe("metro");
+  });
+
   it("loads settings saved with the removed 67TV keys", async () => {
     stored["settings"] = { emotes67tv: true, tv67Badges: true, chatFontSize: "large" };
     await loadSettings();

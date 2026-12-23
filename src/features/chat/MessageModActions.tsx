@@ -204,6 +204,7 @@ function LengthMenu({ anchor, onPick, onClose }: { anchor: DOMRect; onPick(minut
     <div
       ref={ref}
       role="menu"
+      data-context-menu
       aria-label={t("Timeout length")}
       style={{ left, top, width: MENU_WIDTH }}
       className="fixed z-50 rounded-xl border border-seam-strong bg-graphite p-1 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"

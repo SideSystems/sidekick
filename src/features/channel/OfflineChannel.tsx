@@ -13,6 +13,7 @@ import { t } from "@/i18n";
 import { ChannelAbout } from "./ChannelAbout";
 import { useChannelVideos } from "./channelMediaQueries";
 import { RecordingThumbnail, resumeSeconds, VideoRow, WatchedBar } from "./recordingParts";
+import { useRecordingMenu } from "./recordingMenu";
 import { useWebChannel } from "./useWebChannel";
 
 /** Recordings are what an offline page is for: they wait only for someone flicking through channels to stop, not the usual SETTLE_MS. */
@@ -113,28 +114,33 @@ export function OfflineHome({
 /** A recording as the page's main picture, with the way into it on the picture itself. */
 function MainRecording({ slug, video, now }: { slug: string; video: ChannelVideo; now: number }) {
   const seconds = resumeSeconds(slug, video);
+  const { onContextMenu, menu } = useRecordingMenu(slug, video);
   return (
-    <Link
-      href={`${channelHref(slug)}/videos/${video.id}`}
-      className="group bp-card relative flex aspect-video min-w-0 items-end overflow-hidden rounded-2xl bg-raised ring-1 ring-white/[0.06] transition-shadow duration-150 outline-offset-4 hover:shadow-[var(--shadow-glow)]"
-    >
-      <span className="absolute inset-0">
-        <RecordingThumbnail video={video} />
-      </span>
-      <span className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
-      <span className="relative flex w-full flex-col items-start gap-1 p-5">
-        <span className="line-clamp-2 font-display text-lg leading-snug font-semibold text-white">{video.title}</span>
-        <span className="text-xs text-white/75 tabular">
-          {[video.startedAt ? formatAgo(video.startedAt, now) : null, formatDuration(video.durationSeconds), video.category]
-            .filter(Boolean)
-            .join(" · ")}
+    <>
+      <Link
+        onContextMenu={onContextMenu}
+        href={`${channelHref(slug)}/videos/${video.id}`}
+        className="group bp-card relative flex aspect-video min-w-0 items-end overflow-hidden rounded-2xl bg-raised ring-1 ring-white/[0.06] transition-shadow duration-150 outline-offset-4 hover:shadow-[var(--shadow-glow)]"
+      >
+        <span className="absolute inset-0">
+          <RecordingThumbnail video={video} />
         </span>
-        <span className={cn("mt-2 inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-[0.8125rem]", KEY_BASE, KEY_PRIMARY)}>
-          <Play className="size-4 fill-current" />
-          {seconds > 0 ? t("Continue from {time}", { time: formatDuration(seconds) }) : t("Play recording")}
+        <span className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
+        <span className="relative flex w-full flex-col items-start gap-1 p-5">
+          <span className="line-clamp-2 font-display text-lg leading-snug font-semibold text-white">{video.title}</span>
+          <span className="text-xs text-white/75 tabular">
+            {[video.startedAt ? formatAgo(video.startedAt, now) : null, formatDuration(video.durationSeconds), video.category]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span className={cn("mt-2 inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-[0.8125rem]", KEY_BASE, KEY_PRIMARY)}>
+            <Play className="size-4 fill-current" />
+            {seconds > 0 ? t("Continue from {time}", { time: formatDuration(seconds) }) : t("Play recording")}
+          </span>
         </span>
-      </span>
-      <WatchedBar slug={slug} video={video} />
-    </Link>
+        <WatchedBar slug={slug} video={video} />
+      </Link>
+      {menu}
+    </>
   );
 }

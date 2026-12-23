@@ -11,9 +11,9 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
-import { Check, CornerUpLeft, MessagesSquare, Star } from "lucide-react";
+import { CornerUpLeft, MessagesSquare, Star } from "lucide-react";
 import { useClock } from "./clockFormat";
+import { COPIED_MS, CopiedBubble } from "@/components/CopiedBubble";
 import { cn } from "@/lib/cn";
 import { addressesUser, renderMessage, type Emote } from "@/kick/emotes";
 import type { ChatMessage } from "@/kick/types";
@@ -475,25 +475,6 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
     </div>
   );
 });
-
-/** How long the "Copied" bubble stays; its fade in index.css is timed to it. */
-const COPIED_MS = 1100;
-
-/** "Copied" over the pointer, in the look of the app's tooltips. */
-function CopiedBubble({ x, y }: { x: number; y: number }) {
-  return createPortal(
-    <div
-      role="status"
-      style={{ left: x, top: y - 12 }}
-      className="copied-bubble pointer-events-none fixed z-[100] flex items-center gap-1 rounded-lg bg-paper px-2.5 py-1.5 text-xs font-semibold text-ink shadow-[0_4px_16px_rgb(0_0_0/0.4)]"
-    >
-      <Check className="size-3.5" strokeWidth={2.5} />
-      {t("Copied")}
-      <span aria-hidden className="absolute -bottom-1 left-1/2 size-[9px] -translate-x-1/2 rotate-45 rounded-[1.5px] bg-paper" />
-    </div>,
-    document.fullscreenElement ?? document.body,
-  );
-}
 
 function NameTag({
   user,

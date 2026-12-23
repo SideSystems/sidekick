@@ -295,7 +295,10 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "linux")]
     native_player::install(&_window);
     #[cfg(windows)]
-    fullscreen_fix::install(&_window);
+    {
+        fullscreen_fix::install(&_window);
+        fullscreen_fix::round_corners(&_window);
+    }
     Ok(())
 }
 

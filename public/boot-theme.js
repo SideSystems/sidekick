@@ -1,9 +1,9 @@
 // Runs before anything else draws: applies the theme the app last ran with (src/app/appearance.ts writes it),
 // so the loading screen and the first frame already match. A file, not inline, because the CSP allows 'self' scripts only.
-// Nothing stored yet (first start) means the default: GTA VI with the sunset, as in settings.ts.
+// Nothing stored yet (first start) means the default: SIDEKICK, as in settings.ts.
 try {
   const root = document.documentElement;
-  const boot = JSON.parse(localStorage.getItem("sidekick-boot-theme") || '{"theme":"gta6","splash":"sunset"}');
+  const boot = JSON.parse(localStorage.getItem("sidekick-boot-theme") || '{"theme":"sidekick"}');
   if (boot.theme === "doomsday") {
     root.dataset.theme = "doomsday";
     if (boot.splash !== "off") {
@@ -63,6 +63,8 @@ try {
       setTimeout(ready, 700);
     }
   }
+  // SIDEKICK: its colours; index.html draws the mark.
+  if (boot.theme === "sidekick") root.dataset.theme = "sidekick";
   // Metro 2039: its colours, and with its pictures on, the key art Home opens with.
   if (boot.theme === "metro") {
     root.dataset.theme = "metro";

@@ -13,11 +13,14 @@ import { cn } from "@/lib/cn";
 import { setChannelSound, updateSettings, useChannelSound, useSettings, type Settings } from "@/features/settings/settings";
 import { closeMiniPlayer, frontPlayerNode, mountPlayerNode, playerNodeFor, prunePlayerNodes, usePlayerDock } from "./miniPlayer";
 import { syncVideoHole } from "./videoHole";
+import { useSidePanelWidth } from "@/app/side/SidePanel";
+import { MINI_ATTR } from "@/app/side/sideMotion";
+import { useSideTheme } from "@/app/side/sideTheme";
 import { t } from "@/i18n";
 
 const NativePlayer = lazy(() => import("./NativePlayer").then((m) => ({ default: m.NativePlayer })));
 
-/** The app's live player in front, in the channel page's slot or floating as the mini player, and the paused ones panels keep. */
+/** The app's live player in front, in the channel page's slot or floating as the mini player, and the ones panels keep playing behind it. */
 export function PlayerHost() {
   const slug = usePlayerDock((s) => s.slug);
   const docked = usePlayerDock((s) => s.slot !== null);
@@ -111,7 +114,11 @@ function MiniPlayer({ slug }: { slug: string }) {
   const width = clampWidth(dragWidth ?? layout.width, viewport.w);
   const height = Math.round((width * 9) / 16);
   const railExpanded = useSettings((s) => s.sidebarExpanded);
-  const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, railExpanded ? RAIL_EXPANDED_INSET : INSET.left);
+  // The SIDEKICK theme has its own list of channels on the left (src/app/side).
+  const side = useSideTheme();
+  const panel = useSidePanelWidth();
+  const left = side ? INSET.right + (panel > 0 ? panel + 12 : 0) : railExpanded ? RAIL_EXPANDED_INSET : INSET.left;
+  const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, left);
   const pos = dragPos ?? rest;
   const name = identity?.name ?? slug;
 
@@ -202,6 +209,7 @@ function MiniPlayer({ slug }: { slug: string }) {
   return (
     <div
       role="region"
+      {...{ [MINI_ATTR]: slug }}
       aria-label={t("Mini player: {name}", { name: name })}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

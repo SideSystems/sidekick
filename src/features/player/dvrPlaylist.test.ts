@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstVariantUrl, parseSegments, positionForWall, stripEndList } from "./dvrPlaylist";
+import { bestVariantUrl, firstVariantUrl, parseSegments, positionForWall, stripEndList } from "./dvrPlaylist";
 
 // Shape of Kick's recording of an ongoing broadcast (captured 2026-10-06).
 const RECORDING = `#EXTM3U
@@ -45,5 +45,24 @@ describe("recording playlist", () => {
     expect(firstVariantUrl(master, "https://stream.kick.com/a/media/hls/master.m3u8")).toBe(
       "https://stream.kick.com/a/media/hls/1080p60/playlist.m3u8",
     );
+  });
+});
+
+describe("bestVariantUrl", () => {
+  const url = "https://stream.kick.com/a/media/hls/master.m3u8";
+
+  it("takes the highest bitrate wherever it is listed, not the average one", () => {
+    const master = `#EXTM3U
+#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9000000,BANDWIDTH=3484660,RESOLUTION=1280x720
+720p60/playlist.m3u8
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=7698551,RESOLUTION=1920x1080
+1080p60/playlist.m3u8
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=230000,RESOLUTION=284x160
+160p30/playlist.m3u8`;
+    expect(bestVariantUrl(master, url)).toBe("https://stream.kick.com/a/media/hls/1080p60/playlist.m3u8");
+  });
+
+  it("finds nothing in a playlist without variants", () => {
+    expect(bestVariantUrl("#EXTM3U\n#EXTINF:12.500,\n0.ts", url)).toBeNull();
   });
 });

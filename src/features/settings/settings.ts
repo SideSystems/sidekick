@@ -6,6 +6,7 @@ import { flushPersisted, followPersisted, readPersisted, writePersisted } from "
 import { defaultFeaturedLanguage } from "@/kick/unofficial/featured";
 import { SOUND_IDS } from "@/features/chat/chatSounds";
 import { TYPING_SOUND_IDS } from "@/features/chat/typingSounds";
+import { usePanelSound } from "@/features/player/panelSound";
 
 /**
  * Every setting is declared once here with its default. Adding a setting =
@@ -19,6 +20,8 @@ const SettingsSchema = z.object({
   closeAction: z.enum(["ask", "tray", "quit"]),
   /** The sidebar shows names next to the icons. */
   sidebarExpanded: z.boolean(),
+  /** The SIDEKICK theme's list of channels on the left shows names, not only pictures. */
+  sidePanelOpen: z.boolean(),
   /** Which platform's channels appear in the sidebar list. */
   sidebarPlatform: z.enum(["all", "kick", "twitch"]),
   /** Channels (keys, see channelKey) left out of the sidebar, from its right-click menu. */
@@ -274,7 +277,7 @@ const SettingsSchema = z.object({
   /** Text size on top of the UI scale (root font-size; spacing stays put). */
   textScale: z.number().min(0.75).max(1.5),
   /** Colours and pictures of the whole app: Kick green, the GTA VI look, the Avengers: Doomsday storm, the night sky, Ghost of Tsushima, or Metro 2039. */
-  theme: z.enum(["kick", "gta6", "doomsday", "stargazing", "tsushima", "metro"]),
+  theme: z.enum(["kick", "gta6", "doomsday", "stargazing", "tsushima", "metro", "sidekick"]),
   /** The loading screen of the GTA VI theme: the poster, the drawn sunset, or the plain Kick one. */
   themeSplash: z.enum(["poster", "sunset", "off"]),
   /** A themed look puts its key art and the release countdown on Home (Doomsday: and its lightning; night sky: the moving sky; Ghost of Tsushima: its key art, falling leaves and ink; Metro 2039: its key art, embers and snow). */
@@ -314,6 +317,7 @@ const DEFAULT_SETTINGS: Settings = {
   language: systemLanguage(),
   closeAction: "ask",
   sidebarExpanded: false,
+  sidePanelOpen: true,
   sidebarPlatform: "all",
   hiddenChannels: [],
   bigPictureAtStart: false,
@@ -470,7 +474,7 @@ const DEFAULT_SETTINGS: Settings = {
   sideChatTabs: [],
   uiScale: 1,
   textScale: 1,
-  theme: "gta6",
+  theme: "sidekick",
   themeSplash: "sunset",
   themeArt: true,
   miniPlayer: true,
@@ -487,20 +491,34 @@ export function resetSettings(keys: ReadonlyArray<keyof Settings>): void {
   updateSettings(Object.fromEntries(keys.map((key) => [key, DEFAULT_SETTINGS[key]])) as Partial<Settings>);
 }
 
-/** A channel's live-stream sound: its own if locked, else the app's. */
+/** A channel's live-stream sound: its own if locked, else the app's; its panel can be muted on top of either. */
 export function useChannelSound(slug: string): { volume: number; muted: boolean; locked: boolean } {
   const own = useSettings((s) => s.channelVolumes[slug]);
   const volume = useSettings((s) => s.volume);
   const muted = useSettings((s) => s.muted);
-  return own ? { ...own, locked: true } : { volume, muted, locked: false };
+  const panelMuted = usePanelSound((s) => s.muted.includes(slug));
+  const sound = own ? { ...own, locked: true } : { volume, muted, locked: false };
+  return panelMuted ? { ...sound, muted: true } : sound;
 }
 
-/** Sets a channel's live-stream sound: a locked channel keeps it to itself. */
+/**
+ * Sets a channel's live-stream sound: a locked channel keeps it to itself. With several panels a mute is that channel's alone:
+ * unmuting one while the app is muted leaves the others that play silent.
+ */
 export function setChannelSound(slug: string, sound: { volume?: number; muted?: boolean }): void {
   const s = useSettings.getState();
   const own = s.channelVolumes[slug];
-  if (own) updateSettings({ channelVolumes: { ...s.channelVolumes, [slug]: { ...own, ...sound } } });
-  else updateSettings(sound);
+  const { panels, muted: panelsMuted, playing } = usePanelSound.getState();
+  const rest = panelsMuted.filter((k) => k !== slug);
+  if (own || panels < 2 || sound.muted === undefined) {
+    if (sound.muted !== undefined) usePanelSound.setState({ muted: rest });
+    if (own) updateSettings({ channelVolumes: { ...s.channelVolumes, [slug]: { ...own, ...sound } } });
+    else updateSettings(sound);
+    return;
+  }
+  const silent = s.muted && !sound.muted ? playing.filter((k) => !s.channelVolumes[k] && !rest.includes(k) && k !== slug) : [];
+  usePanelSound.setState({ muted: [...rest, ...silent, ...(sound.muted ? [slug] : [])] });
+  updateSettings({ ...sound, muted: s.muted && sound.muted });
 }
 
 /** Locks a channel's volume where it is now, or unlocks it back to the app's volume. */
@@ -530,6 +548,8 @@ function applyStored(stored: Stored): void {
   const { closeToTray, ...valid } = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== undefined)) as Stored;
   // Someone who had the tray switched on keeps it; everyone else is asked.
   if (valid.closeAction === undefined && closeToTray === true) valid.closeAction = "tray";
+  // Settings saved before the theme was one of them: that app wore the default of its time. New installs start in SIDEKICK.
+  if (hadStoredSettings && valid.theme === undefined) valid.theme = "gta6";
   // Whoever tuned the thresholds before the automatic target existed keeps their numbers.
   const { reducerMinThreshold: min, reducerMaxThreshold: max } = { ...DEFAULT_SETTINGS, ...valid };
   if (valid.latencyAuto === undefined && (min !== DEFAULT_SETTINGS.reducerMinThreshold || max !== DEFAULT_SETTINGS.reducerMaxThreshold)) {

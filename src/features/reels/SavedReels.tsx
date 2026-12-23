@@ -558,6 +558,7 @@ function Menu({
       <div
         ref={ref}
         role="menu"
+        data-context-menu={anchor ? undefined : ""}
         aria-label={title}
         style={{ left: place?.x ?? at.x, top: place?.y ?? at.y, width: MENU_WIDTH }}
         // React events bubble out of a portal: keep them away from the tile's drag and the chip's double click.

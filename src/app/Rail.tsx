@@ -19,7 +19,7 @@ import {
 import { ChannelBubble, dropChannel, dropTargetAt, useChannelDrag, type DraggedChannel } from "@/features/multistream/channelDrag";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { EyeOff, Gamepad2, House, LayoutGrid, PanelLeftClose, PanelLeftOpen, Ticket } from "lucide-react";
+import { EyeOff, Gamepad2, House, LayoutGrid, Link as LinkIcon, PanelLeftClose, PanelLeftOpen, Ticket } from "lucide-react";
 import { SideKickLogo } from "@/components/SideKickLogo";
 import { useSession } from "@/features/auth/session";
 import { AccountMenu } from "./AccountMenu";
@@ -34,6 +34,8 @@ import { Settings } from "@/components/animate-ui/icons/settings";
 import { Star } from "@/components/animate-ui/icons/star";
 import { Link, useLocation } from "wouter";
 import { Avatar } from "@/components/Avatar";
+import { copyLink } from "@/components/CopiedBubble";
+import { ContextMenu } from "@/components/ContextMenu";
 import { formatUptime, formatViewers } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { setFavoriteOrder, toggleFavorite, useFavorites } from "@/features/library/favorites";
@@ -42,13 +44,69 @@ import { useAllFollows } from "@/features/library/library";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { FollowSyncRail } from "@/features/library/FollowSyncNotice";
 import { updateSettings, useSettings } from "@/features/settings/settings";
+import { pageUrlFor } from "./crumbs";
 import { useHotkeyHint, type HotkeyId } from "./hotkeys";
 import { openSettings, useSettingsDialog } from "./ui";
 import { useHoleClip } from "@/features/player/videoHole";
 import { usePrefetchChannel } from "@/features/channel/prefetchChannel";
 import { t } from "@/i18n";
-import { PartnerSealIcon } from "@/features/partners/PartnerBadge";
+import { NavMark } from "@/features/partners/PartnerBadge";
 import { PendingDot } from "@/features/partners/PendingDot";
+
+const LINK_ICON = "size-[19px] [@media(max-height:820px)]:size-[17px]";
+
+/** The app's pages, in the sidebar or along the top (SideTopBar). */
+export const NAV_LINKS: ReadonlyArray<{
+  href: string;
+  label: string;
+  hotkey: HotkeyId;
+  active(location: string): boolean;
+  icon: ReactNode;
+}> = [
+  { href: "/", label: "Home", hotkey: "home", active: (l) => l === "/", icon: <House className={LINK_ICON} /> },
+  {
+    href: "/browse",
+    label: "Browse",
+    hotkey: "browse",
+    active: (l) => l === "/browse" || l.startsWith("/category/"),
+    icon: <Compass animateOnHover animateOnTap className={LINK_ICON} />,
+  },
+  {
+    href: "/following",
+    label: "Following",
+    hotkey: "following",
+    active: (l) => l === "/following",
+    icon: <Heart animateOnHover animateOnTap className={LINK_ICON} />,
+  },
+  { href: "/multi", label: "Multistream", hotkey: "multi", active: (l) => l === "/multi", icon: <LayoutGrid className={LINK_ICON} /> },
+  {
+    href: "/reels",
+    label: "Reels",
+    hotkey: "reels",
+    active: (l) => l === "/reels",
+    icon: <Clapperboard animateOnHover animateOnTap className={LINK_ICON} />,
+  },
+  { href: "/events", label: "Events", hotkey: "events", active: (l) => l.startsWith("/events"), icon: <Ticket className={LINK_ICON} /> },
+  {
+    href: "/partners",
+    label: "SideKick Partners",
+    hotkey: "partners",
+    active: (l) => l.startsWith("/partners"),
+    icon: <NavMark className={LINK_ICON} />,
+  },
+];
+
+/** The first start points at the multistream; opening it, by this link or any other way, is the answer. */
+export function useMultiLinkHint(location: string): string | undefined {
+  const visible = useMultiHint((s) => s.visible);
+  useEffect(() => {
+    void startMultiHint();
+  }, []);
+  useEffect(() => {
+    if (location === "/multi") dismissMultiHint();
+  }, [location]);
+  return visible ? "motion-safe:animate-[hint-glow_2.4s_steps(12)_infinite]" : undefined;
+}
 
 /**
  * Sidebar, collapsed to icons by default and expandable (the menu button in
@@ -60,79 +118,15 @@ export function Rail() {
   const bigPictureHint = useHotkeyHint("bigPicture");
   const [location] = useLocation();
   const expanded = useSettings((s) => s.sidebarExpanded);
-  const sidebarPlatform = useSettings((s) => s.sidebarPlatform);
-  const twitchSignedIn = useTwitchSession((s) => s.phase === "signed-in");
   const user = useSession((s) => (s.phase === "signed_in" ? s.user : null));
   const settingsOpen = useSettingsDialog((s) => s.tab !== null);
-  const hidden = useSettings((s) => s.hiddenChannels);
-  const allFollows = useAllFollows();
-  const visibleFollows = allFollows.filter((follow) => !hidden.includes(keyOf(follow)));
-  const showPlatformFilter = twitchSignedIn || visibleFollows.some((follow) => follow.platform === "twitch");
-  const activePlatform = showPlatformFilter ? sidebarPlatform : "all";
-  const follows =
-    activePlatform === "all" ? visibleFollows : visibleFollows.filter((follow) => (follow.platform ?? "kick") === activePlatform);
-  const favoriteSlugs = useFavorites((s) => s.slugs);
-  const { snapshot } = useLiveFollows();
-  const { favorites, live, offline } = railSections(follows, snapshot.streams, favoriteSlugs);
-  const liveCount = favorites.length + live.length;
+  const rail = useRailChannels(expanded);
   const navRef = useRef<HTMLElement>(null);
   // Under the mini player, cut around its video while mpv draws it under the page.
   const attachNav = useHoleClip(navRef);
   const metro = useMetroArt();
   const inked = useTsushimaArt() || metro;
-  // The first start points at the multistream; opening it, by this link or any other way, is the answer.
-  const multiHint = useMultiHint((s) => s.visible);
-  useEffect(() => {
-    void startMultiHint();
-  }, []);
-  useEffect(() => {
-    if (location === "/multi") dismissMultiHint();
-  }, [location]);
-
-  const channelProps = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null) => ({
-    slug: keyOf(follow),
-    active: location.startsWith(channelHref(keyOf(follow))),
-    expanded,
-    label: stream
-      ? t("{name}, live, {v2} watching", { name: follow.name, v2: formatViewers(stream.viewers) })
-      : t("{name}, offline", { name: follow.name }),
-    title: stream
-      ? [
-          follow.name,
-          [t("{v1} watching", { v1: formatViewers(stream.viewers) }), formatUptime(stream.startedAt, Date.now()), stream.category?.name]
-            .filter(Boolean)
-            .join(" · "),
-          stream.title ? stream.title.replace(/\s+/g, " ") : null,
-        ]
-          .filter(Boolean)
-          .join("\n")
-      : t("{name} · offline", { name: follow.name }),
-    thumbnail: stream?.thumbnailUrl ?? null,
-    name: follow.name,
-    detail: stream ? (stream.category?.name ?? null) : "Offline",
-    viewers: stream ? stream.viewers : null,
-    favorite: favoriteSlugs.includes(keyOf(follow)),
-    onToggleFavorite: () => toggleFavorite(keyOf(follow)),
-    onHide: () => updateSettings({ hiddenChannels: [...hidden, keyOf(follow)] }),
-  });
-  const avatar = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null) => (
-    <span className="relative">
-      <Avatar src={stream?.avatarUrl ?? follow.avatarUrl} name={follow.name} size={40} live={stream !== null} />
-      <PlatformMark platform={follow.platform} />
-    </span>
-  );
-
-  const item = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null, dimmed = false): RailItem => ({
-    id: keyOf(follow),
-    props: channelProps(follow, stream),
-    // Offline rows show the plain picture: no live ring, no platform mark.
-    avatar: dimmed ? <Avatar src={follow.avatarUrl} name={follow.name} size={40} /> : avatar(follow, stream),
-    dimmed,
-    channel: { key: keyOf(follow), name: follow.name, avatarUrl: stream?.avatarUrl ?? follow.avatarUrl },
-  });
-  const favoriteItems = favorites.map(({ follow, stream }) => item(follow, stream));
-  const liveItems = live.map(({ follow, stream }) => item(follow, stream));
-  const offlineItems = offline.map((follow) => item(follow, null, true));
+  const multiHint = useMultiLinkHint(location);
 
   return (
     <nav
@@ -147,49 +141,22 @@ export function Rail() {
     >
       <Brand expanded={expanded} />
       <div className="flex flex-col gap-1.5 px-3 pt-1 pb-3 [@media(max-height:820px)]:gap-0.5 [@media(max-height:820px)]:pt-0.5 [@media(max-height:820px)]:pb-1.5">
-        <RailLink href="/" label={t("Home")} hotkey="home" active={location === "/"} expanded={expanded}>
-          <House className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
-        <RailLink
-          href="/browse"
-          label={t("Browse")}
-          hotkey="browse"
-          active={location === "/browse" || location.startsWith("/category/")}
-          expanded={expanded}
-        >
-          <Compass animateOnHover animateOnTap className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
-        <RailLink href="/following" label={t("Following")} hotkey="following" active={location === "/following"} expanded={expanded}>
-          <Heart animateOnHover animateOnTap className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
-        <RailLink
-          href="/multi"
-          label={t("Multistream")}
-          hotkey="multi"
-          active={location === "/multi"}
-          expanded={expanded}
-          className={multiHint ? "motion-safe:animate-[hint-glow_2.4s_steps(12)_infinite]" : undefined}
-        >
-          <LayoutGrid className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
-        <RailLink href="/reels" label={t("Reels")} hotkey="reels" active={location === "/reels"} expanded={expanded}>
-          <Clapperboard animateOnHover animateOnTap className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
-        <RailLink href="/events" label={t("Events")} hotkey="events" active={location.startsWith("/events")} expanded={expanded}>
-          <Ticket className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
-        <RailLink
-          href="/partners"
-          label={t("SideKick Partners")}
-          hotkey="partners"
-          active={location.startsWith("/partners")}
-          expanded={expanded}
-        >
-          <PartnerSealIcon className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
-        </RailLink>
+        {NAV_LINKS.map((link) => (
+          <RailLink
+            key={link.href}
+            href={link.href}
+            label={t(link.label)}
+            hotkey={link.hotkey}
+            active={link.active(location)}
+            expanded={expanded}
+            className={link.href === "/multi" ? multiHint : undefined}
+          >
+            {link.icon}
+          </RailLink>
+        ))}
       </div>
 
-      {showPlatformFilter && <SidebarPlatformFilter value={activePlatform} expanded={expanded} inked={inked} />}
+      {rail.showPlatformFilter && <SidebarPlatformFilter value={rail.activePlatform} expanded={expanded} inked={inked} />}
 
       <div
         className={cn(
@@ -198,57 +165,7 @@ export function Rail() {
           inked && "[mask-image:linear-gradient(#000_calc(100%-40px),transparent)] pb-10",
         )}
       >
-        <RailDnd navRef={navRef} items={[...favoriteItems, ...liveItems, ...offlineItems]} allFavorites={favoriteSlugs}>
-          {favorites.length > 0 && (
-            <section aria-label={t("Favorites")} className="flex flex-col gap-1.5 [@media(max-height:820px)]:gap-1">
-              <span className="px-[7px] text-[0.5625rem] font-bold tracking-[0.12em] whitespace-nowrap text-signal">
-                {/* The narrow sidebar has room for three letters only. */}
-                {expanded ? t("FAVORITES · {length}", { length: favorites.length }) : t("FAV")}
-              </span>
-              <SortableContext items={favoriteItems.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-                <ul className="flex flex-col gap-3 [@media(max-height:820px)]:gap-2">
-                  {favoriteItems.map((item) => (
-                    <SortableChannel key={item.id} item={item} />
-                  ))}
-                </ul>
-              </SortableContext>
-            </section>
-          )}
-          {live.length > 0 && (
-            <section aria-label={t("Live")} className="flex flex-col gap-1.5 [@media(max-height:820px)]:gap-1">
-              <span className="px-[7px] text-[0.5625rem] font-bold tracking-[0.12em] whitespace-nowrap text-signal">
-                {t("LIVE")}
-                <Reveal expanded={expanded}> · {live.length}</Reveal>
-              </span>
-              <ul className="flex flex-col gap-3 [@media(max-height:820px)]:gap-2">
-                {liveItems.map((item) => (
-                  <DraggableChannel key={item.id} item={item} />
-                ))}
-              </ul>
-            </section>
-          )}
-          <FollowSyncRail expanded={expanded} hasFollows={allFollows.length > 0} />
-          {offline.length > 0 && (
-            <ul className="flex flex-col gap-3 [@media(max-height:820px)]:gap-2">
-              {liveCount > 0 && <li aria-hidden className="h-px w-full shrink-0 bg-seam" />}
-              {offlineItems.map((item) => (
-                <DraggableChannel key={item.id} item={item} />
-              ))}
-            </ul>
-          )}
-          {follows.length === 0 && visibleFollows.length > 0 && expanded && (
-            <div className="flex flex-col items-start gap-1.5 px-2 py-3 text-xs text-fog">
-              <span>{activePlatform === "twitch" ? t("No Twitch channels yet.") : t("No Kick channels yet.")}</span>
-              <button
-                type="button"
-                onClick={() => updateSettings({ sidebarPlatform: "all" })}
-                className="text-2xs font-medium text-signal hover:underline"
-              >
-                {t("Show both")}
-              </button>
-            </div>
-          )}
-        </RailDnd>
+        <RailChannels rail={rail} expanded={expanded} navRef={navRef} />
       </div>
 
       <div
@@ -291,6 +208,172 @@ export function Rail() {
   );
 }
 
+/** The followed channels as the sidebar lists them: split into favorites, live and offline, for the picked platform. */
+export function useRailChannels(expanded: boolean) {
+  const [location] = useLocation();
+  const sidebarPlatform = useSettings((s) => s.sidebarPlatform);
+  const twitchSignedIn = useTwitchSession((s) => s.phase === "signed-in");
+  const hidden = useSettings((s) => s.hiddenChannels);
+  const allFollows = useAllFollows();
+  const visibleFollows = allFollows.filter((follow) => !hidden.includes(keyOf(follow)));
+  const showPlatformFilter = twitchSignedIn || visibleFollows.some((follow) => follow.platform === "twitch");
+  const activePlatform = showPlatformFilter ? sidebarPlatform : "all";
+  const follows =
+    activePlatform === "all" ? visibleFollows : visibleFollows.filter((follow) => (follow.platform ?? "kick") === activePlatform);
+  const favoriteSlugs = useFavorites((s) => s.slugs);
+  const { snapshot } = useLiveFollows();
+  const { favorites, live, offline } = railSections(follows, snapshot.streams, favoriteSlugs);
+  const liveCount = favorites.length + live.length;
+
+  const isOpen = (follow: (typeof follows)[number]) => location.split("/").slice(0, 3).join("/") === channelHref(keyOf(follow));
+  const channelProps = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null) => ({
+    slug: keyOf(follow),
+    active: isOpen(follow),
+    expanded,
+    label: stream
+      ? t("{name}, live, {v2} watching", { name: follow.name, v2: formatViewers(stream.viewers) })
+      : t("{name}, offline", { name: follow.name }),
+    title: stream
+      ? [
+          follow.name,
+          [t("{v1} watching", { v1: formatViewers(stream.viewers) }), formatUptime(stream.startedAt, Date.now()), stream.category?.name]
+            .filter(Boolean)
+            .join(" · "),
+          stream.title ? stream.title.replace(/\s+/g, " ") : null,
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : t("{name} · offline", { name: follow.name }),
+    thumbnail: stream?.thumbnailUrl ?? null,
+    name: follow.name,
+    detail: stream ? (stream.category?.name ?? null) : "Offline",
+    viewers: stream ? stream.viewers : null,
+    favorite: favoriteSlugs.includes(keyOf(follow)),
+    onToggleFavorite: () => toggleFavorite(keyOf(follow)),
+    onHide: () => updateSettings({ hiddenChannels: [...hidden, keyOf(follow)] }),
+  });
+  const avatar = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null) => (
+    <span className="relative">
+      <Avatar src={stream?.avatarUrl ?? follow.avatarUrl} name={follow.name} size={40} live={stream !== null} />
+      <PlatformMark platform={follow.platform} />
+    </span>
+  );
+
+  const item = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null, dimmed = false): RailItem => ({
+    id: keyOf(follow),
+    props: channelProps(follow, stream),
+    // Offline rows show the plain picture: no live ring, no platform mark.
+    avatar: dimmed ? <Avatar src={follow.avatarUrl} name={follow.name} size={40} /> : avatar(follow, stream),
+    dimmed,
+    channel: { key: keyOf(follow), name: follow.name, avatarUrl: stream?.avatarUrl ?? follow.avatarUrl },
+  });
+  const favoriteItems = favorites.map(({ follow, stream }) => item(follow, stream));
+  const liveItems = live.map(({ follow, stream }) => item(follow, stream));
+  const offlineItems = offline.map((follow) => item(follow, null, true));
+
+  return {
+    favoriteSlugs,
+    favoriteItems,
+    liveItems,
+    offlineItems,
+    liveCount,
+    showPlatformFilter,
+    activePlatform,
+    allFollows,
+    visibleFollows,
+    follows,
+  };
+}
+
+type RailList = ReturnType<typeof useRailChannels>;
+
+/** The channels themselves, down the sidebar. */
+export function RailChannels({
+  rail,
+  expanded,
+  navRef,
+  words = false,
+}: {
+  rail: RailList;
+  expanded: boolean;
+  navRef: React.RefObject<HTMLElement | null>;
+  /** Headings as words with a count instead of small capitals; narrow, a line of the same height, so no channel moves (src/app/side). */
+  words?: boolean;
+}) {
+  const { favoriteSlugs, favoriteItems, liveItems, offlineItems, liveCount, activePlatform, allFollows, visibleFollows, follows } = rail;
+  const heading = (label: string, count: number) => (
+    <span className="relative flex items-baseline justify-between overflow-hidden px-1 text-[0.8125rem] font-semibold whitespace-nowrap text-paper">
+      <span className={cn(!expanded && "invisible")}>{label}</span>
+      {expanded ? (
+        <span className="text-2xs font-medium text-fog tabular">{count}</span>
+      ) : (
+        <span aria-hidden className="absolute inset-x-2 top-1/2 h-px bg-seam" />
+      )}
+    </span>
+  );
+  return (
+    <RailDnd navRef={navRef} items={[...favoriteItems, ...liveItems, ...offlineItems]} allFavorites={favoriteSlugs}>
+      {favoriteItems.length > 0 && (
+        <section aria-label={t("Favorites")} className="flex flex-col gap-1.5 [@media(max-height:820px)]:gap-1">
+          {words ? (
+            heading(t("Favorites"), favoriteItems.length)
+          ) : (
+            <span className="px-[7px] text-[0.5625rem] font-bold tracking-[0.12em] whitespace-nowrap text-signal">
+              {/* The narrow sidebar has room for three letters only. */}
+              {expanded ? t("FAVORITES · {length}", { length: favoriteItems.length }) : t("FAV")}
+            </span>
+          )}
+          <SortableContext items={favoriteItems.map((item) => item.id)} strategy={verticalListSortingStrategy}>
+            <ul className="flex flex-col gap-3 [@media(max-height:820px)]:gap-2">
+              {favoriteItems.map((item) => (
+                <SortableChannel key={item.id} item={item} />
+              ))}
+            </ul>
+          </SortableContext>
+        </section>
+      )}
+      {liveItems.length > 0 && (
+        <section aria-label={t("Live")} className="flex flex-col gap-1.5 [@media(max-height:820px)]:gap-1">
+          {words ? (
+            heading(t("Live"), liveItems.length)
+          ) : (
+            <span className="px-[7px] text-[0.5625rem] font-bold tracking-[0.12em] whitespace-nowrap text-signal">
+              {t("LIVE")}
+              <Reveal expanded={expanded}> · {liveItems.length}</Reveal>
+            </span>
+          )}
+          <ul className="flex flex-col gap-3 [@media(max-height:820px)]:gap-2">
+            {liveItems.map((item) => (
+              <DraggableChannel key={item.id} item={item} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <FollowSyncRail expanded={expanded} hasFollows={allFollows.length > 0} />
+      {offlineItems.length > 0 && (
+        <ul className="flex flex-col gap-3 [@media(max-height:820px)]:gap-2">
+          {liveCount > 0 && <li aria-hidden className="h-px w-full shrink-0 bg-seam" />}
+          {offlineItems.map((item) => (
+            <DraggableChannel key={item.id} item={item} />
+          ))}
+        </ul>
+      )}
+      {follows.length === 0 && visibleFollows.length > 0 && expanded && (
+        <div className="flex flex-col items-start gap-1.5 px-2 py-3 text-xs text-fog">
+          <span>{activePlatform === "twitch" ? t("No Twitch channels yet.") : t("No Kick channels yet.")}</span>
+          <button
+            type="button"
+            onClick={() => updateSettings({ sidebarPlatform: "all" })}
+            className="text-2xs font-medium text-signal hover:underline"
+          >
+            {t("Show both")}
+          </button>
+        </div>
+      )}
+    </RailDnd>
+  );
+}
+
 type SidebarPlatform = "all" | "kick" | "twitch";
 
 const PLATFORM_CYCLE: Record<SidebarPlatform, SidebarPlatform> = {
@@ -304,7 +387,7 @@ const PLATFORM_CYCLE: Record<SidebarPlatform, SidebarPlatform> = {
  * Expanded: a compact 3-way segmented control above the list.
  * Collapsed: a single cyclic icon button with platform tint and tooltip.
  */
-function SidebarPlatformFilter({ value, expanded, inked }: { value: SidebarPlatform; expanded: boolean; inked: boolean }) {
+export function SidebarPlatformFilter({ value, expanded, inked }: { value: SidebarPlatform; expanded: boolean; inked: boolean }) {
   const select = (next: SidebarPlatform) => updateSettings({ sidebarPlatform: next });
 
   if (!expanded) {
@@ -324,7 +407,8 @@ function SidebarPlatformFilter({ value, expanded, inked }: { value: SidebarPlatf
           title={label}
           data-tip-side="right"
           className={cn(
-            "flex h-8 w-10 items-center justify-center rounded-lg transition-colors duration-150 [@media(max-height:820px)]:h-7",
+            // As tall as the three-way control, or the whole list hops when the sidebar changes width.
+            "flex h-7 w-10 items-center justify-center rounded-lg transition-colors duration-150",
             value === "all" ? "text-fog hover:bg-hover hover:text-paper" : "bg-signal-soft text-signal hover:bg-signal/15",
           )}
         >
@@ -690,6 +774,7 @@ function RailChannel({
   const prefetch = usePrefetchChannel(slug);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  const avatar = useRef<HTMLSpanElement>(null);
   return (
     <li
       ref={sortable?.ref}
@@ -730,12 +815,11 @@ function RailChannel({
         )}
       >
         {expanded && (
-          // The card starts at the middle of the avatar (a 40px row with a 40px avatar: its middle is 20px in) and goes on behind
-          // it; 4px more above and below match the live ring around the avatar.
+          // The card goes round the whole avatar, 4px beyond it on every side: its left end is a half circle about it.
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute -inset-y-1 right-0 left-5 -z-10 rounded-r-xl bg-hover",
+              "pointer-events-none absolute -inset-y-1 right-0 -left-1 -z-10 rounded-l-3xl rounded-r-2xl bg-hover",
               // The lifted card looks like the hover card plus a shadow, and the hover card appears at once: where the dropped row
               // lands under the pointer the one hands over to the other without a flash. It only fades out when the pointer leaves.
               lifted
@@ -745,6 +829,7 @@ function RailChannel({
           />
         )}
         <span
+          ref={avatar}
           className={cn(
             "relative flex shrink-0",
             dimmed && !active && "grayscale transition-[filter] duration-150 group-hover/link:grayscale-0",
@@ -782,79 +867,27 @@ function RailChannel({
         </button>
       )}
       {menu && (
-        <ChannelMenu at={menu} name={name} favorite={favorite} onToggleFavorite={onToggleFavorite} onHide={onHide} onClose={closeMenu} />
+        <ContextMenu
+          at={menu}
+          title={name}
+          onClose={closeMenu}
+          items={[
+            {
+              label: favorite ? t("Remove from favorites") : t("Add to favorites"),
+              icon: Star,
+              iconClassName: favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined,
+              onSelect: onToggleFavorite,
+            },
+            {
+              label: t("Copy link"),
+              icon: LinkIcon,
+              onSelect: () => avatar.current && copyLink(pageUrlFor(channelHref(slug))!, avatar.current, "right"),
+            },
+            { label: t("Hide from sidebar"), icon: EyeOff, onSelect: onHide },
+          ]}
+        />
       )}
     </li>
-  );
-}
-
-const MENU_WIDTH = 200;
-const MENU_ITEM = "flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-mist hover:bg-hover hover:text-paper";
-
-/** The right-click menu of a sidebar channel, at the pointer. */
-function ChannelMenu({
-  at,
-  name,
-  favorite,
-  onToggleFavorite,
-  onHide,
-  onClose,
-}: {
-  at: { x: number; y: number };
-  name: string;
-  favorite: boolean;
-  onToggleFavorite(): void;
-  onHide(): void;
-  onClose(): void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => !ref.current?.contains(event.target as Node) && onClose();
-    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("wheel", onClose, { passive: true });
-    window.addEventListener("blur", onClose);
-    ref.current?.querySelector("button")?.focus();
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("wheel", onClose);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [onClose]);
-
-  const height = 2 * 32 + 34;
-  const left = Math.min(at.x, window.innerWidth - MENU_WIDTH - 8);
-  const top = Math.min(at.y, window.innerHeight - height - 8);
-  const pick = (action: () => void) => () => {
-    onClose();
-    action();
-  };
-
-  // On the body: the sidebar clips what overflows it.
-  return createPortal(
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={name}
-      style={{ left, top, width: MENU_WIDTH }}
-      // React events bubble out of a portal: keep them from the row's drag handlers.
-      onPointerDown={(event) => event.stopPropagation()}
-      onContextMenu={(event) => (event.preventDefault(), event.stopPropagation())}
-      className="fixed z-50 rounded-xl border border-seam-strong bg-graphite p-1 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"
-    >
-      <p className="truncate px-2.5 pt-1 pb-0.5 text-[0.625rem] font-semibold tracking-[0.08em] text-fog uppercase">{name}</p>
-      <button type="button" role="menuitem" onClick={pick(onToggleFavorite)} className={MENU_ITEM}>
-        <Star className={cn("size-3.5", favorite && "fill-[#f5c518] text-[#f5c518]")} />
-        {favorite ? t("Remove from favorites") : t("Add to favorites")}
-      </button>
-      <button type="button" role="menuitem" onClick={pick(onHide)} className={MENU_ITEM}>
-        <EyeOff className="size-3.5" />
-        {t("Hide from sidebar")}
-      </button>
-    </div>,
-    document.body,
   );
 }
 

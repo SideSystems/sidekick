@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { platform } from "@/lib/platform";
 import { useWebChannel } from "@/features/channel/useWebChannel";
+import { usePlaybackStats } from "@/features/player/playbackStats";
 import { hoverPreviewHlsOptions } from "@/features/player/hoverPreviewOptions";
 
 const VOLUME_FADE_MS = 400;
@@ -20,7 +21,7 @@ export function LivePreview({
   slug,
   minHeight,
   maxHeight,
-  volume = 0,
+  volume: wanted = 0,
 }: {
   slug: string;
   minHeight?: number;
@@ -29,6 +30,7 @@ export function LivePreview({
   volume?: number;
 }) {
   const url = useWebChannel(slug).data?.playbackUrl ?? null;
+  const volume = usePlaybackStats((s) => s.silenced) ? 0 : wanted;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
 

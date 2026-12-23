@@ -12,6 +12,7 @@ import { SideKickLogo } from "@/components/SideKickLogo";
 import { SocialIcon } from "@/components/SocialIcon";
 import { cn } from "@/lib/cn";
 import { GREEN } from "@/features/chat/events/eventEffects";
+import { PartnerCardMark, PartnerSeal } from "./PartnerBadge";
 import { useActs } from "@/features/wizard/useActs";
 import type { NowPlaying } from "@/kick/thirdParty/lanyard";
 import { t } from "@/i18n";
@@ -123,7 +124,7 @@ export function BenefitsStage() {
         className={cn("absolute left-[5%] w-[28%]", EASE, act === "reset" ? "scale-95 opacity-0" : "scale-100 opacity-100")}
         style={{ top: top ? "16%" : "56%" }}
       >
-        {/* As on Home: the accent border all round, the words in a tab hanging from its top edge (PartnerFrameTab). */}
+        {/* As on Home: the accent border all round and the mark in the corner (PartnerCardMark). */}
         <div
           className={cn(
             "relative overflow-hidden rounded-md ring-2 transition-[box-shadow] duration-500",
@@ -133,11 +134,11 @@ export function BenefitsStage() {
           <Thumb from="#53fc18" to="#0e7a3a" className="aspect-video w-full rounded-none" />
           <span
             className={cn(
-              "absolute top-0 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-b bg-signal px-1.5 pt-px pb-0.5 text-[0.375rem] leading-none font-black tracking-[0.06em] whitespace-nowrap text-ink uppercase transition-transform duration-500 ease-out-quick",
-              badge ? "translate-y-0" : "-translate-y-full",
+              "absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-ink transition-[opacity,scale] duration-500 ease-out-quick",
+              !badge && "scale-50 opacity-0",
             )}
           >
-            {t("SideKick Partner")}
+            <PartnerSeal decorative className="size-2.5" />
           </span>
         </div>
         <span className="mt-1 block h-1.5 w-2/3 rounded bg-paper/50" />
@@ -164,7 +165,7 @@ export function BenefitsStage() {
 
 /**
  * The intro's picture: the SideKick wordmark (in the theme's own lettering) over PARTNER, and a partner's stream card as Home
- * shows it, with the accent border and the tab hanging from its top edge.
+ * shows it, with the accent border and the mark in its corner.
  */
 export function BadgeStage() {
   return (
@@ -180,9 +181,7 @@ export function BadgeStage() {
           <span className="absolute top-2 left-2 rounded-[4px] bg-signal px-1.5 py-0.5 text-[0.5625rem] font-bold tracking-[0.06em] text-signal-ink">
             {t("LIVE")}
           </span>
-          <span className="absolute top-0 left-1/2 flex -translate-x-1/2 items-center rounded-b-md bg-signal px-2.5 pt-[0.2rem] pb-[0.3rem] text-[0.5625rem] leading-none font-black tracking-[0.08em] whitespace-nowrap text-ink uppercase">
-            {t("SideKick Partner")}
-          </span>
+          <PartnerCardMark />
         </div>
         <div className="mt-2.5 flex gap-2.5">
           <span className="size-8 shrink-0 rounded-full" style={{ background: "linear-gradient(135deg,#ff9a3d,#ff3d77)" }} />

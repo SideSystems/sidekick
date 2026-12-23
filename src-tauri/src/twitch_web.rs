@@ -16,7 +16,7 @@ use crate::error::{AppError, AppResult};
 
 const WINDOW: &str = "twitch-chat";
 /// Kept between runs, unlike the sign-in windows' profiles.
-const PROFILE_DIR: &str = "twitch-profile";
+pub(crate) const PROFILE_DIR: &str = "twitch-profile";
 /// Left beside the profile from signing out until the profile is deleted, so one that was still locked then is not used again.
 const FORGET_MARKER: &str = "twitch-profile.forget";
 #[cfg(not(target_os = "linux"))]

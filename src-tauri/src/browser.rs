@@ -47,8 +47,6 @@ pub enum VideoDecode {
 const SETTING_FILE: &str = "video-decode.json";
 const ACCELERATION_FILE: &str = "gpu-acceleration.json";
 const MEDIA_KEYS_FILE: &str = "media-keys.json";
-/// Written by `reset_webview_cache` before restarting; consumed at the start of `init` before any WebView2 window opens.
-const RESET_CACHE_MARKER: &str = "reset-webview-cache";
 
 /// What the running browser was started with; later changes only apply after a restart.
 static ACTIVE: OnceLock<VideoDecode> = OnceLock::new();
@@ -620,41 +618,8 @@ fn prepare_appimage_gst_cache(appdir: &std::path::Path, cache_dir: &std::path::P
     Ok(Some(AppImageGstEnv { plugin_path: stable_plugins, registry }))
 }
 
-/// Consumes a pending browser-cache reset request before the first WebView2 window is created.
-/// Always deletes the marker first so a locked file can never trigger a restart loop.
-fn consume_webview_cache_reset(config_dir: &std::path::Path, local_data_dir: &std::path::Path) -> bool {
-    let marker = config_dir.join(RESET_CACHE_MARKER);
-    if !marker.exists() {
-        return false;
-    }
-    let _ = fs::remove_file(&marker);
-    let ebwebview = local_data_dir.join("EBWebView");
-    if !ebwebview.exists() {
-        log::info!("browser cache reset: EBWebView already absent");
-        return true;
-    }
-    // Right after an in-app restart the previous WebView2 process may still be releasing file handles.
-    for attempt in 0..15 {
-        match fs::remove_dir_all(&ebwebview) {
-            Ok(()) => {
-                log::info!("browser cache reset: removed EBWebView (attempt {})", attempt + 1);
-                return true;
-            }
-            Err(_) if attempt < 14 => std::thread::sleep(std::time::Duration::from_millis(200)),
-            Err(e) => {
-                log::warn!("browser cache reset: could not fully remove EBWebView: {e}");
-                return false;
-            }
-        }
-    }
-    false
-}
-
 /// Fixes the mode for this run. Call before the first window is created.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
-    if let (Ok(config_dir), Ok(local_data_dir)) = (app.path().app_config_dir(), app.path().app_local_data_dir()) {
-        consume_webview_cache_reset(&config_dir, &local_data_dir);
-    }
     let accelerated = saved_acceleration(app);
     let _ = ACTIVE_ACCELERATION.set(accelerated);
     let media_keys = saved_media_keys(app);
@@ -810,18 +775,6 @@ pub fn media_keys_set<R: Runtime>(app: AppHandle<R>, enabled: bool) -> AppResult
 pub fn app_restart<R: Runtime>(app: AppHandle<R>) {
     crate::native_player::shutdown();
     app.restart();
-}
-
-/// Schedules removal of WebView2's `EBWebView` cache folder on the next startup (before any window locks it) and restarts the app.
-/// App settings (`app-state.json`) and saved credentials (Credential Manager) live outside `EBWebView` and are preserved.
-#[tauri::command]
-pub fn reset_webview_cache<R: Runtime>(app: AppHandle<R>) -> AppResult<()> {
-    let dir = app.path().app_config_dir().map_err(|e| AppError::Storage { message: e.to_string() })?;
-    fs::create_dir_all(&dir).map_err(|e| AppError::Storage { message: e.to_string() })?;
-    fs::write(dir.join(RESET_CACHE_MARKER), b"1").map_err(|e| AppError::Storage { message: e.to_string() })?;
-    log::info!("browser cache reset requested; restarting");
-    app_restart(app);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1136,27 +1089,5 @@ mod tests {
         ] {
             assert!(source.contains("configure_webview("), "{name} builds a window without calling configure_webview");
         }
-    }
-
-    #[test]
-    fn webview_cache_reset_removes_ebwebview_only_when_marker_is_present() {
-        let root = std::env::temp_dir().join(format!("sidekick-cache-reset-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let config = root.join("config");
-        let local = root.join("local");
-        let ebwebview = local.join("EBWebView");
-        std::fs::create_dir_all(&config).unwrap();
-        std::fs::create_dir_all(ebwebview.join("Default")).unwrap();
-        std::fs::write(ebwebview.join("Default").join("Cookies"), b"stale").unwrap();
-
-        assert!(!super::consume_webview_cache_reset(&config, &local));
-        assert!(ebwebview.exists());
-
-        std::fs::write(config.join(super::RESET_CACHE_MARKER), b"1").unwrap();
-        assert!(super::consume_webview_cache_reset(&config, &local));
-        assert!(!config.join(super::RESET_CACHE_MARKER).exists());
-        assert!(!ebwebview.exists());
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -3,6 +3,7 @@ mod bot_commands;
 mod capture;
 mod channel;
 mod browser;
+mod cache_reset;
 mod clip_download;
 mod emote_cache;
 mod diagnostics;
@@ -381,6 +382,14 @@ pub fn run() {
             diagnostics::log_startup(app.handle());
             log::info!("native player: libmpv {}", if native_player::libmpv_loaded() { "available" } else { "unavailable" });
             browser::init(app.handle());
+            // After `browser::init`: on Linux it sets the environment WebKit reads when it is first used.
+            let clear_browser_data = cache_reset::take_pending(app.handle());
+            #[cfg(windows)]
+            if let (true, Ok(data)) = (clear_browser_data, app.path().app_local_data_dir()) {
+                cache_reset::remove_webview2_data(&data);
+            }
+            #[cfg(not(windows))]
+            let _ = clear_browser_data;
             // A sign-in the app was killed during leaves its browser profile behind.
             #[cfg(target_os = "linux")]
             if let (Ok(data), Ok(home)) = (app.path().app_local_data_dir(), app.path().home_dir()) {
@@ -536,7 +545,7 @@ pub fn run() {
             browser::media_keys_status,
             browser::media_keys_set,
             browser::app_restart,
-            browser::reset_webview_cache,
+            cache_reset::reset_webview_cache,
             telemetry::telemetry_ping,
             partners::partners_list,
             partners::badges_list,

@@ -15,7 +15,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 
 /** Thumbnail card for a live stream: hover lifts it and lights the Kick-green edge. */
-import { PartnerFrameTab } from "@/features/partners/PartnerBadge";
+import { PartnerCardMark } from "@/features/partners/PartnerBadge";
 import { useIsPartner } from "@/features/partners/partners";
 
 export const StreamCardView = memo(function StreamCardView({ stream }: { stream: StreamCard }) {
@@ -56,7 +56,7 @@ export const StreamCardView = memo(function StreamCardView({ stream }: { stream:
           <div className="size-full bg-gradient-to-br from-raised to-ink" />
         )}
         {kick && preview}
-        {partner && <PartnerFrameTab />}
+        {partner && <PartnerCardMark />}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
           <LivePill />

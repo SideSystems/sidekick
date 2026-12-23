@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Router } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
-import { AppWindow, LayoutDashboard, Pin, Plus, SlidersHorizontal, X } from "lucide-react";
+import { LayoutDashboard, Pin, Plus, SlidersHorizontal, X } from "lucide-react";
 import { openModDashboardInMainWindow } from "@/app/openInApp";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/features/auth/session";
@@ -41,6 +41,7 @@ import { removeTab, setUnread, tabsOf, useSideChatUnread } from "./sideChatTabs"
 import { usePartnersSync } from "@/features/partners/partners";
 import { useSideKickBadgesSync } from "@/features/badges/sidekickBadges";
 import { t } from "@/i18n";
+import badgeMark from "../../../assets/logo-badge.svg";
 
 const NO_BADGES: SubscriberBadge[] = [];
 
@@ -173,7 +174,7 @@ function SideChat({ own }: { own: string }) {
             </HeaderButton>
           )}
           <HeaderButton label={t("Open SideKick")} onClick={openMainWindow}>
-            <AppWindow className="size-4" />
+            <img src={badgeMark} alt="" draggable={false} className="size-[18px]" />
           </HeaderButton>
           <HeaderButton
             label={onTop ? t("Stop keeping the window on top") : t("Keep the window on top")}

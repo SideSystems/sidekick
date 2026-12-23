@@ -47,7 +47,7 @@ import { openSettings, useSettingsDialog } from "./ui";
 import { useHoleClip } from "@/features/player/videoHole";
 import { usePrefetchChannel } from "@/features/channel/prefetchChannel";
 import { t } from "@/i18n";
-import { PartnerSealIcon } from "@/features/partners/PartnerBadge";
+import { MarkGlyph } from "@/features/partners/PartnerBadge";
 import { PendingDot } from "@/features/partners/PendingDot";
 
 /**
@@ -185,7 +185,7 @@ export function Rail() {
           active={location.startsWith("/partners")}
           expanded={expanded}
         >
-          <PartnerSealIcon className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
+          <MarkGlyph className="size-[19px] [@media(max-height:820px)]:size-[17px]" />
         </RailLink>
       </div>
 

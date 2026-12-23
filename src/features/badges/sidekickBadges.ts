@@ -36,6 +36,17 @@ export interface ResolvedSideKickBadge {
   customLabel: string | null;
 }
 
+/** What a badge is drawn and named as: its role, or the owner. */
+export type SideKickBadgeLook = SideKickBadgeRole | "owner";
+
+/**
+ * The owner is a Dev whose label says "Owner"; only an admin can set a label. Not a role of its own from the server: versions already
+ * out read a fixed list of roles, and one they do not know would cost them every badge.
+ */
+export function sideKickBadgeLook(badge: { role: SideKickBadgeRole; customLabel: string | null }): SideKickBadgeLook {
+  return badge.role === "dev" && badge.customLabel?.trim().toLowerCase() === "owner" ? "owner" : badge.role;
+}
+
 export interface OwnSideKickBadge extends ResolvedSideKickBadge {
   hidden: boolean;
 }

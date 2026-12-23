@@ -671,6 +671,7 @@ export const part9: Readonly<Record<string, string>> = {
   "Latest recording": "Poslední záznam",
   "You stopped here": "Tady jsi skončil(a)",
   "The link could not be copied": "Odkaz se nepodařilo zkopírovat",
+  "SideKick Owner": "SideKick Owner",
   "Mute panel": "Ztlumit panel",
   "Unmute panel": "Zapnout zvuk panelu",
 };

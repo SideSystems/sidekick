@@ -23,7 +23,7 @@ import { ChannelBubble, dropChannel, dropTargetAt, useChannelDrag, type DraggedC
 import { cn } from "@/lib/cn";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { searchKick } from "@/kick/unofficial/search";
-import { PartnerSealIcon } from "@/features/partners/PartnerBadge";
+import { MarkGlyph } from "@/features/partners/PartnerBadge";
 import { t } from "@/i18n";
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -312,7 +312,7 @@ function Palette() {
               <Compass animateOnHover animateOnTap className="size-4 text-fog" /> {t("Browse")}
             </Command.Item>
             <Command.Item value="sidekick partners" data-tab-path={"/partners"} onSelect={() => go("/partners")} className={ITEM}>
-              <PartnerSealIcon className="size-4 text-fog" /> {t("SideKick Partners")}
+              <MarkGlyph className="size-4 text-fog" /> {t("SideKick Partners")}
             </Command.Item>
             <Command.Item value="drops rewards inventory" data-tab-path={"/drops"} onSelect={() => go("/drops")} className={ITEM}>
               <Gift className="size-4 text-fog" /> {t("Drops")}

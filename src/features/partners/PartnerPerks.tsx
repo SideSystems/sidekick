@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
-import { PartnerFrameTab } from "./PartnerBadge";
+import { PartnerCardMark } from "./PartnerBadge";
 import { Record } from "./PartnerStages";
 
 /** How long each act is held: a plain card, its badge, the first place on Home, the music. */
@@ -96,10 +96,8 @@ function Demo({ act }: { act: number }) {
           )}
         >
           <img src="/themes/tsushima/scene.jpg" alt="" loading="lazy" draggable={false} className="aspect-video w-full object-cover" />
-          <div
-            className={cn("absolute inset-x-0 top-0 h-5 transition-transform duration-500 ease-out-quick", !badge && "-translate-y-full")}
-          >
-            <PartnerFrameTab />
+          <div className={cn("transition-[opacity,scale] duration-500 ease-out-quick", !badge && "scale-75 opacity-0")}>
+            <PartnerCardMark />
           </div>
         </div>
         <p className="mt-2 truncate text-sm font-semibold text-paper">{t("Your stream")}</p>

@@ -27,7 +27,12 @@ import { useWebChannel } from "@/features/channel/useWebChannel";
 import { Section } from "@/features/settings/controls";
 import { roleBadgeIcon } from "./RoleBadges";
 import { SideKickBadgeSvg, sideKickBadgeTitle } from "@/features/badges/SideKickChatBadges";
-import { setOwnSideKickBadgeVisibility, useOwnSideKickBadges, type OwnSideKickBadge } from "@/features/badges/sidekickBadges";
+import {
+  setOwnSideKickBadgeVisibility,
+  sideKickBadgeLook,
+  useOwnSideKickBadges,
+  type OwnSideKickBadge,
+} from "@/features/badges/sidekickBadges";
 import { useLiveChat } from "./liveChat";
 import { TwitchIdentityPanel } from "./TwitchIdentityPanel";
 import { useTwitchSession } from "@/platforms/twitch/session";
@@ -116,7 +121,7 @@ export function IdentityButton({ slug, disabled }: { slug: string; disabled: boo
         <div
           role="dialog"
           aria-label={t("Chat identity")}
-          className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-[min(540px,70vh)] overflow-y-auto rounded-xl border border-seam-strong bg-graphite p-3 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_140ms_var(--ease-out-quick)]"
+          className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-[min(540px,70vh)] overflow-y-auto rounded-xl border border-seam bg-graphite p-4 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_140ms_var(--ease-out-quick)]"
         >
           <p className="mb-2.5 text-[0.8125rem] font-semibold text-paper">{t("Chat identity")}</p>
           {kick ? userId !== null && <IdentityPanel slug={slug} userId={userId} /> : <TwitchIdentityPanel channelKey={slug} />}
@@ -125,6 +130,11 @@ export function IdentityButton({ slug, disabled }: { slug: string; disabled: boo
     </div>
   );
 }
+
+/** A badge to choose: the chosen ones are filled, the rest are only words. */
+const CHIP = "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs transition-colors";
+const CHIP_ON = "bg-white/[0.09] text-paper";
+const CHIP_OFF = "text-fog hover:bg-white/[0.05] hover:text-mist";
 
 const NO_BADGES: readonly SubscriberBadge[] = [];
 
@@ -206,10 +216,10 @@ function IdentityPanel({ slug, userId }: { slug: string; userId: number }) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <Preview name={myName} identity={working} sideKickBadges={ownSideKickBadges} />
       <div className="flex flex-col gap-1.5">
-        <p className="text-2xs font-semibold tracking-wide text-fog uppercase">{t("Name colour")}</p>
+        <p className="text-xs font-medium text-mist">{t("Name colour")}</p>
         <div className="flex flex-wrap gap-1.5">
           {IDENTITY_COLORS.map((color) => (
             <button
@@ -220,7 +230,7 @@ function IdentityPanel({ slug, userId }: { slug: string; userId: number }) {
               aria-pressed={working.color.toLowerCase() === color.toLowerCase()}
               title={color}
               style={{ backgroundColor: color }}
-              className="flex size-6 items-center justify-center rounded-md text-black/70 ring-1 ring-white/10 transition-transform hover:scale-110"
+              className="flex size-6 items-center justify-center rounded-full text-black/70 transition-transform hover:scale-110"
             >
               {working.color.toLowerCase() === color.toLowerCase() && (
                 <Check animateOnHover animateOnTap className="size-3.5" strokeWidth={3} />
@@ -295,8 +305,8 @@ function Preview({
   const shown = identity.badges.filter((b) => b.selected);
   const shownSideKick = sideKickBadges.filter((b) => !b.hidden);
   return (
-    <div className="flex min-h-9 items-center gap-1.5 rounded-lg bg-ink/60 px-3 py-2 text-[0.8125rem]">
-      <span className="text-2xs text-fog">{t("Preview")}</span>
+    <div className="flex items-center gap-1.5 text-[0.8125rem]">
+      <span className="text-xs font-medium text-mist">{t("Preview")}</span>
       <span className="flex flex-1 items-center justify-end gap-1.5">
         {shown.map((badge) => (
           <BadgeChip key={badge.key} badge={badge} />
@@ -305,7 +315,7 @@ function Preview({
           const label = sideKickBadgeTitle(badge);
           return (
             <span key={badge.role} title={label} aria-label={label} className="inline-block size-4">
-              <SideKickBadgeSvg role={badge.role} className="block size-full" />
+              <SideKickBadgeSvg role={sideKickBadgeLook(badge)} className="block size-full" />
             </span>
           );
         })}
@@ -324,9 +334,9 @@ function OwnSideKickBadgesSection({ userId, username }: { userId: number; userna
   const visibleCount = badges.filter((b) => !b.hidden).length;
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="flex items-baseline gap-2 text-2xs font-semibold tracking-wide text-fog uppercase">
+      <p className="flex items-baseline gap-2 text-xs font-medium text-mist">
         {t("SideKick badges")}
-        <span className="font-normal normal-case">
+        <span className="text-2xs font-normal text-fog">
           {t("visible in SideKick & SideChat")} · {visibleCount}/{badges.length}
         </span>
       </p>
@@ -341,13 +351,10 @@ function OwnSideKickBadgesSection({ userId, username }: { userId: number; userna
                 onClick={() => void setOwnSideKickBadgeVisibility(userId, badge.role, active)}
                 aria-pressed={active}
                 title={active ? t("Click to hide {badge}", { badge: label }) : t("Click to show {badge}", { badge: label })}
-                className={cn(
-                  "flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs ring-1 transition-colors",
-                  active ? "bg-raised text-paper ring-signal-line" : "text-fog ring-white/10 hover:bg-hover hover:text-mist",
-                )}
+                className={cn(CHIP, active ? CHIP_ON : CHIP_OFF)}
               >
                 <span className={cn("inline-block size-4", !active && "opacity-45")}>
-                  <SideKickBadgeSvg role={badge.role} className="block size-full" />
+                  <SideKickBadgeSvg role={sideKickBadgeLook(badge)} className="block size-full" />
                 </span>
                 {label}
               </button>
@@ -376,9 +383,9 @@ function BadgeSectionList({
   const count = selectedCount(identity.badges, section);
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="flex items-baseline gap-2 text-2xs font-semibold tracking-wide text-fog uppercase">
+      <p className="flex items-baseline gap-2 text-xs font-medium text-mist">
         {t(title)}
-        <span className="font-normal normal-case">
+        <span className="text-2xs font-normal text-fog">
           {t(hint)} · {count}/{MAX_BADGES_PER_SECTION}
         </span>
       </p>
@@ -398,13 +405,11 @@ function BadgeSectionList({
                   title={
                     full ? t("Up to {MAX_BADGES_PER_SECTION} badges show", { MAX_BADGES_PER_SECTION: MAX_BADGES_PER_SECTION }) : badge.label
                   }
-                  className={cn(
-                    "flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs ring-1 transition-colors",
-                    badge.selected ? "bg-raised text-paper ring-signal-line" : "text-mist ring-white/10 hover:bg-hover",
-                    full && "cursor-not-allowed opacity-40 hover:bg-transparent",
-                  )}
+                  className={cn(CHIP, badge.selected ? CHIP_ON : CHIP_OFF, full && "cursor-not-allowed opacity-40 hover:bg-transparent")}
                 >
-                  <BadgeIcon badge={badge} />
+                  <span className={cn(!badge.selected && "opacity-45")}>
+                    <BadgeIcon badge={badge} />
+                  </span>
                   {t(badge.label)}
                 </button>
               </li>

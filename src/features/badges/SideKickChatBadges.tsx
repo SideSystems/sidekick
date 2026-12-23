@@ -2,13 +2,18 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { useSettings } from "@/features/settings/settings";
 import { PartnerSeal } from "@/features/partners/PartnerBadge";
-import { useSideKickBadgesFor, type ResolvedSideKickBadge, type SideKickBadgePlatform, type SideKickBadgeRole } from "./sidekickBadges";
+import {
+  sideKickBadgeLook,
+  useSideKickBadgesFor,
+  type ResolvedSideKickBadge,
+  type SideKickBadgeLook,
+  type SideKickBadgePlatform,
+} from "./sidekickBadges";
 
-/** Pixel sparkle matching SideKick's blocky identity (5×5 grid). */
-const SPARKLE = "M2 0h1v1h-1zM1 1h3v1h-3zM0 2h5v1h-5zM1 3h3v1h-3zM2 4h1v1h-1z";
-
-export function sideKickBadgeRoleName(role: SideKickBadgeRole): string {
+export function sideKickBadgeRoleName(role: SideKickBadgeLook): string {
   switch (role) {
+    case "owner":
+      return t("SideKick Owner");
     case "dev":
       return t("SideKick Dev");
     case "staff":
@@ -20,8 +25,10 @@ export function sideKickBadgeRoleName(role: SideKickBadgeRole): string {
   }
 }
 
-export function sideKickBadgeShortName(role: SideKickBadgeRole): string {
+export function sideKickBadgeShortName(role: SideKickBadgeLook): string {
   switch (role) {
+    case "owner":
+      return "Owner";
     case "dev":
       return "Dev";
     case "staff":
@@ -33,21 +40,10 @@ export function sideKickBadgeShortName(role: SideKickBadgeRole): string {
   }
 }
 
-/** Accent CSS color matching the badge's visual identity (theme-aware for Dev & Partner). */
-export function sideKickBadgeAccent(role: SideKickBadgeRole): string {
-  switch (role) {
-    case "dev":
-    case "partner":
-      return "var(--color-signal)";
-    case "staff":
-      return "#38BDF8";
-    case "cm":
-      return "#F59E0B";
-  }
-}
-
 export function sideKickBadgeTitle(badge: ResolvedSideKickBadge): string {
-  switch (badge.role) {
+  switch (sideKickBadgeLook(badge)) {
+    case "owner":
+      return t("SideKick Owner");
     case "dev":
       return badge.customLabel ? `${t("SideKick Dev")} · ${badge.customLabel}` : t("SideKick Dev");
     case "staff":
@@ -59,43 +55,62 @@ export function sideKickBadgeTitle(badge: ResolvedSideKickBadge): string {
   }
 }
 
-export function SideKickBadgeSvg({ role, className }: { role: SideKickBadgeRole; className?: string }) {
-  if (role === "partner") {
-    return <PartnerSeal decorative className={className} />;
-  }
-  if (role === "dev") {
-    // Neon SideKick square with crisp dark `</>` brackets.
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden className={className}>
-        <rect x="2" y="2" width="20" height="20" rx="5.5" fill="var(--color-signal)" />
-        <path
-          d="M8.5 8.5L4.8 12l3.7 3.5M15.5 8.5l3.7 3.5-3.7 3.5M13.2 7.5l-2.4 9"
-          fill="none"
-          stroke="var(--color-ink)"
-          strokeWidth="2.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-  if (role === "staff") {
-    // Electric sky-blue shield with SideKick pixel sparkle.
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden className={className}>
-        <path d="M12 2.2L4.2 5.4v6.2c0 5.1 3.3 9.4 7.8 10.6 4.5-1.2 7.8-5.5 7.8-10.6V5.4L12 2.2Z" fill="#38BDF8" />
-        <path d={SPARKLE} transform="translate(7.5 7.2) scale(1.8)" fill="#090d11" shapeRendering="crispEdges" />
-      </svg>
-    );
-  }
-  // Community Manager (`cm`): warm gold shield-seal with dark star/sparkle.
+const PURPLE = "#a855ff";
+const GREEN = "#18f07f";
+const WHITE = "#f5f5f7";
+
+/**
+ * One family in the two colours of SideKick's mark, each a single bold glyph that still reads at 16 px: a crown (Owner), code brackets
+ * (Dev), a shield (Staff), two speech bubbles (Community Manager), and for a Partner the mark itself.
+ */
+export function SideKickBadgeSvg({ role, className }: { role: SideKickBadgeLook; className?: string }) {
+  if (role === "partner") return <PartnerSeal decorative className={className} />;
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={className}>
-      <path d="M12 2.2L4.2 5.4v6.2c0 5.1 3.3 9.4 7.8 10.6 4.5-1.2 7.8-5.5 7.8-10.6V5.4L12 2.2Z" fill="#F59E0B" />
-      <path d="M12 6.8l1.6 3.2 3.5.5-2.55 2.5.6 3.5L12 14.8l-3.15 1.7.6-3.5-2.55-2.5 3.5-.5L12 6.8Z" fill="#090d11" />
+    <svg viewBox="0 0 24 24" aria-hidden className={className} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {GLYPHS[role]}
     </svg>
   );
 }
+
+const GLYPHS = {
+  owner: (
+    <>
+      <path d="M3 6.4l4.9 3.6L12 4l4.1 6L21 6.4l-1.6 9H4.6z" fill={GREEN} stroke={GREEN} strokeWidth="1.6" />
+      <path d="M3 6.4l4.9 3.6L12 4l-1.4 11.4h-6z" fill={PURPLE} stroke={PURPLE} strokeWidth="1.6" />
+      <path d="M4.9 20.4h14.2" stroke={WHITE} strokeWidth="3" />
+    </>
+  ),
+  dev: (
+    <>
+      <path d="M7.6 6.4 2.4 12l5.2 5.6" stroke={PURPLE} strokeWidth="3.6" />
+      <path d="m16.4 6.4 5.2 5.6-5.2 5.6" stroke={GREEN} strokeWidth="3.6" />
+      <path d="m13.7 4.6-3.4 14.8" stroke={WHITE} strokeWidth="3" />
+    </>
+  ),
+  staff: (
+    <>
+      <path d="M12 3 4.4 5.8v5.6c0 4.6 3 7.9 7.6 9.6" stroke={PURPLE} strokeWidth="3.2" />
+      <path d="m12 3 7.6 2.8v5.6c0 4.6-3 7.9-7.6 9.6" stroke={GREEN} strokeWidth="3.2" />
+      <path d="m9 11.9 2.3 2.3 4-4.6" stroke={WHITE} strokeWidth="2.6" />
+    </>
+  ),
+  cm: (
+    <>
+      <path
+        d="M12.6 3H5.4a2.6 2.6 0 0 0-2.6 2.6v5a2.6 2.6 0 0 0 1.6 2.4v3.2L7 13.8V10a3.8 3.8 0 0 1 3.8-3.8h4.4v-.6A2.6 2.6 0 0 0 12.6 3z"
+        fill={PURPLE}
+        stroke={PURPLE}
+        strokeWidth="1.6"
+      />
+      <path
+        d="M11.4 9h7.2a2.6 2.6 0 0 1 2.6 2.6v3.8a2.6 2.6 0 0 1-1.6 2.4v3.4L16 18h-4.6a2.6 2.6 0 0 1-2.6-2.6v-3.8A2.6 2.6 0 0 1 11.4 9z"
+        fill={GREEN}
+        stroke={GREEN}
+        strokeWidth="1.6"
+      />
+    </>
+  ),
+};
 
 /**
  * SideKick Dev, Staff, Community Manager and Partner badges shown next to a chatter's name in chat (`inline`)
@@ -134,7 +149,7 @@ export function SideKickBadges({
                 : "inline-flex size-[18px] shrink-0 items-center justify-center",
             )}
           >
-            <SideKickBadgeSvg role={badge.role} className="block size-full" />
+            <SideKickBadgeSvg role={sideKickBadgeLook(badge)} className="block size-full" />
           </span>
         );
       })}
@@ -144,20 +159,18 @@ export function SideKickBadges({
 
 /**
  * Compact inline role & custom-title line shown under a chatter's name in `UserCard`.
- * The primary badge determines the accent color; secondary badges appear inline without repeating "SideKick".
+ * The primary badge leads; secondary badges appear inline without repeating "SideKick".
  */
 export function SideKickCardTitle({ badges }: { badges: readonly ResolvedSideKickBadge[] }) {
   if (badges.length === 0) return null;
   const [primary, ...rest] = badges;
   if (!primary) return null;
-  const accent = sideKickBadgeAccent(primary.role);
+  const look = sideKickBadgeLook(primary);
 
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-snug">
-      <span className="font-semibold" style={{ color: accent }}>
-        {sideKickBadgeRoleName(primary.role)}
-      </span>
-      {primary.customLabel && (
+      <span className="font-semibold text-signal">{sideKickBadgeRoleName(look)}</span>
+      {primary.customLabel && look !== "owner" && (
         <>
           <span className="text-fog" aria-hidden>
             ·
@@ -170,7 +183,7 @@ export function SideKickCardTitle({ badges }: { badges: readonly ResolvedSideKic
           <span className="text-fog" aria-hidden>
             ·
           </span>
-          <SideKickBadgeSvg role={b.role} className="size-[13px] shrink-0" />
+          <SideKickBadgeSvg role={sideKickBadgeLook(b)} className="size-[13px] shrink-0" />
           <span className="font-medium">{sideKickBadgeShortName(b.role)}</span>
           {b.customLabel && <span className="text-fog">({b.customLabel})</span>}
         </span>

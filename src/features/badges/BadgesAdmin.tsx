@@ -18,6 +18,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import {
   setSideKickBadges,
+  sideKickBadgeLook,
   useSideKickBadgesStore,
   type SideKickBadgeEntry,
   type SideKickBadgePlatform,
@@ -445,7 +446,12 @@ export function BadgesAdmin() {
                 >
                   <div className="flex items-center gap-3">
                     <span className="inline-block size-5 shrink-0" title={title}>
-                      <SideKickBadgeSvg role={isEditing ? editRole : entry.role} className="block size-full" />
+                      <SideKickBadgeSvg
+                        role={sideKickBadgeLook(
+                          isEditing ? { role: editRole, customLabel: editLabel } : { role: entry.role, customLabel: entry.label },
+                        )}
+                        className="block size-full"
+                      />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">

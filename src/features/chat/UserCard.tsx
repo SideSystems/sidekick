@@ -41,8 +41,8 @@ import { ChatText } from "./ChatLinks";
 import { ModerationStatus, UserCardModeration } from "./UserCardModeration";
 import { UserPunishments } from "./UserPunishments";
 import { openChannelInApp } from "./ChannelLinkCard";
-import { SideKickBadgeSvg, SideKickCardTitle, sideKickBadgeAccent, sideKickBadgeTitle } from "@/features/badges/SideKickChatBadges";
-import { useSideKickBadgesFor } from "@/features/badges/sidekickBadges";
+import { SideKickBadgeSvg, SideKickCardTitle, sideKickBadgeTitle } from "@/features/badges/SideKickChatBadges";
+import { sideKickBadgeLook, useSideKickBadgesFor } from "@/features/badges/sidekickBadges";
 import { useSettings } from "@/features/settings/settings";
 import { UserMessageHistory } from "./UserMessageHistory";
 import { useModeration } from "./useModeration";
@@ -165,7 +165,7 @@ export function UserCard({
   const resolvedSideKickBadges = useSideKickBadgesFor(twitch ? "twitch" : "kick", data?.id ?? null, data?.username ?? username);
   const sidekickBadges = sidekickBadgesEnabled ? resolvedSideKickBadges : [];
   const primarySideKickBadge = sidekickBadges[0] ?? null;
-  const badgeAccent = primarySideKickBadge ? sideKickBadgeAccent(primarySideKickBadge.role) : null;
+  const badgeAccent = primarySideKickBadge ? "var(--color-signal)" : null;
   const target = data ? { id: data.id, username: data.username } : null;
   // Muting is the viewer's own list on kick.com: needs the website session, and nobody mutes themselves.
   const webSession = useKickSession((s) => s.status === "connected");
@@ -246,7 +246,7 @@ export function UserCard({
                 title={sideKickBadgeTitle(primarySideKickBadge)}
                 className="absolute -right-0.5 -bottom-0.5 flex size-[22px] items-center justify-center rounded-full bg-graphite p-[3px] ring-1 ring-white/10"
               >
-                <SideKickBadgeSvg role={primarySideKickBadge.role} className="block size-full" />
+                <SideKickBadgeSvg role={sideKickBadgeLook(primarySideKickBadge)} className="block size-full" />
               </span>
             )}
           </div>

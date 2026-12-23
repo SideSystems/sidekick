@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveOwnSideKickBadges, resolveSideKickBadges, type SideKickBadgeEntry } from "./sidekickBadges";
+import { resolveOwnSideKickBadges, resolveSideKickBadges, sideKickBadgeLook, type SideKickBadgeEntry } from "./sidekickBadges";
 
 function index(entries: SideKickBadgeEntry[]) {
   const byKey = new Map<string, SideKickBadgeEntry[]>();
@@ -14,6 +14,12 @@ function index(entries: SideKickBadgeEntry[]) {
   }
   return { byKey, byUsername };
 }
+
+it("draws only a Dev labelled Owner as the owner", () => {
+  expect(sideKickBadgeLook({ role: "dev", customLabel: " Owner" })).toBe("owner");
+  expect(sideKickBadgeLook({ role: "dev", customLabel: "Backend" })).toBe("dev");
+  expect(sideKickBadgeLook({ role: "staff", customLabel: "Owner" })).toBe("staff");
+});
 
 describe("resolveSideKickBadges", () => {
   it("orders multiple roles as Dev → Staff → CM → Partner and deduplicates", () => {

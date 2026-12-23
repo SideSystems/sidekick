@@ -9,6 +9,12 @@
   const onId = host === "id.kick.com";
   if (!onKick && !onId) return;
 
+  // The login form, or any other dialog Kick has open: after Google or Apple it asks for the authenticator code, or for the
+  // rest of a new account, in dialogs of their own that carry no test id.
+  const FORM = ':is([data-testid="auth-modal"], [role="dialog"][data-state="open"])';
+  // Kick is waiting for one of those two; opening the login form would cover it.
+  const stepPending = () => /(?:^|; )oauth_(?:challenge|pending)_provider=(?:google|apple)/.test(document.cookie);
+
   const style = document.createElement("style");
   style.textContent = `
     html, body { background: #0a0c0b !important; }
@@ -22,13 +28,13 @@
     #sidekick-step span { margin-left: auto; font-weight: 500; color: #858c88; }
     ${onId ? "body { padding-top: 40px !important; }" : ""}
     ${onKick ? `
-    /* only the login form stays visible */
+    /* only the form stays visible */
     body > * { visibility: hidden !important; }
-    body > *:has([data-testid="auth-modal"]) { visibility: visible !important; }
-    [data-testid="auth-modal"], [data-testid="auth-modal"] * { visibility: visible !important; }
+    body > *:has(${FORM}) { visibility: visible !important; }
+    ${FORM}, ${FORM} * { visibility: visible !important; }
     #sidekick-step { visibility: visible !important; }
     [id^="onetrust"], .onetrust-pc-dark-filter, .ot-sdk-container { display: none !important; }
-    [data-testid="auth-modal"] { top: 48px !important; max-height: calc(100vh - 56px) !important; overflow-y: auto !important; }
+    ${FORM} { top: 48px !important; max-height: calc(100vh - 56px) !important; overflow-y: auto !important; }
     ` : ""}
   `;
   // The script can run before the document has any elements, so the style is attached as soon as it can be.
@@ -62,7 +68,7 @@
       if (ticks > 20) clearInterval(timer);
       return;
     }
-    if (document.querySelector('[data-testid="auth-modal"]')) {
+    if (document.querySelector(FORM)) {
       sawModal = true;
       return;
     }
@@ -74,8 +80,8 @@
       clearInterval(timer);
       return;
     }
-    const open =document.querySelector('button[data-testid="login"]');
-    if (open && Date.now() - lastClick > 1500) {
+    const open = document.querySelector('button[data-testid="login"]');
+    if (open && !stepPending() && Date.now() - lastClick > 1500) {
       lastClick = Date.now();
       open.click();
     }

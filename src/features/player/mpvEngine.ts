@@ -417,10 +417,13 @@ export class MpvEngine implements PlaybackEngine {
   }
 }
 
-/** The video hole (`useVideoHole`) of a live player: null without mpv, and in audio only mode, where mpv goes on drawing. */
+/**
+ * The video hole (`useVideoHole`) of a live player: null without mpv, and while the picture is
+ * hidden (audio only, channel offline), as mpv goes on drawing or keeps the last frame.
+ */
 export function pictureHole(
   engine: PlaybackEngine | null,
-  { audioOnly, z }: { audioOnly: boolean; z: HoleLevel },
+  { hidden, z }: { hidden: boolean; z: HoleLevel },
 ): { player: number; radius: number; z: HoleLevel } | null {
-  return engine instanceof MpvEngine && !audioOnly ? { player: engine.player, radius: 0, z } : null;
+  return engine instanceof MpvEngine && !hidden ? { player: engine.player, radius: 0, z } : null;
 }

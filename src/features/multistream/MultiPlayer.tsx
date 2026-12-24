@@ -117,8 +117,10 @@ export function MultiPlayer({
   const { controlsVisible, revealControls, hideControls } = useIdleControls(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  const offline = channel.data?.live === false;
+  const pictureHidden = offline || audioOnly;
   // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
-  useVideoHole(container, pictureHole(engine, { audioOnly, z: 0 }));
+  useVideoHole(container, pictureHole(engine, { hidden: pictureHidden, z: 0 }));
   const [ad, setAd] = useState(false);
   // A narrow tile, such as one in the strip beside the focus, gets the short set of controls.
   const [narrow, setNarrow] = useState(false);
@@ -299,7 +301,6 @@ export function MultiPlayer({
     return () => observer.disconnect();
   }, []);
 
-  const offline = channel.data?.live === false;
   // A live stream that plays counts as watched on Kick, like the normal player's.
   const watching = isKick && channel.data?.live === true && !paused;
   useWatchActivity(slug, channel.data?.live === true && !paused);
@@ -316,17 +317,17 @@ export function MultiPlayer({
   toggleFullscreenRef.current = toggleFullscreen;
   useLayoutEffect(() => {
     if (!adoptedVideo) return;
-    adoptedVideo.className = cn("size-full", fitClass, (offline || audioOnly) && "invisible");
+    adoptedVideo.className = cn("size-full", fitClass, pictureHidden && "invisible");
     adoptedVideo.playsInline = true;
     const onDoubleClick = () => toggleFullscreenRef.current();
     adoptedVideo.addEventListener("dblclick", onDoubleClick);
     return () => adoptedVideo.removeEventListener("dblclick", onDoubleClick);
-  }, [adoptedVideo, fitClass, offline, audioOnly]);
+  }, [adoptedVideo, fitClass, pictureHidden]);
 
   return (
     <div
       ref={attachContainer}
-      data-hole-path={engineKind === "mpv" && !audioOnly ? "" : undefined}
+      data-hole-path={engineKind === "mpv" && !pictureHidden ? "" : undefined}
       onMouseMove={revealControls}
       onMouseLeave={hideControls}
       className={cn("absolute inset-0 overflow-hidden bg-black", !showControls && !offline && "cursor-none")}
@@ -339,7 +340,7 @@ export function MultiPlayer({
           ref={ownVideo}
           playsInline
           onDoubleClick={toggleFullscreen}
-          className={cn("size-full", fitClass, (offline || audioOnly) && "invisible", adoptedVideo && "hidden")}
+          className={cn("size-full", fitClass, pictureHidden && "invisible", adoptedVideo && "hidden")}
         />
       )}
       {audioOnly && !offline && (

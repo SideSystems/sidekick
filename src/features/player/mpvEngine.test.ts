@@ -235,10 +235,10 @@ describe("MpvEngine changing hands", () => {
 });
 
 describe("pictureHole", () => {
-  it("shows mpv's picture at its level, but none in audio only mode", () => {
+  it("shows mpv's picture at its level, but none while it is hidden", () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
-    expect(pictureHole(engine, { audioOnly: false, z: 1 })).toEqual({ player: engine.player, radius: 0, z: 1 });
-    expect(pictureHole(engine, { audioOnly: true, z: 1 })).toBeNull();
-    expect(pictureHole(null, { audioOnly: false, z: 0 })).toBeNull();
+    expect(pictureHole(engine, { hidden: false, z: 1 })).toEqual({ player: engine.player, radius: 0, z: 1 });
+    expect(pictureHole(engine, { hidden: true, z: 1 })).toBeNull();
+    expect(pictureHole(null, { hidden: false, z: 0 })).toBeNull();
   });
 });

@@ -102,8 +102,10 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const { controlsVisible, revealControls, hideControls } = useIdleControls(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  const offline = source.data?.live === false;
+  const pictureHidden = offline || audioOnly;
   // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
-  useVideoHole(container, pictureHole(engine, { audioOnly, z: mini ? 1 : 0 }));
+  useVideoHole(container, pictureHole(engine, { hidden: pictureHidden, z: mini ? 1 : 0 }));
   // Playback speed while rewound; back at live it returns to 1× (the latency reducer owns the rate there).
   const [rewindSpeed, setRewindSpeed] = useState(1);
   const rewindSpeedRef = useRef(1);
@@ -444,7 +446,6 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     setChannelSound(slug, { muted: false });
   };
 
-  const offline = source.data?.live === false;
   const offlineBanner = channel.data?.about.offlineBannerUrl ?? null;
   const loadFailed = isKick && !channel.data && channel.error;
   const bigPicture = useUi((s) => s.bigPicture);
@@ -456,7 +457,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     <div
       ref={attachContainer}
       // Its black ground goes see-through while mpv draws under it (index.css); the overlays in it still draw over the video.
-      data-hole-path={audioOnly ? undefined : ""}
+      data-hole-path={pictureHidden ? undefined : ""}
       tabIndex={0}
       data-bp-own-arrows={mini ? undefined : ""}
       onKeyDown={mini ? undefined : (event) => playerVerticalNav(event, containerRef.current)}
@@ -487,7 +488,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
           ref={setVideo}
           playsInline
           onDoubleClick={mini ? undefined : toggleFullscreen}
-          className={cn("size-full", fitClass, (offline || audioOnly) && "invisible")}
+          className={cn("size-full", fitClass, pictureHidden && "invisible")}
         />
       )}
 

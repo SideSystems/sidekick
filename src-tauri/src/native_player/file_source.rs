@@ -1,6 +1,6 @@
 //! Finite media (Kick recordings), which mpv opens by itself: it needs no loader, only the address of one variant.
 //! Which addresses are allowed, which variant to take, what mpv has to be told before it loads one, and what a file's
-//! state means. `player.rs` puts it to work. URLs are never logged: they are signed.
+//! state means. `player/file.rs` puts it to work. URLs are never logged: they are signed.
 
 use std::path::Path;
 use std::time::{Duration, Instant};

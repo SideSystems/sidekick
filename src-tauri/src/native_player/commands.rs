@@ -1,6 +1,6 @@
 //! The native player's Tauri API: commands the page calls (the `native-player://…` events it listens to
-//! are in `player.rs`). `player` is the ID the page gave the player; it never uses one twice, so a late
-//! command can't hit another player. On Linux they call into `player.rs`; elsewhere they fail with "native player
+//! are in `player/emit.rs`). `player` is the ID the page gave the player; it never uses one twice, so a late
+//! command can't hit another player. On Linux they call into `player`; elsewhere they fail with "native player
 //! is Linux-only".
 
 use super::players::PlayerId;

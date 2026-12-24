@@ -28,7 +28,7 @@ const SEEK_ARRIVED_S = 1;
 /** mpv is where the seek took it when it has not been seeking for this long after the command, however far that seems. */
 const SEEK_SETTLE_MS = 1_000;
 
-/** The backend's answer to an address it does not open (`open_file` in player.rs). */
+/** The backend's answer to an address it does not open (`open_file` in player/file.rs). */
 const NOT_ALLOWED = "invalid recording URL";
 
 /**

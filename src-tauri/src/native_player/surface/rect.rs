@@ -345,4 +345,39 @@ mod tests {
         clipped.clip = Some(CssClip { x: 100.0, y: 80.0, w: 0.0, h: 300.0 });
         assert!(!surface_visible(&clipped));
     }
+
+    #[test]
+    fn css_rect_deserializes_from_the_page() {
+        let rect: CssRect = serde_json::from_value(serde_json::json!({
+            "x": 1.5, "y": 2.0, "w": 640.0, "h": 360.0, "radius": 12.0, "visible": true
+        }))
+        .unwrap();
+        assert_eq!(
+            rect,
+            CssRect {
+                x: 1.5,
+                y: 2.0,
+                w: 640.0,
+                h: 360.0,
+                radius: 12.0,
+                visible: true,
+                clip: None,
+                z: 0,
+            }
+        );
+        let clipped: CssRect = serde_json::from_value(serde_json::json!({
+            "x": 1.5, "y": 2.0, "w": 640.0, "h": 360.0, "radius": 12.0, "visible": true,
+            "clip": { "x": 1.5, "y": 80.0, "w": 640.0, "h": 282.0 }
+        }))
+        .unwrap();
+        assert_eq!(
+            clipped.clip,
+            Some(CssClip {
+                x: 1.5,
+                y: 80.0,
+                w: 640.0,
+                h: 282.0
+            })
+        );
+    }
 }

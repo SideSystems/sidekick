@@ -18,7 +18,7 @@
  * - GET /api/internal/v1/channels/{slug}/events: the channel's activity feed (follows, subs, gifts, raids, rewards).
  * - GET /api/internal/v1/user/moderators: the channels the account moderates (the dashboard's channel switcher).
  * - GET /api/v2/channels/{slug}/stream-info: title, language, mature flag, category with its banner, and tags.
- * The request bodies were read from the code, so they are strict on our side too (see kick.rs).
+ * The request bodies were read from the code, so they are strict on our side too (see kick/bodies.rs).
  */
 import { z } from "zod";
 import { call } from "@/lib/ipc";

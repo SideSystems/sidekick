@@ -14,9 +14,9 @@ import { UnbanAppeal } from "./UnbanAppeal";
 import { explainRefusal, hasRestrictions, OPEN_CHAT, type ChatRules } from "@/kick/chatRules";
 import { encodeKickEmotes, searchEmotes, type Emote } from "@/kick/emotes";
 import { describeError, toKickError } from "@/kick/errors";
-import { chatMessageFits, sendChatMessage } from "@/kick/official/chat";
+import { chatMessageFits } from "@/kick/official/chat";
 import type { ChatBan } from "@/kick/unofficial/kickEmotes";
-import { sendChatViaWebsite, type WebReply } from "@/kick/unofficial/chatSend";
+import type { WebReply } from "@/kick/unofficial/chatSend";
 import { useFinishSigningInHint, useKickSession } from "@/features/auth/kickSession";
 import { signIn, useSession } from "@/features/auth/session";
 import { useLiveChatRules, useWebChannel } from "@/features/channel/useWebChannel";
@@ -66,7 +66,8 @@ import { useModeration } from "./useModeration";
 import { t } from "@/i18n";
 import { useChatLock, LockPlaceholder } from "./composer/chatLock";
 import { type Gate, useFollowGate, RulesStrip } from "./composer/chatGate";
-import type { Completion } from "./composer/completion";
+import { completionCount, completionValue, emptyCompletion, type Completion } from "./composer/completion";
+import { postMessage } from "./composer/postMessage";
 import { Suggestions, CommandUsage, CommandHelp, BotSuggestions } from "./composer/suggestionLists";
 import { RateIndicator, Cooldown } from "./composer/sendState";
 
@@ -309,7 +310,7 @@ function Composer({
     const users = target.kind === "user" ? matchChatters(chatters(), target.query, SCROLL_SUGGESTION_LIMIT) : [];
     // A name typed out in full in a command needs no list: Enter then sends the command.
     if (target.plain && users.length === 1 && users[0]?.toLowerCase() === target.query.toLowerCase()) return null;
-    return emotes.length || users.length ? { target, emotes, users, commands: [], bots: [], values: [], index: 0 } : null;
+    return emotes.length || users.length ? { ...emptyCompletion(target), emotes, users } : null;
   };
 
   /**
@@ -324,8 +325,8 @@ function Composer({
     }
     const target: CompletionTarget = { kind: found.kind, query: found.query, start: found.start, end: caret };
     return found.kind === "command"
-      ? { target, emotes: [], users: [], commands: [...found.commands], bots: [], values: [], index: 0 }
-      : { target, emotes: [], users: [], commands: [], bots: [], values: [...found.values], index: 0 };
+      ? { ...emptyCompletion(target), commands: [...found.commands] }
+      : { ...emptyCompletion(target), values: [...found.values] };
   };
 
   /** The bots' commands that fit "!" and some letters at the start of the message. */
@@ -333,7 +334,7 @@ function Composer({
     const found = botCompletionFor(text.slice(0, caret), bots.commands, SUGGESTION_LIMIT);
     if (!found) return null;
     const target: CompletionTarget = { kind: "bot", query: found.query, start: found.start, end: caret };
-    return { target, emotes: [], users: [], commands: [], bots: found.matches, values: [], index: 0 };
+    return { ...emptyCompletion(target), bots: found.matches };
   };
 
   /** Writes text and caret, then re-evaluates completion for the new caret. */
@@ -394,19 +395,7 @@ function Composer({
 
   const accept = (current: Completion, index = current.index) => {
     const { target } = current;
-    const user = current.users[index];
-    const command = current.commands[index];
-    const bot = current.bots[index];
-    const value =
-      target.kind === "emote"
-        ? current.emotes[index]?.name
-        : target.kind === "command"
-          ? command && `/${command.name}`
-          : target.kind === "bot"
-            ? bot && `!${bot.name}`
-            : target.kind === "value"
-              ? current.values[index]
-              : user && (target.plain ? user : `@${user}`);
+    const value = completionValue(current, index);
     if (!value) return;
     const next = replaceRange(draft, target.start, target.end, value);
     applyText(next.text, next.caret);
@@ -504,20 +493,14 @@ function Composer({
         : undefined;
     const websiteRoom = webSessionConnected && chatroomId !== null && (!replyTarget || webReply) ? chatroomId : null;
     try {
-      if (websiteRoom !== null) {
-        try {
-          await sendChatViaWebsite(websiteRoom, encoded, webReply);
-        } catch (refused) {
-          // Only a session or route problem moves on to the public API; any other answer (slow mode, a ban) is the real one, and
-          // sending again could post the message twice.
-          const refusal = toKickError(refused);
-          if (refusal.kind !== "http" || ![401, 403, 404, 419].includes(refusal.status ?? 0)) throw refused;
-          logInfo(`chat send: kick.com refused (${refusal.status}), sent through the public API instead (${slug})`);
-          await sendChatMessage(broadcasterUserId, encoded, replyTarget?.messageId);
-        }
-      } else {
-        await sendChatMessage(broadcasterUserId, encoded, replyTarget?.messageId);
-      }
+      await postMessage({
+        slug,
+        broadcasterUserId,
+        content: encoded,
+        replyToId: replyTarget?.messageId,
+        websiteRoom,
+        webReply,
+      });
       if (shown && optimistic) shown.confirmOptimistic(optimistic.id);
       if (save) addPicture(save.link, save.name);
       countMessage(slug);
@@ -650,15 +633,7 @@ function Composer({
         return;
       }
     }
-    const count = completion
-      ? Math.max(
-          completion.emotes.length,
-          completion.users.length,
-          completion.commands.length,
-          completion.bots.length,
-          completion.values.length,
-        )
-      : 0;
+    const count = completion ? completionCount(completion) : 0;
     // Tab moves on through a command's arguments. A list of people or values that is open (and has been used or is being narrowed
     // by what is typed) owns Tab: it takes the highlighted one, which moves on as well.
     if (event.key === "Tab" && !event.shiftKey) {
@@ -747,7 +722,7 @@ function Composer({
         inCommand !== undefined ? inCommand : editor ? (botCompletionAt(text, caret) ?? suggest(tabCompletionAt(text, caret))) : null;
       if (found) {
         event.preventDefault();
-        const total = Math.max(found.emotes.length, found.users.length, found.commands.length, found.bots.length, found.values.length);
+        const total = completionCount(found);
         if (total === 1) accept(found, 0);
         else setCompletion(found);
       }

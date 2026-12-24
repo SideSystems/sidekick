@@ -2351,3 +2351,26 @@ html[data-video-hole]:has(:fullscreen) body *:not(:fullscreen):not(:fullscreen *
 html[data-video-hole] :fullscreen {
   visibility: visible !important;
 }
+
+/*
+ * WKWebView does not provide a reliable macOS element-fullscreen path. In that
+ * case the native window enters fullscreen and the player promotes itself to
+ * the viewport with the same hide-the-app behavior.
+ */
+[data-native-fullscreen] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 2147483647 !important;
+  background: #000 !important;
+}
+
+body:has([data-native-fullscreen]) *:not([data-native-fullscreen]):not([data-native-fullscreen] *) {
+  visibility: hidden !important;
+}
+
+body:has([data-native-fullscreen]) [data-native-fullscreen],
+body:has([data-native-fullscreen]) [data-native-fullscreen] * {
+  visibility: visible !important;
+}

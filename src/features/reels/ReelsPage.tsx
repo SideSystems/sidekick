@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import Hls, { ErrorTypes, Events } from "hls.js";
-import { AppWindow, Bookmark, Check, ChevronDown, ChevronUp, Ellipsis, MonitorPlay, Play, RotateCw } from "lucide-react";
+import { AppWindow, Bookmark, Check, ChevronDown, ChevronUp, Ellipsis, MonitorPlay, RotateCw } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { LanguageFlag } from "@/components/LanguageFlag";
 import { Select } from "@/components/Select";
@@ -11,27 +10,27 @@ import { getCategories } from "@/kick/unofficial/categories";
 import { defaultFeaturedLanguage, FEATURED_LANGUAGES } from "@/kick/unofficial/featured";
 import { useAllFollows } from "@/features/library/library";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
-import { useClipSource } from "@/features/channel/ClipModal";
 import { VolumeControl, type OwnVolume } from "@/features/player/PlayerControls";
-import { isMp4 } from "@/features/player/vodSource";
+import { seekBy, type MediaPlayer } from "@/features/player/mediaPlayer";
+import { holeClip } from "@/features/player/videoHole";
 import { closeMiniPlayer } from "@/features/player/miniPlayer";
-import { usePlaybackStats } from "@/features/player/playbackStats";
 import { useSettings } from "@/features/settings/settings";
 import { openInTab } from "@/features/tabs/tabs";
 import { channelHref, keyOf } from "@/lib/channelKey";
 import { cn } from "@/lib/cn";
-import { formatAgo, formatDuration, formatViewers } from "@/lib/format";
+import { formatAgo, formatViewers } from "@/lib/format";
 import { t } from "@/i18n";
-import { loadReelsState, markSeen, saveReel, savedReels, unsaveReel, useIsSaved, wasSeen } from "./reelsStore";
+import { ReelVideo } from "./ReelVideo";
+import { resume, SETTLE_MS } from "./reelPlayback";
+import { loadReelsState, saveReel, savedReels, unsaveReel, useIsSaved, wasSeen } from "./reelsStore";
 import { ClipMenu, FolderPicker, MENU_WIDTH, SavedView } from "./SavedReels";
 import { createSource, reelChannelSlug, type CategoryFilter, type FeedKind, type Reel, type ReelSource } from "./reelsFeed";
 
 /** The reels' own sound, kept while the app runs: it starts from the player's and never changes the streams'. */
 let rememberedSound: { volume: number; muted: boolean } | null = null;
 
-/** The feed shown last, and where the viewer left each one (the clip and the second in it), so coming back goes on from there. */
+/** The feed shown last. */
 let lastKind: FeedKind = "following";
-const resume: Partial<Record<FeedKind, { clipId: string; time: number }>> = {};
 
 const resumeIndex = (kind: FeedKind, reels: readonly Reel[]) => {
   const at = resume[kind];
@@ -161,7 +160,9 @@ export function ReelsPage() {
   };
 
   return (
-    <div className="relative h-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/[0.06]">
+    // Its black ground is a layer, cut around the clip that mpv draws under the page (videoHole.ts).
+    <div className="relative h-full overflow-hidden rounded-2xl ring-1 ring-white/[0.06]">
+      <div ref={holeClip} aria-hidden className="absolute inset-0 bg-black" />
       {kind === "saved" ? (
         <SavedView
           feed={(folder, startAt) => <ReelsFeed key={`${folder}:${startAt}`} kind="saved" folder={folder} startAt={startAt} own={own} />}
@@ -303,6 +304,22 @@ function ReelsFeed({
     return () => observer.disconnect();
   }, [reels]);
 
+  // Whether the feed stands still.
+  const [settled, setSettled] = useState(true);
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  const settle = () => {
+    clearTimeout(settleTimer.current);
+    setSettled(true);
+  };
+  const onScroll = () => {
+    setSettled(false);
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(settle, SETTLE_MS);
+  };
+
+  /** What plays the reel in view. */
+  const player = useRef<MediaPlayer>(null);
   const step = (direction: 1 | -1) => scroller.current?.scrollBy({ top: direction * scroller.current.clientHeight, behavior: "smooth" });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -318,8 +335,7 @@ function ReelsFeed({
       if (event.key === "ArrowDown" || event.key === "j") step(1);
       else if (event.key === "ArrowUp" || event.key === "k") step(-1);
       else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        const playing = scroller.current?.querySelector<HTMLVideoElement>(`[data-reel="${current}"] video`);
-        if (playing) playing.currentTime = Math.max(0, playing.currentTime + (event.key === "ArrowLeft" ? -5 : 5));
+        if (player.current) seekBy(player.current, event.key === "ArrowLeft" ? -5 : 5);
       } else if (event.key === "m") own.set(own.muted || own.volume > 0 ? own.volume : 0.5, !own.muted);
       else return;
       event.preventDefault();
@@ -335,7 +351,13 @@ function ReelsFeed({
   return (
     <>
       {/* Native scrolling: the smooth scroller moves in small steps and the snap pulls each one back, so only a hard scroll got through. */}
-      <div ref={scroller} data-lenis-prevent className="h-full snap-y snap-mandatory overflow-y-auto [scrollbar-width:none]">
+      <div
+        ref={scroller}
+        data-lenis-prevent
+        onScroll={onScroll}
+        onScrollEnd={settle}
+        className="relative h-full snap-y snap-mandatory overflow-y-auto [scrollbar-width:none]"
+      >
         {reels.map((reel, i) => {
           const channel = byKey.get(reel.channelKey);
           return (
@@ -349,6 +371,8 @@ function ReelsFeed({
               viewers={live.get(reel.channelKey)?.viewers ?? reel.viewers ?? null}
               near={Math.abs(i - current) <= 1}
               active={i === current}
+              settled={settled}
+              player={player}
               own={own}
             />
           );
@@ -420,6 +444,8 @@ function ReelItem({
   viewers,
   near,
   active,
+  settled,
+  player,
   own,
 }: {
   index: number;
@@ -431,6 +457,8 @@ function ReelItem({
   /** In view or next to it: its player is ready, the others show only their picture. */
   near: boolean;
   active: boolean;
+  settled: boolean;
+  player: React.RefObject<MediaPlayer | null>;
   own: OwnVolume;
 }) {
   const { clip } = reel;
@@ -462,18 +490,18 @@ function ReelItem({
       className="relative flex h-full snap-start snap-always items-center justify-center overflow-hidden [container-type:size]"
     >
       {clip.thumbnailUrl && (
-        <img
-          src={clip.thumbnailUrl}
-          alt=""
-          draggable={false}
-          className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-35 blur-3xl"
-        />
+        <div ref={holeClip} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <img src={clip.thumbnailUrl} alt="" draggable={false} className="size-full scale-110 object-cover opacity-35 blur-3xl" />
+        </div>
       )}
       {/* The bottom margin makes room for the clip's details under it, so the two are centred together. */}
       <div className="relative mb-16 aspect-video w-[min(calc(100cqw-360px),calc((100cqh-200px)*16/9),1280px)]">
-        <div className="relative size-full overflow-hidden rounded-2xl bg-black shadow-[0_30px_80px_-20px_rgb(0_0_0/0.8)] ring-1 ring-white/[0.08]">
+        <div
+          data-hole-path
+          className="relative size-full overflow-hidden rounded-2xl bg-black shadow-[0_30px_80px_-20px_rgb(0_0_0/0.8)] ring-1 ring-white/[0.08]"
+        >
           {near ? (
-            <ReelVideo reel={reel} kind={kind} active={active} own={own} />
+            <ReelVideo reel={reel} kind={kind} active={active} settled={settled} player={player} own={own} />
           ) : (
             clip.thumbnailUrl && <img src={clip.thumbnailUrl} alt="" draggable={false} className="size-full object-cover" />
           )}
@@ -575,175 +603,5 @@ function ReelAction({
       {/* A set width: the column never moves when a label changes or wraps. */}
       <span className="w-16 text-center text-2xs leading-tight font-medium text-mist">{label}</span>
     </button>
-  );
-}
-
-/** The clip's player: plays (from the start) while its reel is the one in view, with the reels' sound. Click pauses. */
-function ReelVideo({ reel, kind, active, own }: { reel: Reel; kind: FeedKind; active: boolean; own: OwnVolume }) {
-  const { src } = useClipSource(reel.clip);
-  const video = useRef<HTMLVideoElement>(null);
-  const progress = useRef<HTMLDivElement>(null);
-  const [paused, setPaused] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // The second it was left at, when this is the clip the viewer comes back to.
-  const [startAt] = useState(() => (resume[kind]?.clipId === reel.clip.id ? resume[kind].time : 0));
-
-  useEffect(() => {
-    const element = video.current;
-    if (!element || !src) return;
-    if (isMp4(src)) {
-      element.src = src;
-      if (startAt > 0) element.currentTime = startAt;
-      return () => {
-        element.removeAttribute("src");
-        element.load();
-      };
-    }
-    const hls = new Hls({ enableWorker: true, maxBufferLength: 20, ...(startAt > 0 && { startPosition: startAt }) });
-    let recoveries = 0;
-    hls.on(Events.ERROR, (_event, data) => {
-      if (!data.fatal) return;
-      if (data.type === ErrorTypes.MEDIA_ERROR && recoveries++ < 2) hls.recoverMediaError();
-      else setFailed(true);
-    });
-    hls.loadSource(src);
-    hls.attachMedia(element);
-    return () => hls.destroy();
-  }, [src, startAt]);
-
-  const silenced = usePlaybackStats((s) => s.silenced);
-  useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    element.volume = own.volume;
-    element.muted = own.muted || silenced;
-  }, [own.volume, own.muted, silenced]);
-
-  useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    if (active) {
-      setPaused(false);
-      void element.play().catch(() => undefined);
-    } else {
-      element.pause();
-      element.currentTime = 0;
-    }
-  }, [active, src]);
-
-  return (
-    <>
-      <video
-        ref={video}
-        loop
-        playsInline
-        poster={reel.clip.thumbnailUrl ?? undefined}
-        onTimeUpdate={(e) => {
-          const { currentTime, duration } = e.currentTarget;
-          if (progress.current && duration) progress.current.style.width = `${(currentTime / duration) * 100}%`;
-          // Past the first moment only: a clip that starts and stops at once while the feed scrolls back must not take the place.
-          if (active && currentTime > 0.5) resume[kind] = { clipId: reel.clip.id, time: currentTime };
-          // Watched for a moment: the feeds leave it out from their next refresh on.
-          if (active && currentTime > 3) markSeen(reel.clip.id);
-        }}
-        onClick={(e) => {
-          const element = e.currentTarget;
-          if (element.paused) void element.play().catch(() => undefined);
-          else element.pause();
-          setPaused(element.paused);
-        }}
-        className="size-full cursor-pointer object-cover"
-      />
-      {paused && (
-        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="flex size-16 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm">
-            <Play className="size-7 fill-current text-paper" />
-          </span>
-        </span>
-      )}
-      {failed && (
-        <span className="absolute inset-0 flex items-center justify-center bg-black/70 text-[0.8125rem] text-mist">
-          {t("This clip won't play.")}
-        </span>
-      )}
-      <SeekBar video={video} progress={progress} />
-    </>
-  );
-}
-
-/** The clip's timeline along the bottom edge: thicker under the pointer; a click or a drag moves the clip there. */
-function SeekBar({
-  video,
-  progress,
-}: {
-  video: React.RefObject<HTMLVideoElement | null>;
-  progress: React.RefObject<HTMLDivElement | null>;
-}) {
-  const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const track = useRef<HTMLDivElement>(null);
-  // Measured on the track, which sits inside the clip's rounded edge (the handle would be cut off on the very edge).
-  const at = (event: React.PointerEvent<HTMLDivElement>) => {
-    const box = (track.current ?? event.currentTarget).getBoundingClientRect();
-    const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-    return { fraction, x: event.clientX - box.left };
-  };
-  const seek = (event: React.PointerEvent<HTMLDivElement>) => {
-    const element = video.current;
-    if (!element?.duration) return;
-    const { fraction } = at(event);
-    element.currentTime = fraction * element.duration;
-    // The bar follows the pointer at once; the video's own time updates come a few times a second, and later while it seeks.
-    if (progress.current) progress.current.style.width = `${fraction * 100}%`;
-  };
-  return (
-    <div
-      role="slider"
-      aria-label={t("Seek")}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(video.current?.duration || 0)}
-      aria-valuenow={Math.round(video.current?.currentTime ?? 0)}
-      tabIndex={-1}
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        setDragging(true);
-        seek(event);
-      }}
-      onPointerUp={() => setDragging(false)}
-      onPointerCancel={() => setDragging(false)}
-      onPointerMove={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(event);
-        const { fraction, x } = at(event);
-        setHover({ x, time: fraction * (video.current?.duration || 0) });
-      }}
-      onPointerLeave={() => setHover(null)}
-      className="group/seek absolute inset-x-0 bottom-0 z-10 flex h-9 cursor-pointer touch-none items-end px-4 pb-3"
-    >
-      <div
-        ref={track}
-        className={cn(
-          "relative h-1 w-full rounded-full bg-white/25 transition-[height] duration-150 group-hover/seek:h-1.5",
-          dragging && "h-1.5",
-        )}
-      >
-        <div ref={progress} className="relative h-full w-0 rounded-full bg-signal">
-          {/* The handle at the playhead: shown under the pointer and while dragging. */}
-          <span
-            className={cn(
-              "absolute top-1/2 right-0 size-3.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-signal shadow-[0_0_0_3px_rgb(0_0_0/0.35)] transition-transform duration-150",
-              dragging ? "scale-110" : "scale-0 group-hover/seek:scale-100",
-            )}
-          />
-        </div>
-      </div>
-      {hover && (
-        <span
-          className="pointer-events-none absolute bottom-6 -translate-x-1/2 rounded-md bg-black/80 px-1.5 py-0.5 text-2xs font-medium text-paper tabular"
-          style={{ left: `calc(1rem + ${hover.x}px)` }}
-        >
-          {formatDuration(hover.time)}
-        </span>
-      )}
-    </div>
   );
 }

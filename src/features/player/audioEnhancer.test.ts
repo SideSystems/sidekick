@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { AUDIO_PRESETS, NO_CHANGE, SharedAudioLifecycle, audioValues, compressorFor, nativeAudioShape } from "./audioEnhancer";
+import {
+  AUDIO_PRESETS,
+  NO_CHANGE,
+  SharedAudioLifecycle,
+  audioTap,
+  audioValues,
+  compressorFor,
+  elementGain,
+  nativeAudioShape,
+} from "./audioEnhancer";
+
+vi.mock("@/lib/platform", async (importOriginal) => ({ ...(await importOriginal<object>()), platform: "linux" }));
 
 describe("audioValues", () => {
   it("takes a preset's own values and ignores the sliders", () => {
@@ -102,4 +113,84 @@ describe("nativeAudioShape", () => {
   it("is flat for no change", () => {
     expect(nativeAudioShape(NO_CHANGE)).toMatchObject({ bass: 0, treble: 0, threshold: 0, ratio: 1 });
   });
+});
+
+it("applies the element's volume itself only where WebKitGTK ignores it", () => {
+  expect(elementGain("linux", 0.36, false)).toBe(0.36);
+  expect(elementGain("linux", 0.36, true)).toBe(0);
+  expect(elementGain("windows", 0.36, false)).toBe(1);
+  expect(elementGain("windows", 0.36, true)).toBe(1);
+});
+
+it("keeps the sound path's volume on the element's for as long as the path is plugged in", () => {
+  vi.useFakeTimers();
+  const gains: Array<{ gain: { value: number } }> = [];
+  const node = () => ({
+    connect: (next: unknown) => next,
+    disconnect: () => undefined,
+    frequency: { value: 0 },
+    knee: { value: 0 },
+    attack: { value: 0 },
+    release: { value: 0 },
+    gain: { value: 1, setTargetAtTime: () => undefined },
+    threshold: { setTargetAtTime: () => undefined },
+    ratio: { setTargetAtTime: () => undefined },
+  });
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      createMediaElementSource = node;
+      createBiquadFilter = node;
+      createDynamicsCompressor = node;
+      resume = async () => undefined;
+      suspend = async () => undefined;
+      createGain() {
+        const made = node();
+        gains.push(made);
+        return made;
+      }
+    },
+  );
+  const listeners = new Set<() => void>();
+  const video = {
+    volume: 0.5,
+    muted: false,
+    paused: true,
+    isConnected: false,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  };
+  const change = (volume: number, muted: boolean) => {
+    Object.assign(video, { volume, muted });
+    listeners.forEach((listener) => listener());
+  };
+  try {
+    const element = video as unknown as HTMLVideoElement;
+    const tap = audioTap(element)!;
+    const volume = gains[gains.length - 1]!;
+    // A tap listens before the volume, so a muted player is still heard by song recognition.
+    expect(tap.output).not.toBe(volume);
+    expect(volume.gain.value).toBe(0.5);
+    change(0.2, false);
+    expect(volume.gain.value).toBe(0.2);
+    change(0.2, true);
+    expect(volume.gain.value).toBe(0);
+
+    tap.release();
+    vi.advanceTimersByTime(3_000);
+    expect(listeners.size).toBe(0);
+
+    // Changed while unplugged: plugging back in picks it up.
+    Object.assign(video, { volume: 0.8, muted: false });
+    audioTap(element);
+    audioTap(element);
+    expect(volume.gain.value).toBe(0.8);
+    expect(listeners.size).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });

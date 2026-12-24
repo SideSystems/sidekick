@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSettings, type Settings } from "@/features/settings/settings";
 import { t } from "@/i18n";
+import { platform, type Platform } from "@/lib/platform";
 import type { MpvEngine, NativeAudioShape } from "./mpvEngine";
 
 /** How a stream's sound is shaped: bass and treble in dB, and how hard loud parts are pulled towards quiet ones (0–1). */
@@ -82,7 +83,16 @@ export function compressorFor(values: AudioValues): CompressorSettings {
 
 const dbToGain = (db: number) => 10 ** (db / 20);
 
-/** One video's sound path: source → bass → treble → compressor → gain → speakers. A video can only be wired once. */
+/**
+ * The gain that stands in for the element's own volume and mute. Once a video is wired into Web Audio, WebKitGTK no longer applies
+ * them to what is heard; elsewhere the engine still does, and applying them twice would be too quiet.
+ */
+export function elementGain(p: Platform, volume: number, muted: boolean): number {
+  if (p !== "linux") return 1;
+  return muted ? 0 : volume;
+}
+
+/** One video's sound path: source → bass → treble → compressor → gain → volume → speakers. A video can only be wired once. */
 class Chain {
   private readonly source: MediaElementAudioSourceNode;
   private connected = false;
@@ -90,15 +100,16 @@ class Chain {
   private readonly treble: BiquadFilterNode;
   private readonly compressor: DynamicsCompressorNode;
   private readonly gain: GainNode;
+  private readonly volume: GainNode;
 
-  /** The last node before the speakers: what the viewer hears. */
+  /** The shaped sound before the player's volume: a tap here still hears a muted player. */
   get output(): AudioNode {
     return this.gain;
   }
 
   constructor(
     readonly context: AudioContext,
-    video: HTMLVideoElement,
+    private readonly video: HTMLVideoElement,
   ) {
     this.source = context.createMediaElementSource(video);
     this.bass = context.createBiquadFilter();
@@ -112,6 +123,7 @@ class Chain {
     this.compressor.attack.value = 0.01;
     this.compressor.release.value = 0.25;
     this.gain = context.createGain();
+    this.volume = context.createGain();
     this.connect();
   }
 
@@ -119,14 +131,27 @@ class Chain {
   connect(): void {
     if (this.connected) return;
     this.connected = true;
-    this.source.connect(this.bass).connect(this.treble).connect(this.compressor).connect(this.gain).connect(this.context.destination);
+    this.source
+      .connect(this.bass)
+      .connect(this.treble)
+      .connect(this.compressor)
+      .connect(this.gain)
+      .connect(this.volume)
+      .connect(this.context.destination);
+    this.video.addEventListener("volumechange", this.followVolume);
+    this.followVolume();
   }
+
+  private readonly followVolume = (): void => {
+    this.volume.gain.value = elementGain(platform, this.video.volume, this.video.muted);
+  };
 
   /** Unplugs every node so the audio graph no longer roots the (removed) video and stops running its DSP. */
   disconnect(): void {
     if (!this.connected) return;
     this.connected = false;
-    for (const node of [this.source, this.bass, this.treble, this.compressor, this.gain]) {
+    this.video.removeEventListener("volumechange", this.followVolume);
+    for (const node of [this.source, this.bass, this.treble, this.compressor, this.gain, this.volume]) {
       try {
         node.disconnect();
       } catch {
@@ -214,8 +239,8 @@ function chainFor(video: HTMLVideoElement): Chain | null {
 }
 
 /**
- * Where to listen to what a video plays, for engines whose `captureStream` is missing: its sound path's context and final node.
- * The path is made if the enhancer has not yet (with no change to the sound), and is shared with playback, so a tap must only
+ * Where to listen to what a video plays, for engines whose `captureStream` is missing: its sound path's context and last node before the
+ * player's volume. The path is made if the enhancer has not yet (with no change to the sound), and is shared with playback, so a tap must only
  * connect from `output`, never alter or close them.
  */
 export function audioTap(video: HTMLVideoElement): { context: AudioContext; output: AudioNode; release(): void } | null {

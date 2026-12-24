@@ -6,6 +6,7 @@ mod browser;
 mod cache_reset;
 mod clip_download;
 mod emote_cache;
+mod detailed_log;
 mod diagnostics;
 #[cfg(windows)]
 mod fullscreen_fix;
@@ -423,6 +424,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            detailed_log::init(app.handle());
             // Decides the video backend here, on the main thread: the first main window may be built on another one.
             #[cfg(target_os = "linux")]
             let _ = native_player::backend::wants_transparent_window();
@@ -608,6 +610,8 @@ pub fn run() {
             updater::update_install,
             updater::nightly_install,
             diagnostics::perf_log_enabled,
+            detailed_log::detailed_log_status,
+            detailed_log::detailed_log_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building SideKick")

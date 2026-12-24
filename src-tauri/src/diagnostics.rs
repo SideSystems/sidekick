@@ -47,7 +47,10 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .clear_targets()
         .targets(targets)
         .level(level)
-        // Our own crates log at the chosen level; the HTTP and websocket stacks are chatty below warn.
+        // Our own lines may go down to debug; `detailed_log` sets the global maximum that lets them through.
+        .level_for(env!("CARGO_CRATE_NAME"), log::LevelFilter::Debug)
+        .level_for("webview", log::LevelFilter::Debug)
+        // The HTTP and websocket stacks are chatty below warn.
         .level_for("hyper_util", log::LevelFilter::Warn)
         .level_for("reqwest", log::LevelFilter::Warn)
         .level_for("keyring", log::LevelFilter::Warn)
@@ -148,16 +151,15 @@ fn build_report<R: Runtime>(app: &AppHandle<R>) -> AppResult<String> {
     )))
 }
 
-/// The report as text, for the clipboard.
-/// Whether a value of `SIDEKICK_PERF_LOG` turns the repaint log on: anything but empty or `0`.
-pub fn perf_log_from(value: Option<&str>) -> bool {
+/// Whether an environment variable's value turns something on: anything but empty or `0`.
+pub fn env_flag_on(value: Option<&str>) -> bool {
     matches!(value.map(str::trim), Some(v) if !v.is_empty() && v != "0")
 }
 
-/// `SIDEKICK_PERF_LOG=1`: every 5 s the log says what repaints, the page side (`startPerfLog` in `perfProbe.ts`) and
+/// Detailed logging or `SIDEKICK_PERF_LOG=1`: every 5 s the log says what repaints, the page side (`startPerfLog` in `perfProbe.ts`) and
 /// the window side (WebView draws and video renders, Linux).
 pub fn perf_log() -> bool {
-    perf_log_from(std::env::var("SIDEKICK_PERF_LOG").ok().as_deref())
+    crate::detailed_log::at_start() || env_flag_on(std::env::var("SIDEKICK_PERF_LOG").ok().as_deref())
 }
 
 #[tauri::command]
@@ -165,6 +167,7 @@ pub fn perf_log_enabled() -> bool {
     perf_log()
 }
 
+/// The report as text, for the clipboard.
 #[tauri::command]
 pub fn diagnostics_report<R: Runtime>(app: AppHandle<R>) -> AppResult<String> {
     build_report(&app)
@@ -203,13 +206,14 @@ pub fn log_frontend(level: String, message: String) {
     match level.as_str() {
         "error" => log::error!(target: "webview", "{message}"),
         "warn" => log::warn!(target: "webview", "{message}"),
+        "debug" => log::debug!(target: "webview", "{message}"),
         _ => log::info!(target: "webview", "{message}"),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{perf_log_from, redact, time_stamp};
+    use super::{env_flag_on, redact, time_stamp};
 
     #[test]
     fn masks_bearer_tokens() {
@@ -238,11 +242,11 @@ mod tests {
     }
 
     #[test]
-    fn perf_log_turns_on_with_any_value_but_zero() {
-        assert!(perf_log_from(Some("1")));
-        assert!(perf_log_from(Some("yes")));
-        assert!(!perf_log_from(Some("0")));
-        assert!(!perf_log_from(Some(" ")));
-        assert!(!perf_log_from(None));
+    fn a_flag_turns_on_with_any_value_but_zero() {
+        assert!(env_flag_on(Some("1")));
+        assert!(env_flag_on(Some("yes")));
+        assert!(!env_flag_on(Some("0")));
+        assert!(!env_flag_on(Some(" ")));
+        assert!(!env_flag_on(None));
     }
 }

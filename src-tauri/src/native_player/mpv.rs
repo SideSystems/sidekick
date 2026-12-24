@@ -157,6 +157,17 @@ pub fn redact_mpv_line(line: &str) -> String {
     crate::diagnostics::redact(&line)
 }
 
+/// How much mpv tells us. "info" rather than "warn": the hwdec choice and the stream/demuxer opening are logged at info,
+/// and those are what a playback report needs. "v" adds the GPU, the driver and the decoder's reasons; it is not per frame
+/// (278 lines for 10 s of 60 fps video), which "debug" would be.
+fn mpv_log_request(detailed: bool) -> &'static CStr {
+    if detailed {
+        c"v"
+    } else {
+        c"info"
+    }
+}
+
 fn log_level(level: &str) -> log::Level {
     match level {
         "fatal" | "error" => log::Level::Error,
@@ -294,10 +305,8 @@ impl MpvSession {
                 ));
             }
         }
-        // "info" rather than "warn": the hwdec choice and the stream/demuxer opening are logged at info, and those
-        // are what a playback report needs; "v" would flood the log with per-frame noise.
         // SAFETY: valid handle, NUL-terminated literal.
-        unsafe { (lib.mpv_request_log_messages)(raw, c"info".as_ptr()) };
+        unsafe { (lib.mpv_request_log_messages)(raw, mpv_log_request(crate::detailed_log::on()).as_ptr()) };
         // SAFETY: valid handle.
         let rc = unsafe { (lib.mpv_initialize)(raw) };
         if rc < 0 {
@@ -570,6 +579,12 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mpv_is_verbose_only_with_detailed_logging() {
+        assert_eq!(mpv_log_request(false), c"info");
+        assert_eq!(mpv_log_request(true), c"v");
+    }
 
     #[test]
     fn dropping_the_last_session_inside_its_state_callback_destroys_the_core() {

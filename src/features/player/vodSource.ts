@@ -1,5 +1,6 @@
 import type { HlsConfig, Loader, LoaderCallbacks, LoaderConfiguration, LoaderContext, LoaderStats } from "hls.js";
 import { call } from "@/lib/ipc";
+import { MasterViaIpcLoader } from "./manifestLoader";
 
 /** A source that plays as a plain file (a Twitch clip's mp4) rather than through hls.js. */
 export function isMp4(src: string): boolean {
@@ -15,6 +16,16 @@ export function isTwitchVod(src: string): boolean {
   try {
     const url = new URL(src);
     return url.hostname === "usher.ttvnw.net" && url.pathname.startsWith("/vod/");
+  } catch {
+    return false;
+  }
+}
+
+/** Kick's signed manifest of a recording. It sends no CORS headers for `tauri://localhost`, the app's origin on Linux and macOS. */
+export function isKickSignedVod(src: string): boolean {
+  try {
+    const url = new URL(src);
+    return url.hostname === "web.kick.com" && url.pathname === "/api/v1/stream/manifest.m3u8";
   } catch {
     return false;
   }
@@ -73,7 +84,12 @@ class NativeVodLoader implements Loader<LoaderContext> {
   }
 }
 
-/** hls.js settings a source needs beyond the defaults: a Twitch past broadcast loads everything natively. */
+/**
+ * hls.js settings a source needs beyond the defaults: a Twitch past broadcast loads everything natively,
+ * a signed Kick recording only its master (its playlists and segments allow any origin).
+ */
 export function vodLoaderConfig(src: string): Partial<HlsConfig> {
-  return isTwitchVod(src) ? { loader: NativeVodLoader as unknown as HlsConfig["loader"] } : {};
+  if (isTwitchVod(src)) return { loader: NativeVodLoader as unknown as HlsConfig["loader"] };
+  if (isKickSignedVod(src)) return { pLoader: MasterViaIpcLoader as unknown as HlsConfig["pLoader"], lowLatencyMode: false };
+  return {};
 }

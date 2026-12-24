@@ -1639,9 +1639,23 @@ pub(crate) fn validate_playlist_url(raw: &str) -> AppResult<reqwest::Url> {
     }
 }
 
+/// Kick's signed manifest of a recording. It allows CORS for some origins, but not for `tauri://localhost` (Linux, macOS).
+/// Not in [`validate_playlist_url`]: the native player shares that one, and must go without this manifest,
+/// whose variants are on a host it does not load from.
+fn is_signed_recording(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("web.kick.com")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.path() == "/api/v1/stream/manifest.m3u8"
+}
+
 #[tauri::command]
 pub async fn fetch_master_playlist(state: State<'_, AppState>, url: String) -> AppResult<String> {
-    let url = validate_playlist_url(&url)?;
+    let url = match reqwest::Url::parse(&url) {
+        Ok(parsed) if is_signed_recording(&parsed) => parsed,
+        _ => validate_playlist_url(&url)?,
+    };
     let response = state.http.get(url).send().await?;
     let status = response.status();
     if !status.is_success() {
@@ -1685,6 +1699,21 @@ mod tests {
         assert!(ok("https://evil.stream.kick.com/a/media/hls/master.m3u8").is_err());
         assert!(ok("https://stream.kick.com.evil.com/a/media/hls/master.m3u8").is_err());
         assert!(ok("http://stream.kick.com/a/media/hls/master.m3u8").is_err());
+    }
+
+    #[test]
+    fn signed_recording_manifests_are_fetched_but_are_no_stream_url() {
+        use super::{is_signed_recording, validate_playlist_url};
+        let ok = |raw: &str| is_signed_recording(&reqwest::Url::parse(raw).unwrap());
+        let signed = "https://web.kick.com/api/v1/stream/manifest.m3u8?init=abc";
+        assert!(ok(signed));
+        // The native player goes without it: its variants are on another host.
+        assert!(validate_playlist_url(signed).is_err());
+        assert!(!ok("http://web.kick.com/api/v1/stream/manifest.m3u8"));
+        assert!(!ok("https://web.kick.com:8443/api/v1/stream/manifest.m3u8"));
+        assert!(!ok("https://user@web.kick.com/api/v1/stream/manifest.m3u8"));
+        assert!(!ok("https://web.kick.com/api/v1/stream/other.m3u8"));
+        assert!(!ok("https://web.kick.com.evil.com/api/v1/stream/manifest.m3u8"));
     }
 
     #[test]

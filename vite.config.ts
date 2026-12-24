@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -28,6 +28,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Delta keeps other checkouts of this repository there. Anchored at the root: a checkout that lies under .delta/ runs its own tests.
+    exclude: [...configDefaults.exclude, ".delta/**"],
     setupFiles: ["./src/i18n/testSetup.ts"],
   },
 });

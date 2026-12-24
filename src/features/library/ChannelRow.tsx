@@ -5,7 +5,7 @@ import { Link } from "wouter";
 import { Avatar } from "@/components/Avatar";
 import { LivePill, ViewerCount } from "@/components/LiveSignal";
 import type { LiveStream } from "@/kick/types";
-import type { ChannelIdentity } from "./library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { usePrefetchChannel } from "@/features/channel/prefetchChannel";
 import { t } from "@/i18n";
 

@@ -1,11 +1,8 @@
-import { useEffect } from "react";
 import { z } from "zod";
-import type { ChannelIdentity } from "@/features/library/library";
-import { clearTwitchSynced, setTwitchSynced } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { getTwitchUsers } from "./live";
-import { helix, useTwitchSession } from "./session";
+import { helix } from "./session";
 
-const SYNC_EVERY_MS = 10 * 60_000;
 /** A guard against a cursor that never ends: 50 pages of 100. */
 const MAX_PAGES = 50;
 
@@ -40,26 +37,4 @@ export async function getTwitchFollows(userId: string): Promise<ChannelIdentity[
     (await getTwitchUsers(follows.map((f) => f.slug)).catch(() => ({ identities: [] }))).identities.map((i) => [i.slug, i.avatarUrl]),
   );
   return follows.map((f) => ({ ...f, avatarUrl: avatars.get(f.slug) ?? null }));
-}
-
-/** Keeps the library's Twitch mirror in step with the account while signed in; drops it when the user signs out. */
-export function useTwitchFollowSync(): void {
-  const session = useTwitchSession();
-  const userId = session.phase === "signed-in" ? session.userId : null;
-
-  useEffect(() => {
-    if (!userId) return;
-    const sync = () => void getTwitchFollows(userId).then(setTwitchSynced, () => undefined);
-    sync();
-    const timer = setInterval(sync, SYNC_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [userId]);
-
-  useEffect(
-    () =>
-      useTwitchSession.subscribe((now, before) => {
-        if (before.phase === "signed-in" && now.phase === "signed-out") clearTwitchSynced();
-      }),
-    [],
-  );
 }

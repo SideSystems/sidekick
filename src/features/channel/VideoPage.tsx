@@ -17,7 +17,7 @@ import { VodChat } from "./VodChat";
 import { useRecordingMenu } from "./recordingMenu";
 import { VideoRow } from "./recordingParts";
 import { leftLiveAt } from "@/features/player/resumePosition";
-import { useChannelIdentity } from "@/platforms/useChannelIdentity";
+import { useChannelIdentity } from "@/features/channel/useChannelIdentity";
 import { useQuery } from "@tanstack/react-query";
 import { channelHref, isKickKey } from "@/lib/channelKey";
 import { getTwitchVideo, SUB_ONLY } from "@/platforms/twitch/media";

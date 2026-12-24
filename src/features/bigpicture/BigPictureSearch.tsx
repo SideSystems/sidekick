@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Search as SearchIcon, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { LivePill } from "@/components/LiveSignal";
-import { StreamCardSkeleton, StreamCardView } from "@/components/StreamCardView";
+import { StreamCardSkeleton, StreamCardView } from "@/features/channel/StreamCardView";
 import { KEY_BASE, KEY_NEUTRAL } from "@/components/buttonStyles";
 import { cn } from "@/lib/cn";
 import { setPaletteOpen } from "@/app/ui";

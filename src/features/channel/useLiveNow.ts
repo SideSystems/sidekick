@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/session";
 import { CHANNEL_REFRESH_MS, channelQuery } from "@/features/channel/useChannel";
 import { parseChannelKey } from "@/lib/channelKey";
-import { useTwitchChannel } from "./twitch/channel";
+import { useTwitchChannel } from "@/platforms/twitch/channel";
 
 /** Whether the channel is live now, on any platform (takes a channel key), and how many watch; kept fresh while shown. */
 export function useLiveNow(key: string): { viewers: number } | null {

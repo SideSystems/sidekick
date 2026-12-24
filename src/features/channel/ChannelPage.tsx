@@ -19,7 +19,7 @@ import { updateSettings, useSettings } from "@/features/settings/settings";
 import { PanelRightOpen } from "lucide-react";
 import { barButtonClass } from "@/components/Popover";
 import { WindowControls } from "@/app/WindowControls";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { ChannelInfoDialog } from "@/features/bigpicture/ChannelInfoDialog";
 import { CHAT_BELOW_PAGE, useChatBelow, useChatResize } from "./chatResize";
 import { ChannelHeader } from "./ChannelHeader";

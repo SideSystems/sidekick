@@ -1,0 +1,20 @@
+export const texts: Readonly<Record<string, string>> = {
+  Upcoming: "Chystané",
+  "Featured events": "Doporučené eventy",
+  "Open event": "Otevřít event",
+  "Launches, RP servers and tournaments: everyone taking part, in one place.":
+    "Launche, RP servery a turnaje: všichni zúčastnění na jednom místě.",
+  "No event is live right now.": "Teď neběží žádný event.",
+  "Nothing announced yet.": "Zatím nic ohlášeno.",
+  "No event called “{slug}”": "Žádný event „{slug}“",
+  "It may have ended or been renamed. See all events.": "Možná skončil nebo byl přejmenován. Podívej se na všechny eventy.",
+  "{count} channels": "{count} kanál|{count} kanály|{count} kanálů",
+  "{count} channels live": "{count} kanál živě|{count} kanály živě|{count} kanálů živě",
+  "Starts {when}": "Začíná {when}",
+  Starts: "Začíná",
+  "Starts in {time}": "Začíná za {time}",
+  "Starting soon": "Brzy začne",
+  "Organised by {name}": "Pořádá {name}",
+  "Live stage": "Živá scéna",
+  "Top clips": "Nejlepší klipy",
+};

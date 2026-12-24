@@ -25,7 +25,7 @@ import { t } from "@/i18n";
 import { countClip } from "@/features/wrapped/activity";
 import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
 import { isTwitchClipId, twitchClipUrl } from "@/platforms/twitch/media";
-import { useLiveNow } from "@/platforms/useLiveNow";
+import { useLiveNow } from "@/features/channel/useLiveNow";
 
 const MENU_ITEM =
   "flex w-full items-center justify-between px-3 py-2 text-left text-[0.8125rem] text-paper transition-colors hover:bg-hover";

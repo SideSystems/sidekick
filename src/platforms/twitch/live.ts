@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LiveStream } from "@/kick/types";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { twitchCategorySlug } from "./directory";
 import { twitchGql } from "./gql";
 

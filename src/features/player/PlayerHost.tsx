@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { channelHref } from "@/lib/channelKey";
 import { usePlaybackSource } from "./playbackSource";
-import { useChannelIdentity } from "@/platforms/useChannelIdentity";
+import { useChannelIdentity } from "@/features/channel/useChannelIdentity";
 import { createPortal } from "react-dom";
 import { Maximize2, VolumeX } from "lucide-react";
 import { Pause } from "@/components/animate-ui/icons/pause";

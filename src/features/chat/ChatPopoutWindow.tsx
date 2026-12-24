@@ -1,5 +1,5 @@
 import { Router } from "wouter";
-import { useChannelIdentity } from "@/platforms/useChannelIdentity";
+import { useChannelIdentity } from "@/features/channel/useChannelIdentity";
 import { useHashLocation } from "wouter/use-hash-location";
 import { SettingsDialog } from "@/features/settings/SettingsDialog";
 import { usePartnersSync } from "@/features/partners/partners";

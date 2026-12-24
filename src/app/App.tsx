@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
 import { ErrorScene } from "@/components/ErrorScene";
-import { TooltipLayer } from "@/components/TooltipLayer";
+import { TooltipLayer } from "./TooltipLayer";
 import { describeError, toKickError } from "@/kick/errors";
 import { bootSession, handleUnauthorized, useSession } from "@/features/auth/session";
 import { loadKickLoginAvailable, loadKickSession, markKickSessionExpired } from "@/features/auth/kickSession";

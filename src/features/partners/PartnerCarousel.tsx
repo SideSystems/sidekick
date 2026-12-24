@@ -3,7 +3,7 @@ import { Avatar } from "@/components/Avatar";
 import { Carousel } from "@/components/Carousel";
 import { SectionLabel } from "@/components/Notice";
 import { SeeAll } from "@/components/SeeAll";
-import { StreamCardView } from "@/components/StreamCardView";
+import { StreamCardView } from "@/features/channel/StreamCardView";
 import { usePrefetchChannel } from "@/features/channel/prefetchChannel";
 import { channelHref } from "@/lib/channelKey";
 import { t } from "@/i18n";

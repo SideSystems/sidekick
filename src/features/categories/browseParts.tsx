@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
-import { StreamCardSkeleton, StreamCardView } from "@/components/StreamCardView";
+import { StreamCardSkeleton, StreamCardView } from "@/features/channel/StreamCardView";
 import { cn } from "@/lib/cn";
 import { describeError } from "@/kick/errors";
 import { FEATURED_LANGUAGES } from "@/kick/unofficial/featured";

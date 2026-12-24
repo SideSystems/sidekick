@@ -1,0 +1,283 @@
+export const texts: Readonly<Record<string, string>> = {
+  ". Its redirect URL must be:": ". Jeho redirect URL musí být:",
+  "3D drum": "3D buben",
+  "3D drum: the cards spin on a drum in 3D, with light, sparks and a shockwave. Simple: the flat reel, lighter on slower computers.":
+    "3D buben: karty se točí na 3D bubnu se světlem, jiskrami a rázovou vlnou. Jednoduché: plochý pás, šetrnější k pomalejším počítačům.",
+  "A big gift: the count rises to 50, with the most confetti and recipients as chips":
+    "Velký dar: počet vyroste na 50, s nejvíc konfetami a příjemci jako štítky",
+  "A desktop app for watching Kick: its own player, live chat, follows and notifications. Not affiliated with Kick.":
+    "Desktopová aplikace pro sledování Kicku: vlastní přehrávač, živý chat, sledované kanály a upozornění. Není spojená s Kickem.",
+  "A gift of 100 KICKs, with a message (needs Kicks gifts in chat on)": "Dar 100 KICKů se zprávou (vyžaduje zapnuté dary Kicků v chatu)",
+  "A huge gift: the most confetti, in the gift's colour (needs Kicks gifts in chat on)":
+    "Obrovský dar: nejvíc konfet v barvě daru (vyžaduje zapnuté dary Kicků v chatu)",
+  "A channel or a video that does not exist": "Kanál nebo video, které neexistuje",
+  "A long-time subscriber: amber ring and the biggest resub confetti":
+    "Dlouholetý předplatitel: oranžový kroužek a největší konfety za resub",
+  "A question each time: in the window or fullscreen. Off opens it the way set below.":
+    "Pokaždé se zeptá: v okně, nebo na celou obrazovku. Vypnuto otevře způsobem nastaveným níže.",
+  "A resub for 12 months, with the subscriber's message": "Resub na 12 měsíců se zprávou předplatitele",
+  "A very big test gift, nothing was sent": "Velmi velký testovací dar, nic nebylo odesláno",
+  "A viewer redeems a reward with their own input": "Divák uplatní odměnu s vlastním textem",
+  "About SideKick": "O aplikaci SideKick",
+  "Add a highlight word": "Přidat zvýrazněné slovo",
+  "Add a word": "Přidat slovo",
+  "Add a word and press Enter": "Napiš slovo a stiskni Enter",
+  Advanced: "Pokročilé",
+  "Another channel raids in with 1,234 viewers: the card with its count-up and confetti":
+    "Jiný kanál posílá raid s 1 234 diváky: karta s počítadlem a konfetami",
+  "Another one": "Další",
+  Appearance: "Vzhled",
+  "Ask how to open it": "Zeptat se, jak ho otevřít",
+  "Automatic updates, and what changed in each version.": "Automatické aktualizace a co se změnilo v jednotlivých verzích.",
+  "Back to the built-in app": "Zpět na vestavěnou aplikaci",
+  "Big Picture takes the window fullscreen. Off keeps it in its window, with the same look.":
+    "Big Picture zaplní celou obrazovku. Vypnuto ho nechá v okně, se stejným vzhledem.",
+  "Big tiles, arrow keys to move, Enter to open. The regular layout stays as it is. Ctrl+Shift+B switches it on and off.":
+    "Velké dlaždice, pohyb šipkami, Enter otevře. Běžné rozložení zůstává, jak je. Ctrl+Shift+B ho zapíná a vypíná.",
+  "Captions: big lines, the message you are on is marked. Detail panel: compact lines, the message you are on is read large below.":
+    "Titulky: velké řádky, zpráva, na které jsi, je označená. Detailní panel: kompaktní řádky, zpráva, na které jsi, se čte velká dole.",
+  "Close preview": "Zavřít náhled",
+  "Connected app": "Připojená aplikace",
+  "Control bar": "Ovládací panel",
+  "Copy all": "Zkopírovat vše",
+  "Crash page": "Stránka s pádem",
+  "Crash the app": "Shodit aplikaci",
+  "Delete copypasta": "Smazat copypastu",
+  "Detail panel": "Detailní panel",
+  Developer: "Vývojář",
+  "Developer app": "Vývojářská aplikace",
+  Disc: "Disk",
+  "Disc: a spinning record with a ring that fills as the song goes. Minimal: the cover and the words, with a thin line under them.":
+    "Disk: točící se deska s kroužkem, který se plní s postupem písně. Minimální: obal a text s tenkou linkou pod nimi.",
+  "Disconnect app": "Odpojit aplikaci",
+  "Drag it anywhere and it snaps to the nearest corner · resize it from its inner corner":
+    "Přetáhni ho kamkoli a přichytí se k nejbližšímu rohu · velikost změníš z vnitřního rohu",
+  "Edit copypasta": "Upravit copypastu",
+  "Error page preview": "Náhled chybové stránky",
+  "Error pages": "Chybové stránky",
+  "Everything, like browser zoom · Ctrl + / Ctrl − / Ctrl 0": "Všechno, jako zoom prohlížeče · Ctrl + / Ctrl − / Ctrl 0",
+  "Favorites are the channels you starred. Applies to go-live alerts only.":
+    "Oblíbené jsou kanály, které jsi označil hvězdičkou. Týká se jen upozornění na začátek vysílání.",
+  "Fill the whole screen": "Vyplnit celou obrazovku",
+  "Fit shows the whole picture. Zoom crops the edges to fill the area. Fill stretches the picture to the area. Also a button in the player.":
+    "Přizpůsobit ukáže celý obraz. Zoom ořízne okraje, aby vyplnil plochu. Vyplnit roztáhne obraz na plochu. Je i tlačítkem v přehrávači.",
+  "Five subs gifted at once: the card and a line for each": "Pět subů darovaných najednou: karta a řádek pro každý",
+  Floating: "Plovoucí",
+  "Floating song: side": "Plovoucí píseň: strana",
+  "Floating: above the timeline, and in the corner when the controls hide. Top bar: with the channel. Control bar: among the buttons at the bottom. Needs the streamer to have Spotify connected.":
+    "Plovoucí: nad časovou osou a v rohu, když se skryje ovládání. Horní lišta: u kanálu. Ovládací panel: mezi tlačítky dole. Streamer musí mít připojené Spotify.",
+  "Follows aren't synced — this sign-in didn't include kick.com. Sign in again to sync them.":
+    "Sledované se nesynchronizují, toto přihlášení nezahrnovalo kick.com. Přihlas se znovu.",
+  "Follows sync with your Kick account.": "Sledované se synchronizují s tvým účtem Kicku.",
+  "For streamers who connected their Spotify. Record: a spinning record beside the buttons. Pill: among the stream's tags.":
+    "Pro streamery, kteří připojili Spotify. Deska: točící se deska vedle tlačítek. Štítek: mezi tagy streamu.",
+  "Full speed above": "Plná rychlost nad",
+  General: "Obecné",
+  "Gifted subscription": "Darovaný sub",
+  "Gifted subscriptions to the community": "Darované suby komunitě",
+  "Gifted subscriptions, 50 at once": "Darované suby, 50 najednou",
+  "Go-live alert": "Upozornění na začátek vysílání",
+  "Go-live alert, no picture at all": "Upozornění na začátek vysílání, bez obrázku",
+  "Go-live alert, picture fails to load": "Upozornění na začátek vysílání, obrázek se nenačte",
+  Hidden: "Skryté",
+  "Hidden in the tray, nothing plays or draws, and go-live alerts still arrive. Ask shows the question each time.":
+    "Skryté v liště, nic nehraje ani nekreslí a upozornění na začátek vysílání dál chodí. Zeptat se ukáže otázku pokaždé.",
+  "Hide it": "Skrýt",
+  "How this app connects to Kick": "Jak se tato aplikace připojuje ke Kicku",
+  "Channel points reward": "Odměna za body kanálu",
+  "Chat style": "Styl chatu",
+  "Chat text size": "Velikost textu chatu",
+  "In chat": "V chatu",
+  "Just subscribed, hi chat!": "Právě jsem si předplatil, ahoj chate!",
+  "Keep watching in a mini player": "Dál sledovat v mini přehrávači",
+  "Keyboard-driven layout for the couch": "Rozložení ovládané klávesnicí pro gauč",
+  "Kick account": "Účet Kicku",
+  "Kick public API": "Veřejné API Kicku",
+  "Kick web app API (undocumented)": "API webové aplikace Kicku (nezdokumentované)",
+  "Kick website API with kick.com sign-in (undocumented)": "API webu Kicku s přihlášením na kick.com (nezdokumentované)",
+  "Kick website chat connection (undocumented)": "Připojení k chatu webu Kicku (nezdokumentované)",
+  "Kicks gift": "Dar Kicků",
+  "Kicks gift, 5,000 KICKs": "Dar Kicků, 5 000 KICKů",
+  "Logs and diagnostics": "Logy a diagnostika",
+  "Logs and diagnostics, to attach when something breaks, test events and update previews to see how alerts look, and the error pages.":
+    "Logy a diagnostika k přiložení, když se něco rozbije, testovací události a náhledy aktualizací, jak vypadají upozornění, a chybové stránky.",
+  "Makes the app crash on purpose, to test the page and the report. Try again brings it back.":
+    "Schválně shodí aplikaci, aby šla vyzkoušet stránka a hlášení. Zkusit znovu ji vrátí.",
+  "Max 720p, no mini player": "Nejvýš 720p, bez mini přehrávače",
+  "Messages with any of these whole words get an amber mark. Your own messages never do.":
+    "Zprávy s kterýmkoli z těchto celých slov dostanou oranžovou značku. Tvé vlastní zprávy nikdy.",
+  "Messages, typing, emotes, highlights, your lists and moderation.": "Zprávy, psaní, emoty, zvýraznění, tvé seznamy a moderace.",
+  "Name (optional, shown on the chip)": "Název (nepovinný, ukáže se na štítku)",
+  "New subscription": "Nové předplatné",
+  "No channel called “test”. Check the spelling, or search with Ctrl+K.":
+    "Žádný kanál s názvem „test“. Zkontroluj překlep, nebo hledej přes Ctrl+K.",
+  "No settings match.": "Žádné nastavení neodpovídá.",
+  "Not-found page": "Stránka nenalezena",
+  "Notification sound": "Zvuk upozornění",
+  "One sub gifted to a viewer": "Jeden sub darovaný divákovi",
+  "Only the text, on top of the UI scale": "Jen text, navíc k měřítku rozhraní",
+  "Open a channel to use its emotes": "Otevři kanál, abys mohl použít jeho emoty",
+  "Open a channel's chat to try these.": "Otevři chat kanálu a vyzkoušej to.",
+  "Opening animation": "Animace otevírání",
+  "Opens the pages as they look when something goes wrong. Nothing is logged or sent.":
+    "Otevře stránky tak, jak vypadají, když se něco pokazí. Nic se nezaznamenává ani neodesílá.",
+  "Paste from clipboard": "Vložit ze schránky",
+  Performance: "Výkon",
+  Pill: "Štítek",
+  "Pin above the message box": "Připnout nad pole zprávy",
+  "Pinned copypastas appear above the message box: click to send, Shift+click to edit before sending. Drag to reorder. Write":
+    "Připnuté copypasty se ukazují nad polem zprávy: klik je odešle, Shift+klik je před odesláním upraví. Pořadí změníš tažením. Napiš",
+  "Play {v1}": "Přehrát {v1}",
+  "Play something nice": "Pusť něco hezkého",
+  "Play the typing sound": "Přehrát zvuk psaní",
+  Playback: "Přehrávání",
+  "Playback, performance, the mini player, latency and audio only.": "Přehrávání, výkon, mini přehrávač, latence a jen zvuk.",
+  "Played by {os} with a notification shown while the app is in the background. Use Test to hear it.":
+    "Přehraje ho {os} s upozorněním, když je aplikace na pozadí. Tlačítkem Test ho uslyšíš.",
+  "Position and size": "Pozice a velikost",
+  Previews: "Náhledy",
+  "Puts a made-up event into the chat you have open, in the event style you chose (Settings → Chat). Nothing is sent to Kick and nothing is charged.":
+    "Vloží vymyšlenou událost do otevřeného chatu ve zvoleném stylu událostí (Nastavení → Chat). Nic se neposílá Kicku a nic se neúčtuje.",
+  "Reading chat": "Čtení chatu",
+  "Real crash": "Skutečný pád",
+  "Reconnecting to your Kick session…": "Znovu se připojuji k tvé relaci Kicku…",
+  Record: "Deska",
+  "Remove {word}": "Odebrat {word}",
+  "Replace app": "Nahradit aplikaci",
+  Resubscription: "Resub",
+  "Resubscription, 36 months": "Resub, 36 měsíců",
+  "Run the first-time tour again": "Spustit úvodní prohlídku znovu",
+  "Save copypasta": "Uložit copypastu",
+  "Save changes": "Uložit změny",
+  "Search results": "Výsledky hledání",
+  "Search settings": "Hledat v nastavení",
+  "Send test": "Poslat test",
+  "Setup tour": "Úvodní prohlídka",
+  "Show all, one after another": "Zobrazit vše, jedno po druhém",
+  "Show it": "Zobrazit",
+  "Shows a made-up song in the player you have open, so you can see where it goes. Not saved.":
+    "Ukáže vymyšlenou písničku v otevřeném přehrávači, abys viděl, kam patří. Neukládá se.",
+  "Shows the alert in the app and in Windows, with the sound you chose":
+    "Ukáže upozornění v aplikaci i ve Windows se zvukem, který sis vybral",
+  "Sign in to chat and sync your follows. Watching works without an account.":
+    "Přihlas se, abys mohl psát a synchronizovat sledované. Sledování funguje i bez účtu.",
+  "Sign in with your web browser instead (chat only, follows won't sync)":
+    "Místo toho se přihlásit přes webový prohlížeč (jen chat, sledované se nesynchronizují)",
+  "Signing in opens kick.com in an app window (Google sign-in works there). The kick.com session that syncs your follows is kept in Windows Credential Manager and gives this app full access to your account.":
+    "Přihlášení otevře kick.com v okně aplikace (přihlášení přes Google tam funguje). Relace kick.com, která synchronizuje sledované, je uložená ve Správci pověření Windows a dává této aplikaci plný přístup k tvému účtu.",
+  Simple: "Jednoduché",
+  "Size of the app, the tray, notifications and keys.": "Velikost aplikace, lišta, upozornění a klávesy.",
+  "Someone subscribes, with a message": "Někdo si předplatí, se zprávou",
+  "Song request": "Žádost o písničku",
+  "Song the streamer is playing": "Písnička, kterou streamer hraje",
+  "Song: look": "Písnička: vzhled",
+  "Sound in previews": "Zvuk v náhledech",
+  "Speed up playback slightly to stay close to live": "Mírně zrychlit přehrávání, abys zůstal blízko živého vysílání",
+  "Speed when far behind": "Rychlost při velkém zaostávání",
+  "Speed when slightly behind": "Rychlost při malém zaostávání",
+  "Start speeding up above": "Začít zrychlovat nad",
+  "Start the app in Big Picture": "Spustit aplikaci v Big Picture",
+  "Start the tour": "Spustit prohlídku",
+  "Stream quality loaded while audio only is on": "Kvalita streamu načítaná při zapnutém režimu jen zvuk",
+  "Stream URL from Kick website API (undocumented)": "URL streamu z API webu Kicku (nezdokumentované)",
+  "Streamer features": "Funkce pro streamery",
+  "Test song": "Testovací písnička",
+  "The app keeps a log of errors and events (tokens are masked). If something breaks, send the report to the developer.":
+    "Aplikace vede log chyb a událostí (tokeny jsou skryté). Když se něco rozbije, pošli hlášení vývojáři.",
+  "The big stream on Home plays with sound by itself, and tiles play with sound while you rest on them. Off keeps them all silent. The button on Home does the same.":
+    "Velký stream na Domů sám hraje se zvukem a dlaždice hrají se zvukem, když na nich spočineš. Vypnuto nechá všechno ticho. Totéž dělá tlačítko na Domů.",
+  "The clipboard does not hold exported copypastas": "Ve schránce nejsou exportované copypasty",
+  "The clipboard is not available": "Schránka není dostupná",
+  "The layout for the couch: opening it, previews and sound, and the chat.": "Rozložení pro gauč: otevírání, náhledy a zvuk a chat.",
+  "The picture fails and there is no avatar: a radio mark stands in": "Obrázek se nenačte a není ani avatar: nahradí ho značka rádia",
+  "The short walk through the player, chat and notification settings": "Krátká prohlídka přehrávače, chatu a nastavení upozornění",
+  "The streamer's avatar stands in for the stream's picture": "Avatar streamera nahradí obrázek streamu",
+  "These apply to Big Picture only. The normal chat keeps its own settings.":
+    "Platí jen pro Big Picture. Normální chat má vlastní nastavení.",
+  "This build comes with its own Kick app, so there is nothing to set up: just sign in. You can still use your own app instead, for example when developing.":
+    "Tato verze má vlastní aplikaci Kick, takže není co nastavovat: stačí se přihlásit. Můžeš ale použít i vlastní aplikaci, třeba při vývoji.",
+  "This is a test gift, nothing was sent": "Toto je testovací dar, nic nebylo odesláno",
+  "Three years and counting": "Tři roky a pokračuje",
+  "to put in the channel's or your own name.": "pro vložení jména kanálu nebo tvého vlastního.",
+  "Top bar": "Horní lišta",
+  "UI scale": "Měřítko rozhraní",
+  "Unknown settings tab {id}": "Neznámá záložka nastavení {id}",
+  Updates: "Aktualizace",
+  "Use a different app": "Použít jinou aplikaci",
+  "Use Kick's embedded player instead": "Použít místo toho vestavěný přehrávač Kicku",
+  "Use my own app": "Použít vlastní aplikaci",
+  "Use this app": "Použít tuto aplikaci",
+  "Version, who made SideKick and how it connects to Kick.": "Verze, kdo SideKick vytvořil a jak se připojuje ke Kicku.",
+  "What a crash or a failed start looks like": "Jak vypadá pád nebo neúspěšný start",
+  "What the streamer listens to": "Co streamer poslouchá",
+  "When you leave a stream it keeps playing in a small window you can move, resize and close":
+    "Když stream opustíš, dál hraje v malém okně, které můžeš přesouvat, zvětšovat a zavřít",
+  "Your Kick sign-in and the developer app this client uses.":
+    "Tvé přihlášení ke Kicku a vývojářská aplikace, kterou tento klient používá.",
+  "{added} added": "Přidáno: {added}",
+  "{length} copied to the clipboard": "Zkopírováno do schránky: {length}",
+  "Sign-in, channels, live status, sending chat": "Přihlášení, kanály, stav živého vysílání, odesílání do chatu",
+  "Follows, Follow button": "Sledované, tlačítko Sledovat",
+  "Colours and pictures of the whole app. SIDEKICK also rearranges the whole window, Ghost of Tsushima and Metro 2039 rearrange Home.":
+    "Barvy a obrázky celé aplikace. SIDEKICK přeskládá i celé okno, Ghost of Tsushima a Metro 2039 Domů.",
+  "Loading screen": "Načítací obrazovka",
+  "Shown while the app starts. Off shows the usual one.": "Ukáže se při spuštění aplikace. Vypnuto ukáže tu obvyklou.",
+  Poster: "Plakát",
+  Sunset: "Západ slunce",
+  "Pictures on Home": "Obrázky tématu",
+  "Key art and the release countdown on Home, the sunset in the title bar. Off keeps only the colours.":
+    "Plakát a odpočet do vydání na Domů, západ slunce v horním pruhu. Vypnuto nechá jen barvy.",
+  "The storm and the premiere countdown on Home, and its lightning. Off keeps only the colours.":
+    "Bouře a odpočet do premiéry na Domů a k tomu blesky. Vypnuto nechá jen barvy.",
+  "Signing in opens kick.com in your Firefox or Chromium (Google sign-in works there). The kick.com session that syncs your follows is kept in {store} and gives this app full access to your account.":
+    "Přihlášení otevře kick.com ve tvém Firefoxu nebo Chromiu (přihlášení přes Google tam funguje). Relace kick.com, která synchronizuje sledované, je uložená v {store} a dává této aplikaci plný přístup k tvému účtu.",
+  "Shows the alert in the app and in {os}, with the sound you chose":
+    "Ukáže upozornění v aplikaci i v systému {os} se zvukem, který sis vybral",
+  "Moving sky": "Pohyblivá obloha",
+  "Stars drifting behind the whole app, with a shooting star now and then. Off keeps only the colours.":
+    "Hvězdy plující za celou appkou a občas padající hvězda. Vypnuté nechá jen barvy.",
+  "Samurai and falling leaves": "Samuraj a padající listí",
+  "The key art behind the app, with burning maple leaves falling through it on Home. Off keeps only the colours and lettering.":
+    "Obraz ze hry za celou appkou a na Domů jím padají hořící javorové listy. Vypnuté nechá jen barvy a písmo.",
+  "Previous themes": "Předchozí motivy",
+  "Key art, embers and snow": "Obraz ze hry, žhavé uhlíky a sníh",
+  "The key art behind the app, with embers rising from the fire and snow drifting in from the ruins on Home. Off keeps only the colours and lettering.":
+    "Obraz ze hry za celou appkou a na Domů z ohně stoupají žhavé uhlíky a od trosek se sem snáší sníh. Vypnuté nechá jen barvy a písmo.",
+  "Play intro": "Přehrát intro",
+  "More themes": "Další motivy",
+  Tips: "Návody",
+  "The animated tips that come with updates, to play again any time.":
+    "Animované návody, které přicházejí s aktualizacemi, kdykoliv k přehrání.",
+  "For streamers: a badge, a spot on Home and your music under the stream.":
+    "Pro streamery: odznak, místo na Home a tvoje hudba pod streamem.",
+  "Reserve against stalls": "Rezerva proti zásekům",
+  "Adapt to the stream": "Přizpůsobit streamu",
+  "Close to live when the stream is steady, a bigger buffer when its upload falters":
+    "Blízko živému, když je stream stabilní, větší zásoba, když streamerovi kolísá upload",
+  "Sound in clip previews": "Zvuk v náhledech klipů",
+  "Clips and videos play with sound while you rest on their card, and the stream goes quiet meanwhile. Off keeps the previews silent and the stream playing.":
+    "Klipy a videa hrají se zvukem, když na jejich kartě podržíš myš, a stream mezitím ztichne. Vypnuto nechá náhledy potichu a stream hraje dál.",
+  "Stream sound while watching a clip": "Zvuk streamu při sledování klipu",
+  "The stream keeps playing with sound under an open clip. Also a button in the clip's window.":
+    "Stream hraje dál se zvukem i pod otevřeným klipem. Přepneš to i tlačítkem v okně klipu.",
+  "Stream sound while making a clip": "Zvuk streamu při tvorbě klipu",
+  "The stream keeps playing with sound while you cut a clip. Also a button in the clip editor.":
+    "Stream hraje dál se zvukem, zatímco stříháš klip. Přepneš to i tlačítkem v editoru klipu.",
+  Shortcuts: "Zkratky",
+  "No shortcut": "Bez zkratky",
+  "They work while you point at the video. Space always plays and pauses, the arrows change volume and time.":
+    "Fungují, když máš myš nad videem. Mezerník vždy přehrává a pozastavuje, šipky mění hlasitost a čas.",
+  "Moderator dashboard: the channel you are watching if you moderate it, otherwise your own. Again takes you back.":
+    "Dashboard moderátora: kanál, na který koukáš, pokud ho moderuješ, jinak tvůj vlastní. Další stisk tě vrátí zpět.",
+  "Taken from “{action}”, which has no shortcut now.": "Zkratku teď ztratila akce „{action}“, zůstala bez zkratky.",
+  "{keys} has a fixed meaning. Try other keys.": "{keys} má pevný význam. Zkus jiné klávesy.",
+  "Restore all shortcuts": "Obnovit všechny zkratky",
+  "Restore the original shortcut: {action}": "Obnovit původní zkratku: {action}",
+  "Restore the original: {keys}": "Obnovit původní: {keys}",
+  "Remove the shortcut: {action}": "Odebrat zkratku: {action}",
+  "Remove the shortcut": "Odebrat zkratku",
+  "Change the shortcut: {action}": "Změnit zkratku: {action}",
+  "Press the keys…": "Stiskni klávesy…",
+  "Own mouse pointer": "Vlastní kurzor myši",
+  "The app's own mouse pointer. Off keeps the system's.": "Vlastní kurzor aplikace. Vypnuté nechá kurzor systému.",
+};

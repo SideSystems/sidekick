@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { Avatar } from "@/components/Avatar";
 import { PlatformMark } from "@/components/PlatformMark";
 import { usePrefetchChannel } from "@/features/channel/prefetchChannel";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { channelHref, keyOf } from "@/lib/channelKey";
 import { t } from "@/i18n";
 

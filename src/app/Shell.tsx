@@ -1,7 +1,7 @@
 import { Route, Router, Switch, useLocation } from "wouter";
 import { restoreTwitchSession } from "@/platforms/twitch/session";
 import { channelKey } from "@/lib/channelKey";
-import { useTwitchFollowSync } from "@/platforms/twitch/follows";
+import { useTwitchFollowSync } from "@/features/library/useTwitchFollowSync";
 import { clearTwitchSynced } from "@/features/library/library";
 import { useHashLocation } from "wouter/use-hash-location";
 import { cn } from "@/lib/cn";

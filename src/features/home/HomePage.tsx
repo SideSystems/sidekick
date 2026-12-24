@@ -7,7 +7,7 @@ import { Button } from "@/components/Button";
 import { Panel } from "@/components/Panel";
 import { SeeAll } from "@/components/SeeAll";
 import { SectionLabel } from "@/components/Notice";
-import { StreamCardSkeleton, StreamCardView } from "@/components/StreamCardView";
+import { StreamCardSkeleton, StreamCardView } from "@/features/channel/StreamCardView";
 import { cn } from "@/lib/cn";
 import { useSideTheme } from "@/app/side/sideTheme";
 import { formatViewers } from "@/lib/format";

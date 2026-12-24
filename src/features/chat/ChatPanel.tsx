@@ -20,7 +20,7 @@ import { ReplayChat } from "@/features/channel/VodChat";
 import { ChattersBadge } from "./ChattersBadge";
 import { EmoteCatalogContext, useEmoteCatalog } from "@/features/emotes/useEmoteCatalog";
 import { SevenTvStatus } from "@/features/emotes/SevenTvStatus";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import type { ChatBuffer } from "./chatBuffer";
 import { ChatInput } from "./ChatInput";
 import { openSettings, useUi } from "@/app/ui";

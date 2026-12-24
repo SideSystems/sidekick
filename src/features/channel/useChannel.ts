@@ -4,7 +4,8 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getChannelBySlug } from "@/kick/official/channels";
 import { getUsers } from "@/kick/official/users";
 import { useSession } from "@/features/auth/session";
-import { recordWatch, type ChannelIdentity } from "@/features/library/library";
+import { recordWatch } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 
 export const CHANNEL_REFRESH_MS = 60_000;
 

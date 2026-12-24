@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { setChannelInfo, useUi } from "@/app/ui";
 import { ChannelHeader } from "@/features/channel/ChannelHeader";
 import { ChannelMedia } from "@/features/channel/ChannelMedia";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { t } from "@/i18n";
 
 /**

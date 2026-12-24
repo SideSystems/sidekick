@@ -3,12 +3,14 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use super::emit::{ENDED, FAILED, STATE};
+use super::emit::{ENDED, FAILED, NEEDS_NEW_SOURCE, STATE};
 use super::events::{attach, file_failed};
 use super::file::{file_found, file_is_opening, file_of, file_session, repeat, FilePlayback};
 use super::fixtures::{file_playback, record_events, sent, silent_core, variant, wait_for, wav};
 use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
+use super::stream::{start, Source};
 use super::*;
+use crate::native_player::hls::loader::StartAt;
 use crate::native_player::loop_range::LoopRange;
 use crate::native_player::owner::own;
 use crate::native_player::{ffi, file_source};
@@ -252,6 +254,55 @@ fn plays_through_a_muted_part_of_a_real_recording() {
     eprintln!("at {} s after {:?}, failed: {}", time() - at, t.elapsed(), !sent(918, FAILED).is_empty());
 
     stop_player(918).unwrap();
+    lock(&PLAYERS).clear_window(0);
+    core.shutdown();
+}
+
+#[test]
+#[ignore = "needs a system libmpv, the network and a live stream's Usher address in SIDEKICK_TEST_TWITCH"]
+fn plays_a_real_twitch_stream() {
+    let raw = std::env::var("SIDEKICK_TEST_TWITCH").expect("SIDEKICK_TEST_TWITCH");
+    let master_url = crate::native_player::https_url(&raw).expect("an address");
+
+    record_events();
+    let core = silent_core();
+    crate::native_player::protocol::register(&core).unwrap();
+    lock(&PLAYERS).take(924, || Ok(core.clone())).unwrap();
+    attach(&core, 924);
+    for (name, value) in file_source::live_properties() {
+        core.set(name, &value).unwrap();
+    }
+    let source = Source { master_url, recording_url: None, low_latency: false, preference: None, audio_only: None };
+    start(&core, &mut lock(&PLAYBACK), 924, source, StartAt::LiveEdge).unwrap();
+    let last = || sent(924, STATE).pop().unwrap_or_default();
+    let time = || last()["timePos"].as_f64();
+    let failed = || !sent(924, NEEDS_NEW_SOURCE).is_empty() || !sent(924, ENDED).is_empty();
+    // Until `seconds` more have been played.
+    let play = |seconds: f64| {
+        let from = time().unwrap();
+        wait_for(seconds as u64 + 15, &|| failed() || time().is_some_and(|t| t >= from + seconds));
+    };
+
+    let t = Instant::now();
+    wait_for(20, &|| failed() || (time().is_some() && last()["wallMs"].is_i64()));
+    eprintln!("open: {:?}", t.elapsed());
+    assert!(!failed());
+    let (from, t) = (time().unwrap(), Instant::now());
+    play(20.0);
+    let before = last()["variant"].clone();
+    set_quality(924, Some(480), None).unwrap();
+    play(10.0);
+    let state = last();
+    let now_s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    let behind_s = now_s - state["wallMs"].as_i64().unwrap() as f64 / 1000.0;
+    eprintln!("{:.1} s played in {:?}, {behind_s:.1} s behind, {state}", time().unwrap() - from, t.elapsed());
+    assert!(!failed() && time().unwrap() >= from + 25.0);
+    assert!(behind_s.abs() < 30.0);
+    assert_ne!(state["variant"], before);
+    let height = core.get("video-params/h");
+    assert_eq!(height.as_deref(), Some("480"));
+
+    stop_player(924).unwrap();
     lock(&PLAYERS).clear_window(0);
     core.shutdown();
 }

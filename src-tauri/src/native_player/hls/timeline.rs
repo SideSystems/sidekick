@@ -1,4 +1,4 @@
-//! Maps MPEG-TS PTS (as reported by mpv's `time-pos` with `rebase-start-time=no`) to wall-clock time.
+//! Maps stream time stamps (as reported by mpv's `time-pos` with `rebase-start-time=no`) to wall-clock time.
 
 /// 33-bit PTS at 90 kHz wraps after this many seconds.
 const PTS_WRAP_S: f64 = 8_589_934_592.0 / 90_000.0;
@@ -11,6 +11,8 @@ pub struct SegmentInfo {
     /// Raw first PTS of the segment (as returned by [`first_pts_s`]); unwrapped by [`Timeline::push`].
     pub first_pts_s: f64,
     pub variant: usize,
+    /// MPEG-TS, whose 33-bit time stamps start over; fMP4's don't.
+    pub wraps: bool,
 }
 
 /// Maps stream PTS to wall-clock milliseconds using each segment's own PDT and first PTS.
@@ -31,7 +33,7 @@ impl Timeline {
     }
 
     pub fn push(&mut self, mut s: SegmentInfo) {
-        if let Some(prev) = self.segments.last() {
+        if let Some(prev) = self.segments.last().filter(|_| s.wraps) {
             let k = ((prev.first_pts_s - s.first_pts_s) / PTS_WRAP_S).round();
             s.first_pts_s += k * PTS_WRAP_S;
         }
@@ -106,7 +108,21 @@ mod tests {
             duration_s: 2.0,
             first_pts_s,
             variant,
+            wraps: true,
         }
+    }
+
+    /// fMP4 counts on in 64 bits: a stream that starts over has a smaller time, not a wrapped one.
+    #[test]
+    fn only_ts_times_are_unwrapped() {
+        let mut ts = Timeline::new();
+        ts.push(seg(1, 1_000_000, 95_442.0, 0));
+        ts.push(seg(2, 1_002_000, 0.2824, 0));
+        assert_eq!(ts.wall_ms_at(1.0), None);
+        let mut fmp4 = Timeline::new();
+        fmp4.push(SegmentInfo { wraps: false, ..seg(1, 1_000_000, 95_442.0, 0) });
+        fmp4.push(SegmentInfo { wraps: false, ..seg(2, 1_002_000, 0.2824, 0) });
+        assert_eq!(fmp4.wall_ms_at(1.2824), Some(1_003_000));
     }
 
     // Fixture generated with:

@@ -165,6 +165,7 @@ mod tests {
             duration_s: 2.0,
             first_pts_s,
             variant: 0,
+            wraps: true,
         }
     }
 

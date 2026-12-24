@@ -82,7 +82,7 @@ expected, not a failure.
 | Clips in mpv: reloading the window stops all sound | [ ] | [ ] |
 | Clips in mpv with `SIDEKICK_SUBSURFACE=0`: as without it | [ ] | n/a |
 | Clips, reels and the clip editor with the engine on WebKit: play in a `<video>` | [ ] | [ ] |
-| Multistream in mpv: four Kick tiles play in every layout, with no `<video>` in the page; a Twitch tile plays beside them | [ ] | n/a |
+| Multistream in mpv: four tiles, Kick and Twitch, play in every layout, with no `<video>` in the page | [ ] | n/a |
 | Multistream in mpv: each tile's own volume, mute and quality, and the audio enhancer, change only that tile | [ ] | n/a |
 | Multistream in mpv: dragging, resizing and swapping tiles, the strip and back: each picture stays in its tile | [ ] | n/a |
 | Multistream in mpv: a playing stream dragged into a multistream goes on in its tile, with no gap in the sound | [ ] | n/a |
@@ -93,3 +93,9 @@ expected, not a failure.
 | Stream windows in mpv: reloading the main window does not stop them | [ ] | n/a |
 | Clip window in mpv: a clip from SideChat, then a second one in its place; it plays on while the main window is in the tray | [ ] | [ ] |
 | Panels in mpv: a stream in a panel behind is heard and not seen; its picture is there at once when the panel is back | [ ] | n/a |
+| Twitch in mpv: a live stream in the main player, the mini player, a multistream tile and a stream window, with no `<video>` in the page | [ ] | [ ] |
+| Twitch in mpv: every quality, audio only, volume and mute, the audio enhancer | [ ] | [ ] |
+| Twitch in mpv: when an ad starts, the "Ad" badge shows for a moment at most and the stream goes on without the ad | [ ] | [ ] |
+| Twitch in mpv: a channel that ends shows "is offline" on black, and plays again by itself when it is back | [ ] | [ ] |
+| Twitch recording in mpv: plays, seeks, changes quality, goes on through a muted part and at the saved second | [ ] | [ ] |
+| Twitch with the engine on WebKit: a live stream and a recording play in a `<video>` | [ ] | [ ] |

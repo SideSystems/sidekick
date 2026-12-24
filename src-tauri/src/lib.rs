@@ -419,9 +419,7 @@ pub fn run() {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 realtime_socket::close_for_webview(&webview.state::<realtime_socket::RealtimeSockets>(), webview.label());
                 #[cfg(target_os = "linux")]
-                if webview.label() == "main" {
-                    native_player::stop_for_dead_page();
-                }
+                native_player::stop_for_dead_page(webview.label());
             }
         })
         .setup(|app| {

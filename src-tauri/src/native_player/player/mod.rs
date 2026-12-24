@@ -45,6 +45,7 @@ use file::load_file;
 use state::{core_of, lock, playing_core, Playback, Playbacks, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
 
 use super::mpv::MpvSession;
+use super::owner::{ids_of, owners, Owners};
 use super::players::PlayerId;
 use super::surface::rect::{CssRect, Fit};
 use super::{audio_filter, protocol, surface};
@@ -97,12 +98,16 @@ fn stop_player(player: PlayerId) -> Result<(), String> {
 /// Stops every player (mpv included) and returns which. Main thread only.
 pub fn stop_all() -> Vec<PlayerId> {
     let players = open_players();
-    for &player in &players {
+    stop_players(&players);
+    players
+}
+
+fn stop_players(players: &[PlayerId]) {
+    for &player in players {
         if let Err(e) = stop_player(player) {
             log::warn!("native player: could not stop player {player}: {e}");
         }
     }
-    players
 }
 
 /// The core for `player` to open in: its own, or a spare one that is drawn at its rect from now on. Main thread only.
@@ -192,12 +197,17 @@ pub fn close(player: PlayerId) -> Result<(), String> {
     .unwrap_or(Ok(()))
 }
 
-pub fn close_all() -> Result<(), String> {
-    lock(&SOUND).clear();
-    lock(&LOOPS).clear();
-    surface::on_main(|| {
-        stop_all();
-        surface::forget_all();
+/// Closes every player of window `label`; the other windows' play on.
+pub fn close_all(label: &str) -> Result<(), String> {
+    let Some(slot) = owners().known(label) else {
+        return Ok(());
+    };
+    let others = |player: &PlayerId| Owners::split(*player).0 != slot;
+    lock(&SOUND).retain(|player, _| others(player));
+    lock(&LOOPS).retain(|player, _| others(player));
+    surface::on_main(move || {
+        stop_players(&ids_of(&open_players(), slot));
+        surface::forget_window(slot);
     })
     // No surface: nothing was ever open.
     .or(Ok(()))

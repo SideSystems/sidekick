@@ -10,6 +10,7 @@ use super::fixtures::{file_playback, record_events, sent, silent_core, variant, 
 use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
 use super::*;
 use crate::native_player::loop_range::LoopRange;
+use crate::native_player::owner::own;
 use crate::native_player::{ffi, file_source};
 
 #[test]
@@ -165,6 +166,22 @@ fn mpv_takes_every_fit_while_it_runs() {
         set_fit(&core, fit).unwrap();
         assert_eq!(picture_size(&core), (keepaspect.to_string(), panscan), "{fit:?}");
     }
+}
+
+/// The commands and events of one window's page never reach another window's players.
+#[test]
+fn closing_a_windows_players_keeps_the_others_sound() {
+    let (a, b) = (own("pip-closing", 1).unwrap(), own("pip-staying", 1).unwrap());
+    for player in [a, b] {
+        set(player, None, Some(30.0), None, None, None).unwrap();
+        set_loop(player, LoopRange::All).unwrap();
+    }
+    close_all("pip-closing").unwrap();
+    assert!(!lock(&SOUND).contains_key(&a) && !lock(&LOOPS).contains_key(&a));
+    assert!(lock(&SOUND).contains_key(&b) && lock(&LOOPS).contains_key(&b));
+    close_all("a window without players").unwrap();
+    close_all("pip-staying").unwrap();
+    assert!(!lock(&SOUND).contains_key(&b));
 }
 
 #[test]

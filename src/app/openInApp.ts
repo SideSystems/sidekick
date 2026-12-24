@@ -11,13 +11,18 @@ import { logInfo } from "@/lib/logger";
 /** A Kick clip id, or a Twitch one (`twitch:<slug>`). */
 const CLIP_ID = /^(clip_[A-Za-z0-9]{10,40}|twitch:[A-Za-z0-9_-]{5,100})$/;
 
-/** Whether this is the main SideKick window; outside Tauri (tests) it counts as the main one. */
-export function isMainWindow(): boolean {
+/** This window's label in the backend; outside Tauri (tests) it counts as the main one. */
+export function windowLabel(): string {
   try {
-    return getCurrentWindow().label === "main";
+    return getCurrentWindow().label;
   } catch {
-    return true;
+    return "main";
   }
+}
+
+/** Whether this is the main SideKick window. */
+export function isMainWindow(): boolean {
+  return windowLabel() === "main";
 }
 
 /** The clip this window plays when it is the clip window (`?clip=<id>`), else null. */

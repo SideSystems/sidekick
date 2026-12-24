@@ -229,10 +229,10 @@ pub fn forget(player: PlayerId) {
     });
 }
 
-/// Every player closed. Main thread only.
-pub fn forget_all() {
+/// Every player of the window in `slot` closed. Main thread only.
+pub fn forget_window(slot: u32) {
     with_surface(|s| {
-        s.views.forget_all();
+        s.views.forget_window(slot);
         restack(s);
         apply_visibility(s);
         s.holder.queue_draw();

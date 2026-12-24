@@ -51,6 +51,15 @@ describe("NativePlayerHandle", () => {
     expect(seen).toEqual([{ player: a.id, message: "a" }]);
   });
 
+  it("hears only what is sent to its own window: every window numbers its players from 1", async () => {
+    const Handle = await loadPage();
+    const handle = new Handle();
+    handle.on("ended", () => undefined);
+    await handle.ready;
+    // Without a target it would hear every window's events (Tauri's "Any").
+    expect(vi.mocked(listen).mock.calls.map((call) => call[2])).toEqual([{ target: "main" }]);
+  });
+
   it("sends its commands with its ID", async () => {
     const Handle = await loadPage();
     const handle = new Handle();

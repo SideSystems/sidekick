@@ -1,4 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { windowLabel } from "@/app/openInApp";
 import { call } from "@/lib/ipc";
 import { logToFile } from "@/lib/logger";
 import type { Quality } from "./playbackEngine";
@@ -62,7 +63,7 @@ export function sendToPlayer(player: number, command: string, args?: Record<stri
 
 /**
  * One native player (mpv in the backend): its commands and its events, told apart from other players' by an ID the page chooses.
- * Only the main window may have any: the first handle of a page load closes every player there is.
+ * The first handle of a page load closes every player its window still has.
  */
 export class NativePlayerHandle {
   /** Never 0, never used twice in a page load. */
@@ -90,9 +91,14 @@ export class NativePlayerHandle {
   on<K extends keyof NativeEvents>(event: K, cb: (payload: NativeEvents[K]) => void): () => void {
     let active = true;
     const subscription = this.cleared.then(() =>
-      listen<NativeEvents[K]>(`native-player://${event}`, ({ payload }) => {
-        if (active && !this.destroyed && payload.player === this.id) cb(payload);
-      }),
+      listen<NativeEvents[K]>(
+        `native-player://${event}`,
+        ({ payload }) => {
+          if (active && !this.destroyed && payload.player === this.id) cb(payload);
+        },
+        // Only what is sent to this window: another one's player may have the same ID.
+        { target: windowLabel() },
+      ),
     );
     this.subscriptions.add(subscription);
     this.listening = Promise.all([this.listening, subscription]).then(() => undefined);

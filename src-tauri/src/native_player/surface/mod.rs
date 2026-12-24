@@ -41,7 +41,7 @@ mod window;
 #[cfg(target_os = "linux")]
 pub use cores::{ensure_core, release};
 #[cfg(target_os = "linux")]
-pub use placement::{draw, fit, forget, forget_all, retire, set_fit, set_picture_aspect, set_rect};
+pub use placement::{draw, fit, forget, forget_window, retire, set_fit, set_picture_aspect, set_rect};
 #[cfg(target_os = "linux")]
 pub use render::{create_render_context_with, render_frame};
 #[cfg(target_os = "linux")]

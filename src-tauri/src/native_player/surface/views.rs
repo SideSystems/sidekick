@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::rect::{surface_visible, CssRect, Fit};
+use crate::native_player::owner::Owners;
 use crate::native_player::players::{PlayerId, SPARE};
 
 /// The order to stack `views` (`CssRect::z`, in the order they opened) in, bottom first.
@@ -86,10 +87,10 @@ impl<S> Views<S> {
         self.closed.insert(player);
     }
 
-    /// Every player is gone, and IDs start over.
-    pub(super) fn forget_all(&mut self) {
-        self.views.clear();
-        self.closed.clear();
+    /// Every player of the window in `slot` is gone, and its IDs start over.
+    pub(super) fn forget_window(&mut self, slot: u32) {
+        self.views.retain(|&player, _| Owners::split(player).0 != slot);
+        self.closed.retain(|&player| Owners::split(player).0 != slot);
     }
 
     /// The open players, bottom first.
@@ -163,8 +164,23 @@ mod tests {
         v.forget(2);
         assert!(v.entry(2).is_none() && v.entry(0).is_none());
         // A new page numbers its players from 1 again.
-        v.forget_all();
+        v.forget_window(0);
         assert!(v.entry(1).is_some());
+    }
+
+    #[test]
+    fn a_windows_new_page_leaves_the_other_windows_players() {
+        let other = Owners::global(1, 1).unwrap();
+        let mut v = Views::default();
+        open(&mut v, 1, "a");
+        open(&mut v, other, "b");
+        v.forget(3);
+        v.forget_window(0);
+        assert_eq!(v.stacking(), [other]);
+        assert!(v.entry(3).is_some());
+        v.forget(other);
+        v.forget_window(0);
+        assert!(v.entry(other).is_none(), "still closed");
     }
 
     #[test]

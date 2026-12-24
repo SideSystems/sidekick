@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Hls from "hls.js";
 import { Check } from "@/components/animate-ui/icons/check";
 import { Copy } from "@/components/animate-ui/icons/copy";
 import { Pause } from "@/components/animate-ui/icons/pause";
@@ -19,22 +18,28 @@ import {
   getLiveVod,
   getRecordingVod,
   insideSegments,
-  segmentBoundaries,
   snapRange,
   startClip,
   type CreatedClip,
   type TempClip,
 } from "@/kick/unofficial/clipCreate";
 import { kickSessionPossible, noKickSessionOnLinuxHint } from "@/features/auth/kickSession";
+import { setMediaSound } from "@/features/player/audioEnhancer";
+import type { MediaPlayer } from "@/features/player/mediaPlayer";
+import { MediaView } from "@/features/player/MediaView";
 import { usePlaybackStats } from "@/features/player/playbackStats";
+import { overlayHoleClip } from "@/features/player/videoHole";
 import { useSettings } from "@/features/settings/settings";
 import { closeClipCreator, useClipCreator, type ClipSource } from "./clipEditorStore";
+import { loadClipEdges, smoothTime } from "./clipPreview";
 import { ClipRangeBar } from "./ClipRangeBar";
 import { RecordingBar } from "./RecordingBar";
 import { StreamSoundButton } from "./StreamSoundButton";
 import { t } from "@/i18n";
 
 const DEFAULT_CLIP_S = 30;
+
+const nothing = () => undefined;
 
 type Phase =
   | { kind: "loading" }
@@ -74,9 +79,9 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
   const [attempt, setAttempt] = useState(0);
   /** For a recording: the moment the buffer is built around; the recording bar moves it. */
   const [at, setAt] = useState(source.kind === "live" ? 0 : source.at);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const rangeRef = useRef(range);
-  rangeRef.current = range;
+  const [media, setMedia] = useState<MediaPlayer | null>(null);
+  const [inMpv, setInMpv] = useState(false);
+  const [withoutMpv, setWithoutMpv] = useState(false);
   const busy = phase.kind === "loading" || phase.kind === "saving";
 
   const editing = phase.kind === "editing" || phase.kind === "saving";
@@ -108,77 +113,83 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
     };
   }, [slug, source, at, attempt]);
 
-  const previewUrl = phase.kind === "editing" || phase.kind === "saving" ? phase.clip.previewUrl : null;
+  // Kept while another part loads: the player goes only when the next one is there.
+  const loadedUrl = phase.kind === "editing" || phase.kind === "saving" ? phase.clip.previewUrl : null;
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  if (loadedUrl && loadedUrl !== previewUrl) {
+    setPreviewUrl(loadedUrl);
+    setWithoutMpv(false);
+  }
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !previewUrl) return;
-    const hls = new Hls({ enableWorker: true, startLevel: -1 });
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      video.currentTime = rangeRef.current.start;
-    });
-    hls.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
-      const bounds = segmentBoundaries(data.details.fragments.map((fragment) => fragment.duration));
-      if (bounds.length < 2) return;
-      setEdges(bounds);
-      setTotal(bounds[bounds.length - 1]!);
-      setRange((r) => snapRange(bounds, r.start, r.start + r.duration, "end"));
-    });
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (data.fatal)
-        setPhase((p) => (p.kind === "editing" ? { kind: "error", message: t("The preview couldn't load."), clip: p.clip } : p));
-    });
-    hls.loadSource(previewUrl);
-    hls.attachMedia(video);
-    return () => hls.destroy();
-  }, [previewUrl]);
-
-  // The preview loops inside the chosen range; checked every frame so the loop point is exact.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !previewUrl) return;
-    let id = 0;
-    const tick = () => {
-      const { start, duration } = rangeRef.current;
-      const outside = video.currentTime >= start + duration || video.currentTime < start - 0.5;
-      if (video.ended || (!video.paused && outside)) {
-        video.currentTime = start;
-        if (video.ended) void video.play().catch(() => undefined);
-      }
-      id = requestAnimationFrame(tick);
+    if (!loadedUrl) return;
+    let cancelled = false;
+    // Without them the range moves freely; Kick still cuts whole segments.
+    loadClipEdges(loadedUrl).then(
+      (bounds) => {
+        if (cancelled) return;
+        setEdges(bounds);
+        setTotal(bounds[bounds.length - 1]!);
+        setRange((r) => snapRange(bounds, r.start, r.start + r.duration, "end"));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
     };
-    id = requestAnimationFrame(tick);
+  }, [loadedUrl]);
+  const onFailed = () => {
+    // What mpv can't open, hls.js may.
+    if (inMpv) setWithoutMpv(true);
+    else setPhase((p) => (p.kind === "editing" ? { kind: "error", message: t("The preview couldn't load."), clip: p.clip } : p));
+  };
+
+  useEffect(() => {
+    if (!media) return;
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
-    video.addEventListener("play", onPlay);
-    video.addEventListener("pause", onPause);
+    setPlaying(!media.paused);
+    media.addEventListener("play", onPlay);
+    media.addEventListener("pause", onPause);
     return () => {
-      cancelAnimationFrame(id);
-      video.removeEventListener("play", onPlay);
-      video.removeEventListener("pause", onPause);
+      media.removeEventListener("play", onPlay);
+      media.removeEventListener("pause", onPause);
     };
-  }, [previewUrl]);
+  }, [media]);
+
+  // The next part waits for the viewer, as this one did.
+  useEffect(() => {
+    if (!editing) media?.pause();
+  }, [editing, media]);
 
   const volume = useSettings((s) => s.volume);
   const muted = useSettings((s) => s.muted);
   const silenced = usePlaybackStats((s) => s.silenced);
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.volume = volume;
-    video.muted = muted || silenced;
-  }, [volume, muted, silenced, previewUrl]);
+    if (media) setMediaSound(media, { volume, muted: muted || silenced });
+  }, [media, volume, muted, silenced]);
 
-  const getTime = useCallback(() => videoRef.current?.currentTime ?? 0, []);
-  const seek = useCallback((time: number) => {
-    const video = videoRef.current;
-    if (video) video.currentTime = time;
-  }, []);
+  const time = useRef<{ read(): number; stop(): void } | null>(null);
+  useEffect(() => {
+    if (!media) return;
+    const smooth = smoothTime(media);
+    time.current = smooth;
+    return () => {
+      smooth.stop();
+      time.current = null;
+    };
+  }, [media]);
+  const getTime = useCallback(() => time.current?.read() ?? 0, []);
+  const seek = useCallback(
+    (to: number) => {
+      if (media) media.currentTime = to;
+    },
+    [media],
+  );
   const togglePlay = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) void video.play().catch(() => undefined);
-    else video.pause();
-  }, []);
+    if (!media) return;
+    if (media.paused) void media.play().catch(() => undefined);
+    else media.pause();
+  }, [media]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -196,7 +207,7 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
   const publish = async () => {
     if (phase.kind !== "editing" || title.trim().length === 0) return;
     const clip = phase.clip;
-    videoRef.current?.pause();
+    media?.pause();
     setPhase({ kind: "saving", clip });
     try {
       const created = await finishClip(clip.id, title, snap ? insideSegments(range) : range);
@@ -221,9 +232,18 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
       aria-modal
       aria-label={t("Create clip")}
       onPointerDown={(e) => e.target === e.currentTarget && !busy && close()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-8 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]"
+      // mpv draws the preview under the page: the grounds are layers cut around it, and nothing on the way to it moves (videoHole.ts).
+      data-hole-path
+      data-hole-still
+      className="fixed inset-0 z-50 flex items-center justify-center p-8 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]"
     >
-      <div className="flex w-[min(900px,100%,calc((100vh-300px)*16/9))] min-w-[min(480px,100%)] flex-col gap-3 rounded-2xl bg-graphite p-4 ring-1 ring-white/[0.08] motion-safe:animate-[pop-in_150ms_var(--ease-out-quick)]">
+      <div ref={overlayHoleClip} aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-black/75" />
+      <div
+        data-hole-path
+        data-hole-still
+        className="relative isolate flex w-[min(900px,100%,calc((100vh-300px)*16/9))] min-w-[min(480px,100%)] flex-col gap-3 rounded-2xl p-4 ring-1 ring-white/[0.08] motion-safe:animate-[pop-in_150ms_var(--ease-out-quick)]"
+      >
+        <div ref={overlayHoleClip} aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-graphite" />
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-paper">
             {t("Clip ·")} {slug}
@@ -237,16 +257,37 @@ function Editor({ slug, source }: { slug: string; source: ClipSource }) {
         {(editing || phase.kind === "loading") && (
           <>
             {/* The video stays put while another part loads: it blurs under a spinner instead of the layout jumping. */}
-            <div className="relative aspect-video overflow-hidden rounded-xl bg-black">
-              <video
-                ref={videoRef}
+            <div data-hole-path className="relative aspect-video overflow-hidden rounded-xl bg-black">
+              <div
+                data-hole-still
                 className={cn(
                   "size-full transition-[filter,opacity,scale] duration-300 ease-out-quick",
                   !editing && "scale-[1.02] opacity-40 blur-md",
                 )}
-                playsInline
-                onClick={togglePlay}
-              />
+              >
+                {previewUrl && (
+                  <MediaView
+                    src={previewUrl}
+                    startAt={range.start}
+                    native={!withoutMpv}
+                    autoplay={false}
+                    level={2}
+                    loop={{ startS: range.start, endS: range.start + range.duration }}
+                    fit="fit"
+                    shown={editing}
+                    onMedia={(next, video) => {
+                      setMedia(next);
+                      setInMpv(next !== null && video === null);
+                    }}
+                    onQualities={nothing}
+                    onLevel={nothing}
+                    onFailed={onFailed}
+                    onClick={togglePlay}
+                  />
+                )}
+              </div>
+              {/* mpv's picture is hidden meanwhile, and this box see-through while another player shows. */}
+              {inMpv && !editing && <div aria-hidden className="absolute inset-0 bg-black" />}
               <div
                 aria-hidden={editing}
                 className={cn(

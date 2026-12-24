@@ -1135,6 +1135,13 @@ mod imp {
             .ok_or("the video surface is not installed")?;
         match spare_area {
             None if backend() == Backend::GlArea => {
+                if !crate::browser::active_acceleration() {
+                    // For good, unlike a hidden window. The page may still think it can play here (the subsurface failed with
+                    // nothing open), and the player being opened only goes to hls.js on a fatal event.
+                    let e = "no renderer while graphics acceleration is off".to_string();
+                    fail(e.clone());
+                    return Err(e);
+                }
                 // Realizing the new area creates the core on it (`on_realize` → here again).
                 add_area();
                 if has_spare_core() {

@@ -120,6 +120,17 @@ mod tests {
         assert_eq!(source.matches("GLArea::new()").count(), 1, "every GL area must come from add_area");
     }
 
+    /// The subsurface can fail while nothing plays: the page still has its old "available", and only a fatal event makes a
+    /// live stream go to hls.js (a rejected open alone is a failed source, tried again with mpv).
+    #[test]
+    fn an_open_without_acceleration_or_renderer_is_fatal() {
+        let source = include_str!("surface.rs");
+        let body = source.split("pub fn ensure_core()").nth(1).unwrap().split("\n    }").next().unwrap();
+        let arm = body.split("None if backend() == Backend::GlArea").nth(1).unwrap();
+        let before_area = arm.split("add_area()").next().unwrap();
+        assert!(before_area.contains("!crate::browser::active_acceleration()") && before_area.contains("fail("));
+    }
+
     #[test]
     fn native_player_shutdown_is_idempotent_without_surface() {
         super::shutdown();

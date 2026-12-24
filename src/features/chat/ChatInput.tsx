@@ -3,32 +3,16 @@ import { sendTwitchMessage } from "./twitchChatBuffer";
 import { startTwitchSignIn, useTwitchScope, useTwitchSession } from "@/platforms/twitch/session";
 import { parseChannelKey } from "@/lib/channelKey";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, CornerUpLeft, Images, ShieldCheck, Smile } from "lucide-react";
+import { CircleAlert, CornerUpLeft, Images, Smile } from "lucide-react";
 import { ArrowUp } from "@/components/animate-ui/icons/arrow-up";
-import { ExternalLink } from "@/components/animate-ui/icons/external-link";
-import { Heart } from "@/components/animate-ui/icons/heart";
 import { CelebrationCard } from "./CelebrationCard";
-import { Lock } from "@/components/animate-ui/icons/lock";
 import { X } from "@/components/animate-ui/icons/x";
-import { openExternal } from "@/lib/open";
 import { Button } from "@/components/Button";
-import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
-import { formatDuration } from "@/lib/format";
 import { logInfo } from "@/lib/logger";
 import { UnbanAppeal } from "./UnbanAppeal";
-import {
-  describeRules,
-  explainRefusal,
-  followersLabel,
-  followGate,
-  hasRestrictions,
-  OPEN_CHAT,
-  type ChatRules,
-  type FollowGate,
-} from "@/kick/chatRules";
-import { emoteKey, encodeKickEmotes, searchEmotes, SOURCE_LABELS, type Emote } from "@/kick/emotes";
+import { explainRefusal, hasRestrictions, OPEN_CHAT, type ChatRules } from "@/kick/chatRules";
+import { encodeKickEmotes, searchEmotes, type Emote } from "@/kick/emotes";
 import { describeError, toKickError } from "@/kick/errors";
 import { chatMessageFits, sendChatMessage } from "@/kick/official/chat";
 import type { ChatBan } from "@/kick/unofficial/kickEmotes";
@@ -38,7 +22,6 @@ import { signIn, useSession } from "@/features/auth/session";
 import { useLiveChatRules, useWebChannel } from "@/features/channel/useWebChannel";
 import { useSettled } from "@/hooks/useSettled";
 import { EmotePicker } from "@/features/emotes/EmotePicker";
-import { EmotePicture } from "@/features/emotes/EmoteImage";
 import { reuploadDiscordImage, uploadMediaFile } from "@/features/sidepicker/upload";
 import { addPicture } from "@/features/sidepicker/store";
 import { SidePicker } from "@/features/sidepicker/SidePicker";
@@ -49,16 +32,15 @@ import { recordUse } from "@/features/emotes/emoteUsage";
 import { countMessage } from "@/features/wrapped/activity";
 import { useCatalog } from "@/features/emotes/useEmoteCatalog";
 import { updateSettings, useSettings } from "@/features/settings/settings";
-import { follow, useLibrary, type ChannelIdentity } from "@/features/library/library";
+import { useLibrary, type ChannelIdentity } from "@/features/library/library";
 import { CHAT_INPUT_ID } from "./chatInputId";
 import { cancelReply, clearComposerRequest, startReply, useComposerBus, useReplyTarget } from "./composerBus";
 import { EmoteEditor, type EmoteEditorHandle } from "./EmoteEditor";
 import { messageHistory } from "./messageHistory";
-import { rateLimitFor, rateState, type RateLimit } from "./rateLimit";
+import { rateLimitFor, type RateLimit } from "./rateLimit";
 import { useChannelMe } from "@/features/emotes/useChannelMe";
-import { CommandChips, CommandsButton, replyPreview } from "@/features/integrations/CommandsButton";
+import { CommandsButton } from "@/features/integrations/CommandsButton";
 import { useBotCommands } from "@/features/integrations/useBotCommands";
-import type { ChannelCommand } from "@/kick/thirdParty/botCommands";
 import { botCompletionFor } from "./botCompletion";
 import { completionAt, matchChatters, replaceRange, tabCompletionAt, type CompletionTarget } from "./composerText";
 import { EMOTES_SCOPE } from "@/platforms/twitch/userEmotes";
@@ -78,12 +60,15 @@ import {
   commandUsageAt,
   parseModCommand,
   tabStep,
-  type CommandUsageView,
-  type MOD_COMMAND_HELP,
 } from "./modCommands";
 import { CategorySuggestions, useCategorySuggestions } from "./CategorySuggestions";
 import { useModeration } from "./useModeration";
 import { t } from "@/i18n";
+import { useChatLock, LockPlaceholder } from "./composer/chatLock";
+import { type Gate, useFollowGate, RulesStrip } from "./composer/chatGate";
+import type { Completion } from "./composer/completion";
+import { Suggestions, CommandUsage, CommandHelp, BotSuggestions } from "./composer/suggestionLists";
+import { RateIndicator, Cooldown } from "./composer/sendState";
 
 /**
  * Sending uses the official API (`chat:write`); the message then arrives via
@@ -164,161 +149,6 @@ export function ChatInput({
   );
 }
 
-/**
- * Timed out or banned here: the composer locks. The state comes from Kick's
- * `me` for this channel, re-read when chat reports a ban or unban of us, when a
- * timeout runs out, and when a send is refused (`checkBan`).
- */
-function useChatLock(slug: string, ban: ChatBan | null): { lock: ChatBan | null; checkBan(): void } {
-  const queryClient = useQueryClient();
-  const myId = useSession((s) => s.user?.id ?? null);
-  const buffer = useLiveChat((s) => (s.slug === slug ? s.buffer : null));
-  const [, bump] = useState(0);
-  const checkBan = () => void queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
-
-  useEffect(() => {
-    if (!buffer || myId === null) return;
-    return buffer.onModeration((event) => {
-      if (event.userId === myId) void queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
-    });
-  }, [buffer, myId, slug, queryClient]);
-
-  const expiresAt = ban && !ban.permanent ? ban.expiresAt : null;
-  useEffect(() => {
-    if (expiresAt === null) return;
-    const timer = setTimeout(
-      () => {
-        bump((n) => n + 1);
-        void queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
-      },
-      Math.max(0, expiresAt - Date.now()) + 300,
-    );
-    return () => clearTimeout(timer);
-  }, [expiresAt, slug, queryClient]);
-
-  const active = ban !== null && (ban.permanent || (ban.expiresAt ?? 0) > Date.now());
-  return { lock: active ? ban : null, checkBan };
-}
-
-/** The locked box's placeholder, like kick.com: what happened and, for a timeout, how long is left. */
-function LockPlaceholder({ ban }: { ban: ChatBan }) {
-  const now = useNow();
-  const seconds = ban.expiresAt === null ? 0 : Math.max(0, Math.ceil((ban.expiresAt - now) / 1000));
-  return (
-    <span className="flex items-center gap-2 text-alert">
-      <Lock animateOnHover animateOnTap className="size-3.5 shrink-0" />
-      {ban.permanent ? (
-        t("You're banned from this chat")
-      ) : (
-        <>
-          {t("You're timed out ·")} <span className="font-mono tabular">{formatDuration(seconds)}</span>
-        </>
-      )}
-    </span>
-  );
-}
-
-/** "unknown": follows aren't synced with Kick, so we can't tell; Kick decides on send. */
-type Gate = FollowGate | { kind: "unknown" };
-
-/** Followers-only status for this user, re-evaluated when a wait period ends. */
-function useFollowGate(slug: string, rules: ChatRules): Gate {
-  const key = slug.toLowerCase();
-  const follow = useLibrary((s) => s.follows.find((f) => f.slug.toLowerCase() === key));
-  const onKick = useLibrary((s) => s.source === "kick");
-  const [, rerender] = useState(0);
-  const gate: Gate = onKick
-    ? followGate(rules, { following: follow !== undefined, followedAt: follow?.followedAt }, Date.now())
-    : rules.followersOnly
-      ? { kind: "unknown" }
-      : { kind: "open" };
-  const waitUntil = gate.kind === "wait" ? gate.until : 0;
-
-  useEffect(() => {
-    if (waitUntil === 0) return;
-    const timer = setTimeout(() => rerender((n) => n + 1), Math.max(0, waitUntil - Date.now()) + 50);
-    return () => clearTimeout(timer);
-  }, [waitUntil]);
-
-  return gate;
-}
-
-function RulesStrip({ slug, rules, gate, identity }: { slug: string; rules: ChatRules; gate: Gate; identity: ChannelIdentity | null }) {
-  const followers = followersLabel(rules);
-  const labels = [...(followers && gate.kind !== "open" ? [followers] : []), ...describeRules(rules)];
-  if (labels.length === 0) return null;
-
-  return (
-    <div className="mb-2 flex items-center gap-1.5">
-      <ShieldCheck className="size-3.5 shrink-0 text-fog" aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-        {labels.map((label) => (
-          <span key={label} className="rounded-full bg-raised px-2 py-0.5 text-2xs text-mist">
-            {t(label)}
-          </span>
-        ))}
-      </div>
-      {gate.kind === "must_follow" && identity && <FollowToChat identity={identity} />}
-      {gate.kind === "wait" && <FollowWait until={gate.until} />}
-      {gate.kind === "unknown" && (
-        <button
-          type="button"
-          onClick={() => void openExternal(`https://kick.com/${encodeURIComponent(slug)}`)}
-          className="inline-flex shrink-0 items-center gap-1 rounded px-1 text-2xs font-medium text-signal hover:text-signal-hover"
-          title={t("Follow this channel on kick.com")}
-        >
-          {t("Follow on Kick")}
-          <ExternalLink animateOnHover animateOnTap className="size-3" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-function FollowToChat({ identity }: { identity: ChannelIdentity }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const onFollow = async () => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await follow(identity);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <button
-      type="button"
-      onClick={() => void onFollow()}
-      disabled={busy}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-2xs disabled:opacity-60 ${KEY_BASE} ${KEY_PRIMARY}`}
-      title={failed ? t("Following failed — try again") : t("Follow on Kick to chat")}
-    >
-      <Heart animateOnHover animateOnTap className="size-3" />
-      {failed ? t("Retry") : t("Follow")}
-    </button>
-  );
-}
-
-function FollowWait({ until }: { until: number }) {
-  const now = useNow();
-  const seconds = Math.max(0, Math.ceil((until - now) / 1000));
-  const label =
-    seconds >= 3600
-      ? `${Math.ceil(seconds / 3600)} h`
-      : seconds >= 60
-        ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-        : `${seconds}s`;
-  return (
-    <span className="shrink-0 text-2xs text-mist" title={t("Kick requires following for a while before chatting")}>
-      {t("Chat in")} <span className="font-mono tabular text-paper">{t(label)}</span>
-    </span>
-  );
-}
-
 /** How long the message box knocks when Tab has no further argument to go to. */
 const KNOCK_MS = 260;
 
@@ -326,23 +156,6 @@ const KNOCK_MS = 260;
 const SUGGESTION_LIMIT = 8;
 /** Emotes and chatters scroll in the list, so many more are offered. */
 const SCROLL_SUGGESTION_LIMIT = 100;
-
-type CommandHelpEntry = (typeof MOD_COMMAND_HELP)[number];
-
-interface Completion {
-  target: CompletionTarget;
-  emotes: Emote[];
-  users: string[];
-  /** The commands that fit a name being typed after "/". */
-  commands: CommandHelpEntry[];
-  /** The bots' commands that fit a name being typed after "!". */
-  bots: ChannelCommand[];
-  /** The usual values for a command's argument (1m, 10m, on, off…). */
-  values: string[];
-  index: number;
-  /** The viewer moved through the list (Tab or the arrows): only then does Enter take a usual value instead of sending. */
-  engaged?: boolean;
-}
 
 function Composer({
   savedDraft,
@@ -1102,238 +915,4 @@ function Composer({
       </div>
     </form>
   );
-}
-
-/** The completion list above the composer. Mouse down keeps the textarea focused. */
-function Suggestions({ completion, onAccept }: { completion: Completion; onAccept(index: number): void }) {
-  const { target, emotes, users, index } = completion;
-  const tabCycles = useSettings((s) => s.suggestionKeys) === "tab";
-  const listRef = useRef<HTMLUListElement>(null);
-  // The arrows and Tab move through a long list: keep the chosen row in view.
-  useEffect(() => {
-    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [index]);
-  return (
-    <ul
-      ref={listRef}
-      role="listbox"
-      aria-label={target.kind === "emote" ? t("Emotes") : t("Chatters")}
-      className="absolute inset-x-0 bottom-full mb-2 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-seam-strong bg-graphite p-1 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"
-    >
-      {target.kind === "emote"
-        ? emotes.map((emote, i) => (
-            <li key={emoteKey(emote)} role="option" aria-selected={i === index}>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => onAccept(i)}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left",
-                  i === index ? "bg-signal-soft text-paper" : "text-mist hover:bg-hover",
-                )}
-              >
-                <span className="flex h-7 w-9 shrink-0 items-center justify-center">
-                  <EmotePicture url={emote.url} alt="" box={{ width: 36, height: 28 }} className="max-h-7 max-w-9 object-contain" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-xs font-medium">{emote.name}</span>
-                <span className="shrink-0 text-[0.625rem] text-fog">{SOURCE_LABELS[emote.source]}</span>
-              </button>
-            </li>
-          ))
-        : users.map((user, i) => (
-            <li key={user} role="option" aria-selected={i === index}>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => onAccept(i)}
-                className={cn(
-                  "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium",
-                  i === index ? "bg-signal-soft text-paper" : "text-mist hover:bg-hover",
-                )}
-              >
-                {target.plain ? "" : "@"}
-                {user}
-              </button>
-            </li>
-          ))}
-      <li aria-hidden className="px-2.5 pt-1 pb-0.5 text-[0.625rem] text-fog">
-        {tabCycles ? t("Tab to choose · Enter to insert · Esc to close") : t("↑↓ to choose · Tab or Enter to insert · Esc to close")}
-      </li>
-    </ul>
-  );
-}
-
-/** A command with its name typed: how it is written, the argument being typed marked, and what it does. */
-function CommandUsage({
-  usage,
-  presets,
-  active,
-  onPick,
-}: {
-  usage: CommandUsageView;
-  presets: readonly string[];
-  /** The usual value chosen with Tab or the arrows; -1 for none. */
-  active: number;
-  onPick(value: string): void;
-}) {
-  return (
-    <div
-      role="status"
-      aria-label={t("How to use /{name}", { name: usage.name })}
-      className="absolute inset-x-0 bottom-full mb-2 rounded-xl border border-seam-strong bg-graphite px-3 py-2 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"
-    >
-      {/* What goes in the argument being typed, as in a Discord command; the pills in the box show where it is. */}
-      <p className="flex flex-wrap items-baseline gap-x-2 text-xs">
-        {usage.param ? (
-          <>
-            <span className="font-semibold text-paper">{usage.param.name}</span>
-            <span className="text-fog">{usage.param.about}</span>
-          </>
-        ) : (
-          <span className="font-mono font-semibold text-paper">/{usage.name}</span>
-        )}
-      </p>
-      <p className="mt-1 text-2xs text-fog">
-        <span className="font-mono">/{usage.name}</span> · {usage.about}
-      </p>
-      {presets.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t("Usual values")}>
-          {presets.map((preset, i) => (
-            <button
-              key={preset}
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => onPick(preset)}
-              className={cn(
-                "rounded-md px-2 py-0.5 font-mono text-xs transition-[background-color,transform] duration-150 hover:bg-signal-soft hover:text-signal active:scale-[0.97]",
-                i === active ? "bg-signal-soft text-signal" : "bg-white/[0.07] text-paper",
-              )}
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Typing "/": the commands that fit, chosen like emotes: the arrows or Tab move, Tab or Enter take one. */
-function CommandHelp({
-  commands,
-  index,
-  onAccept,
-}: {
-  commands: readonly CommandHelpEntry[];
-  index: number;
-  onAccept(index: number): void;
-}) {
-  const tabCycles = useSettings((s) => s.suggestionKeys) === "tab";
-  return (
-    <ul
-      role="listbox"
-      aria-label={t("Commands")}
-      className="absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-xl border border-seam-strong bg-graphite p-1 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"
-    >
-      {commands.map((c, i) => (
-        <li key={c.name} role="option" aria-selected={i === index}>
-          <button
-            type="button"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={() => onAccept(i)}
-            className={cn(
-              "flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left",
-              i === index ? "bg-signal-soft text-paper" : "text-mist hover:bg-hover",
-            )}
-          >
-            <span className="font-mono text-xs font-medium text-paper">{c.usage}</span>
-            <span className="text-2xs text-fog">{c.about}</span>
-          </button>
-        </li>
-      ))}
-      <li aria-hidden className="px-2.5 pt-1 pb-0.5 text-[0.625rem] text-fog">
-        {tabCycles ? t("Tab to choose · Enter to insert · Esc to close") : t("↑↓ to choose · Tab or Enter to insert · Esc to close")}
-      </li>
-    </ul>
-  );
-}
-
-/** Typing "!": the channel's bot commands that fit, with what each answers; chosen like emotes. */
-function BotSuggestions({
-  commands,
-  index,
-  onAccept,
-}: {
-  commands: readonly ChannelCommand[];
-  index: number;
-  onAccept(index: number): void;
-}) {
-  const tabCycles = useSettings((s) => s.suggestionKeys) === "tab";
-  return (
-    <ul
-      role="listbox"
-      aria-label={t("Bot commands")}
-      className="absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-xl border border-seam-strong bg-graphite p-1 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_120ms_var(--ease-out-quick)]"
-    >
-      {commands.map((c, i) => {
-        const { text, full } = replyPreview(c);
-        return (
-          <li key={c.name} role="option" aria-selected={i === index}>
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => onAccept(i)}
-              className={cn(
-                "flex w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-1.5 text-left",
-                i === index ? "bg-signal-soft text-paper" : "text-mist hover:bg-hover",
-              )}
-            >
-              <span className="flex w-full items-center gap-1.5">
-                <span className="font-mono text-xs font-medium text-paper">!{c.name}</span>
-                <span className="ml-auto" />
-                <CommandChips command={c} />
-              </span>
-              {text && (
-                <span className="w-full truncate text-2xs text-fog" title={full}>
-                  {text}
-                </span>
-              )}
-            </button>
-          </li>
-        );
-      })}
-      <li aria-hidden className="px-2.5 pt-1 pb-0.5 text-[0.625rem] text-fog">
-        {tabCycles ? t("Tab to choose · Enter to insert · Esc to close") : t("↑↓ to choose · Tab or Enter to insert · Esc to close")}
-      </li>
-    </ul>
-  );
-}
-
-/** "3/5 · 1.2s": messages left before Kick's rate limit; hidden while all are available. */
-function RateIndicator({ sentAt, limit }: { sentAt: readonly number[]; limit: RateLimit }) {
-  const enabled = useSettings((s) => s.rateIndicator);
-  const [now, setNow] = useState(() => Date.now());
-  const state = rateState(sentAt, limit, now);
-  const full = state.available >= limit.max;
-  useEffect(() => {
-    if (!enabled || full) return;
-    const timer = setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(timer);
-  }, [enabled, full, sentAt]);
-  // A new send re-renders with a stale clock; catch up at once.
-  useEffect(() => setNow(Date.now()), [sentAt]);
-  if (!enabled || full) return null;
-  return (
-    <span
-      className={cn("mb-2 shrink-0 font-mono text-2xs tabular", state.available === 0 ? "text-alert" : "text-amber")}
-      title={t("Messages left before Kick's rate limit")}
-    >
-      {state.available}/{limit.max} · {(state.rechargeMs / 1000).toFixed(1)}s
-    </span>
-  );
-}
-
-function Cooldown({ until }: { until: number }) {
-  const now = useNow();
-  return <span className="font-mono text-2xs tabular">{Math.max(1, Math.ceil((until - now) / 1000))}s</span>;
 }

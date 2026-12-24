@@ -446,12 +446,32 @@ describe("MpvMedia failing", () => {
     expect(handle.sent).toEqual([]);
   });
 
-  it("fails when another quality can't start to load", async () => {
-    const { media, events } = await playing();
+  it("fails when another quality can't start to load, and silences the one that may still play", async () => {
+    const { media, events, sent } = await playing();
     FakeHandle.answers.set_quality = () => Promise.reject(new Error("no"));
     media.setPreference(480);
     await settle();
     expect(events).toEqual(["error"]);
+    expect(sent("set")).toEqual([{ paused: true }]);
+  });
+
+  it("knows whether what takes over is to stay paused, also when it was still opening", async () => {
+    let opened = () => {};
+    FakeHandle.answers.open_file = () => new Promise((resolve) => (opened = resolve));
+    const { media } = create();
+    await settle();
+    expect(media.staysPaused).toBe(false);
+    media.pause();
+    expect(media.staysPaused).toBe(true);
+    void media.play();
+    expect(media.staysPaused).toBe(false);
+    // The backend has the file, mpv does not play it yet.
+    opened();
+    await settle();
+    expect(media.readyState).toBe(0);
+    expect(media.staysPaused).toBe(false);
+    media.pause();
+    expect(media.staysPaused).toBe(true);
   });
 
   it("is silent and closed after destroy, and still knows its spot", async () => {

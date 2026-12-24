@@ -257,6 +257,11 @@ export class MpvMedia implements MediaPlayer {
     return this.isPaused;
   }
 
+  /** Whether what plays in its place is to stay paused, also when that was asked for while it opens. */
+  get staysPaused(): boolean {
+    return this.opened ? this.isPaused : !this.autoplay;
+  }
+
   get currentTime(): number {
     return this.target ?? this.time;
   }
@@ -349,8 +354,11 @@ export class MpvMedia implements MediaPlayer {
 
   private sendQuality(): void {
     if (this.dead) return;
-    // Refused: the other quality could not be loaded, and the last one is gone.
-    this.handle.send("set_quality", { preference: preferenceHeight(this.preference), audioOnlyHeight: null }).catch(() => this.fail());
+    this.handle.send("set_quality", { preference: preferenceHeight(this.preference), audioOnlyHeight: null }).catch(() => {
+      // Refused: the other quality could not be loaded. The last one may play on, and nothing could stop it behind the error.
+      this.send("set", { paused: true });
+      this.fail();
+    });
   }
 
   /** How the picture fills the player's box. */

@@ -156,6 +156,58 @@ describe("several holes in one path", () => {
   });
 });
 
+describe("corners and edges off by a rounding error", () => {
+  const viewport = { w: 1000, h: 800 };
+  const inner = (path: string) => path.match(/M[^Z]*Z/g)!.slice(1);
+  /** What fractional zoom adds to an edge. */
+  const E = 1e-10;
+
+  it("still rounds a corner the clip only seems to cut", () => {
+    const rect = { x: 100, y: 50, w: 640, h: 360 };
+    const clip = { x: 100 + E, y: 50 + E, w: 640 - 2 * E, h: 360 - 2 * E };
+    expect(holeClipPath(viewport, [shape(rect, 12, clip)])).toBe(holeClipPath(viewport, [shape(rect, 12)]));
+  });
+
+  it("leaves no slivers beside a hole that covers the edge of another", () => {
+    const a = { x: 10, y: 10, w: 100, h: 50 };
+    expect(subtractRect(a, { x: 10 + E, y: 10 + E, w: 100 - 2 * E, h: 50 - 2 * E })).toEqual([]);
+    expect(subtractRect(a, { x: 10 + E, y: 30, w: 100, h: 100 })).toEqual([{ x: 10, y: 10, w: 100, h: 20 }]);
+    // Barely touching.
+    expect(subtractRect(a, { x: 110 - E, y: 0, w: 50, h: 100 })).toEqual([a]);
+  });
+
+  it("shows the lower video in the upper one's corners when both end at the same edge", () => {
+    const lower = shape({ x: 0, y: 0, w: 500, h: 400 }, 0);
+    const upper = shape({ x: 300, y: 300, w: 200 + E, h: 100 + E }, 12);
+    expect(inner(holeClipPath(viewport, [lower, upper])).at(-1)).toBe("M300 300H500V400H300Z");
+  });
+});
+
+describe("a part thinner than the hole's rounding", () => {
+  const viewport = { w: 1000, h: 800 };
+  const rect = { x: 100, y: 100, w: 400, h: 300 };
+  const part = (clip: Rect) => holeClipPath(viewport, [shape(rect, 10, clip)]).replace('path(evenodd, "M0 0H1000V800H0Z ', "");
+
+  // At 4 px from the edge a circle of 10 px radius is 2 px from the other one: 10 - sqrt(10² - 6²).
+  it("keeps the arc of the whole hole along the top and the bottom", () => {
+    expect(part({ x: 100, y: 100, w: 400, h: 4 })).toBe('M110 100H490A10 10 0 0 1 498 104H102A10 10 0 0 1 110 100Z")');
+    expect(part({ x: 100, y: 396, w: 400, h: 4 })).toBe('M490 400H110A10 10 0 0 1 102 396H498A10 10 0 0 1 490 400Z")');
+  });
+
+  it("keeps it along the sides", () => {
+    expect(part({ x: 100, y: 100, w: 4, h: 300 })).toBe('M104 102V398A10 10 0 0 1 100 390V110A10 10 0 0 1 104 102Z")');
+    expect(part({ x: 496, y: 100, w: 4, h: 300 })).toBe('M500 110V390A10 10 0 0 1 496 398V102A10 10 0 0 1 500 110Z")');
+  });
+
+  it("cuts a corner where the edge falls within its arc", () => {
+    expect(part({ x: 100, y: 104, w: 400, h: 296 })).toMatch(/^M102 104H498A10 10 0 0 1 500 110V/);
+  });
+
+  it("is no hole where it lies wholly outside the arc", () => {
+    expect(holeClipPath(viewport, [shape(rect, 10, { x: 100, y: 100, w: 2, h: 2 })])).toBe("none");
+  });
+});
+
 describe("HoleRegistry", () => {
   it("closes one of two and keeps the other", () => {
     const holes = new HoleRegistry<string>();

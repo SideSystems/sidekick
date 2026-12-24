@@ -99,7 +99,7 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
         ...callbacks,
         onFatal: () => {
           markNativePlayerFailed();
-          takeover.current = { src, at: fallbackStart(media, startAt), paused: media.readyState > 0 && media.paused };
+          takeover.current = { src, at: fallbackStart(media, startAt), paused: media.staysPaused };
           setChoice("hls");
         },
       });

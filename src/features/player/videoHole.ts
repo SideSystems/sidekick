@@ -50,10 +50,15 @@ export function intersect(a: Rect, b: Rect): Rect {
 
 const empty = (r: Rect) => r.w <= 0 || r.h <= 0;
 
-/** What is left of `a` without `b`: at most four rects that don't overlap. */
+/** Positions this close (px) are the same: with fractional zoom, edges that meet differ by a rounding error. */
+const SAME_PX = 0.01;
+
+const thin = (r: Rect) => r.w <= SAME_PX || r.h <= SAME_PX;
+
+/** What is left of `a` without `b`: at most four rects that don't overlap, none of them a sliver. */
 export function subtractRect(a: Rect, b: Rect): Rect[] {
   const cut = intersect(a, b);
-  if (empty(cut)) return [a];
+  if (thin(cut)) return [a];
   const right = cut.x + cut.w;
   const bottom = cut.y + cut.h;
   return [
@@ -61,7 +66,7 @@ export function subtractRect(a: Rect, b: Rect): Rect[] {
     { x: a.x, y: cut.y, w: cut.x - a.x, h: cut.h },
     { x: right, y: cut.y, w: a.x + a.w - right, h: cut.h },
     { x: a.x, y: bottom, w: a.w, h: a.y + a.h - bottom },
-  ].filter((part) => !empty(part));
+  ].filter((part) => !thin(part));
 }
 
 /** A hole as cut: the player's box, its rounding, and the part of the page it shows in (a scroll container cuts the rest). */
@@ -121,7 +126,8 @@ export function holeClipPath(
       .slice(i + 1)
       .reduce((parts, above) => parts.flatMap((part) => subtractRect(part, above)), [boxes[i]!])
       .filter((part) => !empty(part))
-      .map((part) => partPath(hole, part, below, origin));
+      .map((part) => partPath(hole, part, below, origin))
+      .filter((path) => path !== "");
   });
   if (inner.length === 0) return "none";
   const ox = -origin.x;
@@ -135,39 +141,73 @@ function inset(box: Rect, by: number): Rect {
   return { x: box.x + by, y: box.y + by, w: box.w - 2 * by, h: box.h - 2 * by };
 }
 
-/** The outline of one part of a hole; `below`: where other holes' video lies behind it. */
+/**
+ * The outline of one part of a hole: the whole rounded hole cut to `box`, as the backend cuts the picture. `""` when nothing is
+ * left of it. `below`: where other holes' video lies behind it.
+ */
 function partPath({ rect, radius }: HoleShape, box: Rect, below: Rect[], origin: { x: number; y: number }): string {
-  const left = box.x - origin.x;
-  const top = box.y - origin.y;
-  const right = left + box.w;
-  const bottom = top + box.h;
-  // A corner keeps its rounding only where neither of its edges is cut, and no other video is behind it.
-  const r = Math.max(0, Math.min(radius, box.w / 2, box.h / 2));
-  const cutLeft = box.x > rect.x;
-  const cutTop = box.y > rect.y;
-  const cutRight = box.x + box.w < rect.x + rect.w;
-  const cutBottom = box.y + box.h < rect.y + rect.h;
-  const corner = (cut: boolean, x: number, y: number) =>
-    cut || below.some((b) => x >= b.x && y >= b.y && x + r <= b.x + b.w && y + r <= b.y + b.h) ? 0 : r;
-  const tl = corner(cutTop || cutLeft, box.x, box.y);
-  const tr = corner(cutTop || cutRight, box.x + box.w - r, box.y);
-  const br = corner(cutBottom || cutRight, box.x + box.w - r, box.y + box.h - r);
-  const bl = corner(cutBottom || cutLeft, box.x, box.y + box.h - r);
-  const arc = (c: number, x: number, y: number) => (c === 0 ? "" : `A${num(c)} ${num(c)} 0 0 1 ${num(x)} ${num(y)}`);
-  return [
-    `M${num(left + tl)} ${num(top)}`,
-    `H${num(right - tr)}`,
-    arc(tr, right, top + tr),
-    `V${num(bottom - br)}`,
-    arc(br, right - br, bottom),
-    `H${num(left + bl)}`,
-    arc(bl, left, bottom - bl),
-    // Square there, the closing "Z" draws that edge.
-    tl === 0 ? "" : `V${num(top + tl)}`,
-    arc(tl, left + tl, top),
-    "Z",
-  ].join("");
+  const r = Math.max(0, Math.min(radius, rect.w / 2, rect.h / 2));
+  // Clockwise from the top left: each corner of the part, the way into the part from there, and the way to it from the middle of
+  // the hole's own rounding at that corner.
+  const corners = [
+    { sx: 1, sy: 1 },
+    { sx: -1, sy: 1 },
+    { sx: -1, sy: -1 },
+    { sx: 1, sy: -1 },
+  ].map(({ sx, sy }) => {
+    const x = sx > 0 ? box.x : box.x + box.w;
+    const y = sy > 0 ? box.y : box.y + box.h;
+    const dx = Math.min(r, ((sx > 0 ? rect.x : rect.x + rect.w) - x) * sx + r);
+    const dy = Math.min(r, ((sy > 0 ? rect.y : rect.y + rect.h) - y) * sy + r);
+    const square = { x: sx > 0 ? x : x - r, y: sy > 0 ? y : y - r };
+    const covered = below.some(
+      (b) =>
+        square.x >= b.x - SAME_PX &&
+        square.y >= b.y - SAME_PX &&
+        square.x + r <= b.x + b.w + SAME_PX &&
+        square.y + r <= b.y + b.h + SAME_PX,
+    );
+    // No rounding where the corner lies within it already (it is cut far enough in), or where other video is behind it.
+    return { x, y, sx, sy, dx, dy, round: !covered && beyond(dx, dy, r) };
+  });
+  const point = (x: number, y: number) => `${num(x - origin.x)} ${num(y - origin.y)}`;
+  /** Up to a corner, and round it if it is rounded; `at` is where the outline goes on from. */
+  const steps = corners.flatMap((corner, i) => {
+    const { x, y, sx, sy, dx, dy, round } = corner;
+    // The arc of a corner beside it takes this one away.
+    if (corners.some((c) => c !== corner && c.round && beyond(c.dx - Math.abs(x - c.x), c.dy - Math.abs(y - c.y), r))) return [];
+    // Along the sides into the top left and bottom right corners, along the top and the bottom into the others.
+    const upright = i % 2 === 0;
+    if (!round) return [{ to: upright ? `V${num(y - origin.y)}` : `H${num(x - origin.x)}`, arc: "", at: point(x, y) }];
+    // Where the arc meets the edges at this corner, or the opposite ones when the part is thinner than the arc.
+    const alongX = dx - chord(dy, r);
+    const alongY = dy - chord(dx, r);
+    const wide = alongX <= box.w;
+    const high = alongY <= box.h;
+    if ((!wide || !high) && beyond(dx - box.w, dy - box.h, r)) return [];
+    const onX = wide ? { x: x + sx * alongX, y } : { x: x + sx * box.w, y: y + sy * (dy - chord(dx - box.w, r)) };
+    const onY = high ? { x, y: y + sy * alongY } : { x: x + sx * (dx - chord(dy - box.h, r)), y: y + sy * box.h };
+    const [from, end] = upright ? [onY, onX] : [onX, onY];
+    const vertical = upright === (upright ? high : wide);
+    return [
+      {
+        to: vertical ? `V${num(from.y - origin.y)}` : `H${num(from.x - origin.x)}`,
+        arc: `A${num(r)} ${num(r)} 0 0 1 ${point(end.x, end.y)}`,
+        at: point(end.x, end.y),
+      },
+    ];
+  });
+  const [first, ...rest] = steps;
+  if (!first || rest.length === 0) return "";
+  // Square there, the closing "Z" draws that edge.
+  return [`M${first.at}`, ...rest.flatMap(({ to, arc }) => [to, arc]), ...(first.arc ? [first.to, first.arc] : []), "Z"].join("");
 }
+
+/** Whether a point `dx`, `dy` from the middle of a rounding towards its corner lies outside the arc. */
+const beyond = (dx: number, dy: number, r: number) => dx > 0 && dy > 0 && Math.hypot(dx, dy) > r + SAME_PX;
+
+/** How far the arc is from its middle on one axis, `d` from it on the other. */
+const chord = (d: number, r: number) => Math.sqrt(Math.max(0, r * r - d * d));
 
 /**
  * The rect for the backend: the player's box and `shownBox`, its part on screen (both CSS px of the viewport), in window px at

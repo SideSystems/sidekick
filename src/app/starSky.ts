@@ -5,6 +5,7 @@
  */
 
 import { platform, type Platform } from "@/lib/platform";
+import { FrameLoop } from "./frameLoop";
 
 /** Star colours stay close to white; a real sky is only faintly blue or warm. */
 type Tint = "255,255,255" | "214,226,255" | "255,226,191";
@@ -212,49 +213,15 @@ export class StarSky {
   private nextMeteor = 1.5;
   private sat: { x: number; y: number; vx: number; vy: number } | null = null;
   private nextSat = 14;
-  private raf = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private last = 0;
-  private stopped = false;
   private readonly observer: ResizeObserver;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  private frameMs = skyBudget(platform, 1, document.hasFocus()).frameMs;
-
-  private onFocusChange = () => {
-    this.frameMs = skyBudget(platform, 1, document.hasFocus()).frameMs;
-  };
-
-  private onVisibilityChange = () => {
-    if (this.stopped) return;
-    if (document.hidden) {
-      this.cancelScheduled();
-    } else {
-      this.last = performance.now();
-      this.schedule(0);
-    }
-  };
-
-  private cancelScheduled(): void {
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-  }
-
-  private schedule(waitMs: number): void {
-    if (this.stopped || document.hidden) return;
-    this.cancelScheduled();
-    if (waitMs > 4) {
-      this.timer = setTimeout(() => {
-        this.timer = null;
-        if (!this.stopped && !document.hidden) this.raf = requestAnimationFrame(this.loop);
-      }, waitMs);
-    } else {
-      this.raf = requestAnimationFrame(this.loop);
-    }
-  }
+  private readonly frames = new FrameLoop(
+    (dt) => {
+      this.update(dt);
+      this.draw();
+    },
+    (focused) => skyBudget(platform, 1, focused).frameMs,
+  );
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -270,35 +237,13 @@ export class StarSky {
       this.still();
       return;
     }
-    window.addEventListener("focus", this.onFocusChange);
-    window.addEventListener("blur", this.onFocusChange);
-    document.addEventListener("visibilitychange", this.onVisibilityChange);
-    this.last = performance.now();
-    if (!document.hidden) this.schedule(0);
+    this.frames.start();
   }
 
   stop(): void {
-    this.stopped = true;
-    this.cancelScheduled();
+    this.frames.stop();
     this.observer.disconnect();
-    window.removeEventListener("focus", this.onFocusChange);
-    window.removeEventListener("blur", this.onFocusChange);
-    document.removeEventListener("visibilitychange", this.onVisibilityChange);
   }
-
-  private loop = (now: number) => {
-    this.raf = 0;
-    if (this.stopped || document.hidden) return;
-    const elapsed = now - this.last;
-    if (elapsed < this.frameMs - 2) {
-      this.schedule(this.frameMs - elapsed - 2);
-      return;
-    }
-    this.update(Math.min(0.1, elapsed / 1000));
-    this.last = now;
-    this.draw();
-    this.schedule(Math.max(0, this.frameMs - 4));
-  };
 
   /** Soft round star: bright core, short halo. With `spikes`, four thin fading rays make it a tiny sparkle. */
   private sprite(col: Tint, spikes = false): HTMLCanvasElement {

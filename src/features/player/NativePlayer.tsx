@@ -10,6 +10,7 @@ import { useWebChannel } from "@/features/channel/useWebChannel";
 import { FullscreenChat } from "@/features/chat/FullscreenChat";
 import { setChannelSound, toggleChannelVolumeLock, updateSettings, useChannelSound, useSettings } from "@/features/settings/settings";
 import { HlsEngine } from "./hlsEngine";
+import { nativePlayerAvailable } from "./engineChoice";
 import { MpvEngine, pictureHole } from "./mpvEngine";
 import { setPlaying } from "./panelSound";
 import { useVideoHole } from "./videoHole";
@@ -91,7 +92,12 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
   // A drop that makes a multistream skips the glide for it (there is no <video> to glide into the tile).
-  useEffect(() => (engine?.kind === "mpv" ? registerNativePlayer(slug) : undefined), [engine, slug]);
+  // Leaving for another panel asks at once whether mpv can play on beside others (keepFrontPlayer), so it is found out here.
+  useEffect(() => {
+    if (engine?.kind !== "mpv") return;
+    void nativePlayerAvailable(true);
+    return registerNativePlayer(slug);
+  }, [engine, slug]);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [paused, setPaused] = useState(true);

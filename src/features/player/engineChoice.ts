@@ -58,6 +58,11 @@ export async function nativePlayerAvailable(many = false): Promise<boolean> {
   return available && !failed;
 }
 
+/** Whether native players can play beside each other, as far as `nativePlayerAvailable(true)` has found out. */
+export function nativePlayersSideBySide(): boolean {
+  return known.many;
+}
+
 /** The native player hit a fatal error: the rest of this session plays through hls.js. */
 export function markNativePlayerFailed(): void {
   failed = true;

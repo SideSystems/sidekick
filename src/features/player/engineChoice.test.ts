@@ -59,11 +59,13 @@ describe("nativePlayerAvailable", () => {
 
   it("remembers a yes for either, until the native player fails", async () => {
     backend = { native_player_available: true, native_player_many: true };
-    const { engineKnownNow, markNativePlayerFailed, nativePlayerAvailable } = await import("./engineChoice");
+    const { engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, nativePlayersSideBySide } = await import("./engineChoice");
     expect(await nativePlayerAvailable(true)).toBe(true);
     expect(engineKnownNow({ ...linux, many: true })).toBe("mpv");
+    expect(nativePlayersSideBySide()).toBe(true);
     markNativePlayerFailed();
     expect(engineKnownNow({ ...linux, many: true })).toBe("hls");
+    expect(nativePlayersSideBySide()).toBe(false);
     expect(await nativePlayerAvailable(true)).toBe(false);
   });
 });

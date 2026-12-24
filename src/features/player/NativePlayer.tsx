@@ -116,7 +116,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
   // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
-  useVideoHole(container, 0, engine instanceof MpvEngine ? engine.player : null);
+  useVideoHole(container, engine instanceof MpvEngine ? { player: engine.player, radius: 0, z: mini ? 1 : 0 } : null);
   // A drop that makes a multistream skips the glide for it (there is no <video> to glide into the tile).
   useEffect(() => (engine?.kind === "mpv" ? registerNativePlayer(slug) : undefined), [engine, slug]);
   const [qualities, setQualities] = useState<Quality[]>([]);
@@ -227,7 +227,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
           setEngineKind("hls");
         },
       };
-      // One native player at a time: one still playing on for a multistream tile closes now, before this one opens.
+      // One still playing on for a multistream tile closes now, before this one opens: two streams would be heard.
       releaseHeldPlayer();
       // Without autoplay the native player's first open starts paused.
       created = new MpvEngine(handlers, { ...options, autoplay });

@@ -127,7 +127,7 @@ export function whenTilePlaying(key: string, timeoutMs = 8_000): Promise<void> {
   });
 }
 
-/** The native player held for a tile. One at most: only one native player plays at a time, and tiles never use one. */
+/** The native player held for a tile. One at most: the next one held, or a live player that opens, closes it. */
 let held: PlaybackEngine | null = null;
 
 /**
@@ -148,7 +148,7 @@ export function holdUntilTilePlays(key: string, engine: PlaybackEngine): boolean
   return true;
 }
 
-/** Closes a held native player at once; called before a new one opens, as only one plays at a time. */
+/** Closes a held native player at once; called before a live player opens another, so that two streams are not heard. */
 export function releaseHeldPlayer(): void {
   const engine = held;
   held = null;

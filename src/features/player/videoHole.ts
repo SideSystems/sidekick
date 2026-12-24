@@ -3,15 +3,17 @@ import { webviewZoom } from "@/app/appearance";
 import { sendToPlayer } from "./nativePlayerHandle";
 
 /**
- * The video hole (Linux, native player): mpv draws the picture under the transparent WebView, so the page must let it through
- * exactly where the player is.
+ * The video holes (Linux, native players): mpv draws the pictures under the transparent WebView, so the page must let them
+ * through exactly where the players are. Each player has a hole of its own; a floating one (the mini player, `z` 1) lies over the
+ * page's (`z` 0), as its picture does in the backend.
  *
  * - While a hole is open, `<html data-video-hole>` makes `html`, `body` and every `[data-hole-path]` element (the boxes from
  *   `body` down to the player slot and the mini player) transparent (index.css). What those painted lives in decoration layers.
  * - Decoration layers (the app's ground, the themes' scenes) and the page content the mini player floats over register with
- *   `holeClip` / `useHoleClip`: each gets a `clip-path` with a rounded hole where the player is, unless it contains the player
+ *   `holeClip` / `useHoleClip`: each gets a `clip-path` with a rounded hole where each player is, but for one it contains
  *   (the channel page holds its own player, whose controls and overlays draw over the video on purpose).
- * - The player's rect goes to the backend (`native_player_set_rect`) from the same callback that moves the holes: a
+ * - A page player's own box is clipped around a floating hole over it, so its controls don't cover the floating picture.
+ * - Each player's rect goes to the backend (`native_player_set_rect`) from the same callback that moves the holes: a
  *   ResizeObserver on the player, its ancestors and the clipped layers, window resize, scrolling of an ancestor, fullscreen changes, and the player
  *   node's moves between the channel page and the mini player (`syncVideoHole`). No polling, no animation-frame loop; the
  *   animations and transitions that would move the player without any of these firing are off while a hole is open
@@ -48,45 +50,111 @@ export function intersect(a: Rect, b: Rect): Rect {
 
 const empty = (r: Rect) => r.w <= 0 || r.h <= 0;
 
+/** What is left of `a` without `b`: at most four rects that don't overlap. */
+export function subtractRect(a: Rect, b: Rect): Rect[] {
+  const cut = intersect(a, b);
+  if (empty(cut)) return [a];
+  const right = cut.x + cut.w;
+  const bottom = cut.y + cut.h;
+  return [
+    { x: a.x, y: a.y, w: a.w, h: cut.y - a.y },
+    { x: a.x, y: cut.y, w: cut.x - a.x, h: cut.h },
+    { x: right, y: cut.y, w: a.x + a.w - right, h: cut.h },
+    { x: a.x, y: bottom, w: a.w, h: a.y + a.h - bottom },
+  ].filter((part) => !empty(part));
+}
+
+/** A hole as cut: the player's box, its rounding, and the part of the page it shows in (a scroll container cuts the rest). */
+export interface HoleShape {
+  rect: Rect;
+  radius: number;
+  clip: Rect;
+}
+
+/** The open holes by player, one each. `T` is whatever stands for the place of a hole. */
+export class HoleRegistry<T> {
+  private readonly holes = new Map<number, { player: number; z: 0 | 1; element: T }>();
+
+  get size(): number {
+    return this.holes.size;
+  }
+
+  /** Opens the player's hole, or moves the one it has. */
+  open(player: number, z: 0 | 1, element: T): void {
+    this.holes.set(player, { player, z, element });
+  }
+
+  /** Closes the player's hole; with `element` only if it is still there (the player may have opened its next one already). */
+  close(player: number, element?: T): boolean {
+    if (element !== undefined && this.holes.get(player)?.element !== element) return false;
+    return this.holes.delete(player);
+  }
+
+  /** As the backend stacks the pictures: the floating ones last, else in the order they opened. */
+  bottomFirst(): Array<{ player: number; z: 0 | 1; element: T }> {
+    return [...this.holes.values()].sort((a, b) => a.z - b.z);
+  }
+}
+
 /** Two decimals at most; `-0` prints as `0`. */
 function num(n: number): string {
   return String(Math.round(n * 100) / 100 || 0);
 }
 
 /**
- * A `clip-path` keeping the whole viewport but a rounded rect: `path(evenodd, "<viewport rect> <rounded rect>")`. `origin` is
- * where the clipped element's box starts in the viewport (its path is drawn in its own coordinates). `clip`: the part of
- * `rect` on screen (a scroll container cuts the rest); the hole is only that part, square where it is cut. `"none"` (no clip)
- * for an empty hole.
+ * A `clip-path` keeping the whole viewport but the holes (bottom first): `path(evenodd, "<viewport rect> <rounded rect>…")`.
+ * `origin` is where the clipped element's box starts in the viewport (its path is drawn in its own coordinates). A hole is only
+ * its part inside `clip`, square where it is cut. `"none"` (no clip) without any.
+ *
+ * Even-odd would paint an overlap again, so a lower hole is cut to the parts beside the holes above it. The upper hole is square
+ * at a corner over a lower one: the backend leaves the upper picture's corners see-through, and the lower one shows there.
  */
 export function holeClipPath(
   viewport: { w: number; h: number },
-  rect: Rect,
-  radius: number,
+  holes: readonly HoleShape[],
   origin: { x: number; y: number } = { x: 0, y: 0 },
-  clip: Rect = rect,
 ): string {
-  const box = intersect(rect, clip);
-  if (empty(rect) || empty(box)) return "none";
+  const boxes = holes.map(({ rect, clip }) => intersect(rect, clip));
+  const inner = holes.flatMap((hole, i) => {
+    const below = boxes.slice(0, i).map((box, k) => inset(box, holes[k]!.radius));
+    return boxes
+      .slice(i + 1)
+      .reduce((parts, above) => parts.flatMap((part) => subtractRect(part, above)), [boxes[i]!])
+      .filter((part) => !empty(part))
+      .map((part) => partPath(hole, part, below, origin));
+  });
+  if (inner.length === 0) return "none";
   const ox = -origin.x;
   const oy = -origin.y;
   const outer = `M${num(ox)} ${num(oy)}H${num(viewport.w + ox)}V${num(viewport.h + oy)}H${num(ox)}Z`;
-  const left = box.x + ox;
-  const top = box.y + oy;
+  return `path(evenodd, "${[outer, ...inner].join(" ")}")`;
+}
+
+/** `box` without a border of `by`: clear of its rounded corners. */
+function inset(box: Rect, by: number): Rect {
+  return { x: box.x + by, y: box.y + by, w: box.w - 2 * by, h: box.h - 2 * by };
+}
+
+/** The outline of one part of a hole; `below`: where other holes' video lies behind it. */
+function partPath({ rect, radius }: HoleShape, box: Rect, below: Rect[], origin: { x: number; y: number }): string {
+  const left = box.x - origin.x;
+  const top = box.y - origin.y;
   const right = left + box.w;
   const bottom = top + box.h;
-  // A corner keeps its rounding only where neither of its edges is cut.
+  // A corner keeps its rounding only where neither of its edges is cut, and no other video is behind it.
   const r = Math.max(0, Math.min(radius, box.w / 2, box.h / 2));
   const cutLeft = box.x > rect.x;
   const cutTop = box.y > rect.y;
   const cutRight = box.x + box.w < rect.x + rect.w;
   const cutBottom = box.y + box.h < rect.y + rect.h;
-  const tl = cutTop || cutLeft ? 0 : r;
-  const tr = cutTop || cutRight ? 0 : r;
-  const br = cutBottom || cutRight ? 0 : r;
-  const bl = cutBottom || cutLeft ? 0 : r;
+  const corner = (cut: boolean, x: number, y: number) =>
+    cut || below.some((b) => x >= b.x && y >= b.y && x + r <= b.x + b.w && y + r <= b.y + b.h) ? 0 : r;
+  const tl = corner(cutTop || cutLeft, box.x, box.y);
+  const tr = corner(cutTop || cutRight, box.x + box.w - r, box.y);
+  const br = corner(cutBottom || cutRight, box.x + box.w - r, box.y + box.h - r);
+  const bl = corner(cutBottom || cutLeft, box.x, box.y + box.h - r);
   const arc = (c: number, x: number, y: number) => (c === 0 ? "" : `A${num(c)} ${num(c)} 0 0 1 ${num(x)} ${num(y)}`);
-  const inner = [
+  return [
     `M${num(left + tl)} ${num(top)}`,
     `H${num(right - tr)}`,
     arc(tr, right, top + tr),
@@ -99,7 +167,6 @@ export function holeClipPath(
     arc(tl, left + tl, top),
     "Z",
   ].join("");
-  return `path(evenodd, "${outer} ${inner}")`;
 }
 
 /**
@@ -148,8 +215,8 @@ function drawnRadius(element: HTMLElement, box: DOMRect): number {
  * The part of the player on screen: the viewport cut by every ancestor that clips its overflow (the channel page's scrolling
  * column). Up to a fixed or fullscreen box, whose own ancestors don't clip it.
  */
-function onScreenBox(element: HTMLElement): Rect {
-  let box: Rect = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+function onScreenBox(element: HTMLElement, viewport: Rect): Rect {
+  let box = viewport;
   for (let node: HTMLElement | null = element; node && node !== document.body; node = node.parentElement) {
     const style = getComputedStyle(node);
     if (node !== element && (style.overflowX !== "visible" || style.overflowY !== "visible")) {
@@ -163,24 +230,27 @@ function onScreenBox(element: HTMLElement): Rect {
 }
 
 interface Hole {
-  /** The native player drawn there. */
-  player: number;
   element: HTMLElement;
+  /** The least corner radius. */
   radius: number;
+  /** Where it is now, `clip` being the part of the box on screen; null while empty or off screen. */
+  shown: HoleShape | null;
 }
 
-/** The open hole (one at a time: the backend draws one native player). */
-let hole: Hole | null = null;
-/** Where the hole is now (the player's box and the part of it on screen); null while closed, empty or off screen. */
-let shown: { rect: Rect; radius: number; box: Rect } | null = null;
+const holes = new HoleRegistry<Hole>();
+type OpenHole = ReturnType<typeof holes.bottomFirst>[number];
+
 const clipped = new Set<HTMLElement>();
 const appliedClip = new WeakMap<HTMLElement, string>();
-/** Watches the player and its ancestors (any of them changing size can move it). */
+/** Page players' boxes clipped around a floating hole now, and the clip-path each had before. */
+const clippedBoxes = new Map<HTMLElement, { before: string; clip: string }>();
+/** Watches the players and their ancestors (any of them changing size can move one). */
 let chainObserver: ResizeObserver | null = null;
-let observed: Element[] = [];
+let observed = new Set<Element>();
 /** Watches the clipped layers: one that changes size may have moved too (the page beside the rail opening). */
 let clipObserver: ResizeObserver | null = null;
-let lastSent = "";
+/** What the backend last heard of each player. */
+const lastSent = new Map<number, { rect: string; z: 0 | 1 }>();
 
 function setClip(element: HTMLElement, clip: string): void {
   if (appliedClip.get(element) === clip) return;
@@ -188,79 +258,109 @@ function setClip(element: HTMLElement, clip: string): void {
   element.style.clipPath = clip;
 }
 
-/**
- * Cuts the hole into a layer that overlaps it. Only those: a clip-path makes its element a stacking context, which would confine
- * the popups of the rail or of a page elsewhere on screen.
- */
-function applyClip(element: HTMLElement): void {
-  if (!hole || !shown || element.contains(hole.element)) return setClip(element, "");
-  const b = element.getBoundingClientRect();
-  if (empty(intersect(shown.box, { x: b.left, y: b.top, w: b.width, h: b.height }))) return setClip(element, "");
-  const viewport = { w: window.innerWidth, h: window.innerHeight };
-  const clip = holeClipPath(viewport, shown.rect, shown.radius, { x: b.left, y: b.top }, shown.box);
-  setClip(element, clip === "none" ? "" : clip);
+const viewportRect = (): Rect => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
+
+/** The clip-path of something at `box`: cut by the holes (bottom first) that overlap it, `""` for none. */
+function clipAround(box: Rect, open: readonly OpenHole[], viewport: Rect): string {
+  const shapes: HoleShape[] = [];
+  for (const { element: hole } of open) {
+    if (hole.shown && !empty(intersect(hole.shown.clip, box))) shapes.push(hole.shown);
+  }
+  const clip = holeClipPath(viewport, shapes, box);
+  return clip === "none" ? "" : clip;
 }
 
-function send(player: number, rect: NativeRect): void {
-  const key = JSON.stringify([player, rect]);
-  if (key === lastSent) return;
-  lastSent = key;
-  void sendToPlayer(player, "set_rect", { rect }).catch(() => undefined);
+/**
+ * The clip of a layer: the holes that overlap it, but for one it contains. Only those: a clip-path makes its element a stacking
+ * context, which would confine the popups of the rail or of a page elsewhere on screen.
+ */
+function layerClip(layer: HTMLElement, open: readonly OpenHole[], viewport: Rect): string {
+  const outside = open.filter(({ element: hole }) => hole.shown && !layer.contains(hole.element));
+  if (outside.length === 0) return "";
+  const b = layer.getBoundingClientRect();
+  return clipAround({ x: b.left, y: b.top, w: b.width, h: b.height }, outside, viewport);
+}
+
+/** Clips the players' own boxes around the holes above them; one no longer under any gets the clip-path it had back. */
+function clipBoxes(open: readonly OpenHole[], viewport: Rect): void {
+  const clips = new Map<HTMLElement, string>();
+  for (const { z, element: hole } of open) {
+    const above = open.filter((other) => other.z > z);
+    const clip = hole.shown && above.length > 0 ? clipAround(hole.shown.rect, above, viewport) : "";
+    if (clip) clips.set(hole.element, clip);
+  }
+  for (const [element, { before }] of clippedBoxes) {
+    if (clips.has(element)) continue;
+    element.style.clipPath = before;
+    clippedBoxes.delete(element);
+  }
+  for (const [element, clip] of clips) {
+    const applied = clippedBoxes.get(element);
+    if (applied?.clip === clip) continue;
+    clippedBoxes.set(element, { before: applied?.before ?? element.style.clipPath, clip });
+    element.style.clipPath = clip;
+  }
+}
+
+function send(player: number, z: 0 | 1, rect: NativeRect): void {
+  const key = JSON.stringify(rect);
+  const last = lastSent.get(player);
+  // `z` only orders the pictures: on its own it is worth a message only beside another one.
+  if (last?.rect === key && (last.z === z || !rect.visible || holes.size < 2)) return;
+  lastSent.set(player, { rect: key, z });
+  void sendToPlayer(player, "set_rect", { rect: { ...rect, z } }).catch(() => undefined);
 }
 
 const onLayoutChange = () => syncVideoHole();
 
-/** Observes the player and each of its ancestors; re-done when it changes parents. */
-function observeChain(element: HTMLElement): void {
-  const chain: Element[] = [];
-  for (let node: Element | null = element; node; node = node.parentElement) chain.push(node);
-  if (chain.length === observed.length && chain.every((node, i) => node === observed[i])) return;
+/** Observes the players and each of their ancestors; re-done when one changes parents, opens or closes. */
+function observeChains(open: readonly OpenHole[]): void {
+  const chain = new Set<Element>();
+  for (const { element: hole } of open) {
+    for (let node: Element | null = hole.element; node && !chain.has(node); node = node.parentElement) chain.add(node);
+  }
+  if (chain.size === observed.size && [...chain].every((node) => observed.has(node))) return;
   chainObserver?.disconnect();
   observed = chain;
   chainObserver ??= new ResizeObserver(onLayoutChange);
   for (const node of chain) chainObserver.observe(node);
 }
 
-/** Measures the player and moves the holes and the native picture there. Call after moving it without a resize. */
+/** Measures the players and moves the holes and the native pictures there. Call after moving one without a resize. */
 export function syncVideoHole(): void {
-  if (!hole) return;
-  const { element, player } = hole;
-  if (!element.isConnected) {
-    shown = null;
-  } else {
-    observeChain(element);
-    const box = element.getBoundingClientRect();
-    const rect = { x: box.left, y: box.top, w: box.width, h: box.height };
-    const radius = Math.max(hole.radius, drawnRadius(element, box));
-    const onScreen = intersect(rect, onScreenBox(element));
-    const native = nativeRect(rect, radius, onScreen, webviewZoom());
-    shown = native.visible ? { rect, radius, box: onScreen } : null;
-    send(player, native);
+  if (holes.size === 0) return;
+  const open = holes.bottomFirst();
+  observeChains(open);
+  const viewport = viewportRect();
+  const zoom = webviewZoom();
+  // A player in fullscreen covers the others, whose pictures would lie over it (their boxes are hidden, index.css).
+  const fullscreen = document.fullscreenElement;
+  const covering = fullscreen !== null && open.some(({ element: hole }) => fullscreen.contains(hole.element));
+  for (const { player, z, element: hole } of open) {
+    const { element } = hole;
+    let native = HIDDEN;
+    hole.shown = null;
+    if (element.isConnected && !(covering && !fullscreen.contains(element))) {
+      const box = element.getBoundingClientRect();
+      const rect = { x: box.left, y: box.top, w: box.width, h: box.height };
+      const radius = Math.max(hole.radius, drawnRadius(element, box));
+      const clip = intersect(rect, onScreenBox(element, viewport));
+      native = nativeRect(rect, radius, clip, zoom);
+      if (native.visible) hole.shown = { rect, radius, clip };
+    }
+    send(player, z, native);
   }
   // Batch all layout reads before clip-path style writes to avoid forced synchronous reflow per layer.
   const updates: Array<[HTMLElement, string]> = [];
-  const viewport = shown ? { w: window.innerWidth, h: window.innerHeight } : null;
-  for (const layer of clipped) {
-    if (!hole || !shown || !viewport || layer.contains(hole.element)) {
-      updates.push([layer, ""]);
-      continue;
-    }
-    const b = layer.getBoundingClientRect();
-    if (empty(intersect(shown.box, { x: b.left, y: b.top, w: b.width, h: b.height }))) {
-      updates.push([layer, ""]);
-      continue;
-    }
-    const clip = holeClipPath(viewport, shown.rect, shown.radius, { x: b.left, y: b.top }, shown.box);
-    updates.push([layer, clip === "none" ? "" : clip]);
-  }
+  for (const layer of clipped) updates.push([layer, layerClip(layer, open, viewport)]);
   for (const [layer, clip] of updates) setClip(layer, clip);
-  if (!shown) send(player, HIDDEN);
+  clipBoxes(open, viewport);
 }
 
-/** Clips `element` around the hole while one is open, until the returned function is called. */
+/** Clips `element` around the holes while any is open, until the returned function is called. */
 export function clipUnderHole(element: HTMLElement): () => void {
   clipped.add(element);
-  applyClip(element);
+  setClip(element, layerClip(element, holes.bottomFirst(), viewportRect()));
   clipObserver?.observe(element);
   return () => {
     clipObserver?.unobserve(element);
@@ -270,7 +370,7 @@ export function clipUnderHole(element: HTMLElement): () => void {
   };
 }
 
-/** Ref for a decoration layer (or page content under the mini player) that must leave the video visible. */
+/** Ref for a decoration layer (or page content under the mini player) that must leave the videos visible. */
 export const holeClip: RefCallback<HTMLElement> = (element) => (element ? clipUnderHole(element) : undefined);
 
 /** `holeClip` for an element that has a ref of its own. */
@@ -290,49 +390,73 @@ export function useHoleClip<T extends HTMLElement>(ref: RefObject<T | null>): Re
 }
 
 function onScroll(event: Event): void {
-  // Only scrolling that can move the player (the channel page's column); the chat scrolls all the time.
+  // Only scrolling that can move a player (the channel page's column); the chat scrolls all the time.
   const target = event.target;
-  if (hole && (target === document || (target instanceof Node && target.contains(hole.element)))) syncVideoHole();
+  const moves = ({ element: hole }: OpenHole) => target === document || (target instanceof Node && target.contains(hole.element));
+  if (holes.bottomFirst().some(moves)) syncVideoHole();
 }
 
-/** Opens the hole for `player` at `element` (see the module comment); the returned function closes it and hides its picture. */
-export function openVideoHole(element: HTMLElement, radius: number, player: number): () => void {
-  const opened: Hole = { element, radius, player };
-  hole = opened;
+/**
+ * Opens the hole for a player at `element` (see the module comment); the returned function closes it and hides its picture. A
+ * player has one hole: opening the next one before the old one is closed moves it, and closing the old one then does nothing.
+ */
+export function openVideoHole(element: HTMLElement, { player, radius, z }: { player: number; radius: number; z: 0 | 1 }): () => void {
+  const opened: Hole = { element, radius, shown: null };
+  holes.open(player, z, opened);
   document.documentElement.dataset.videoHole = "";
   window.addEventListener("resize", onLayoutChange);
   document.addEventListener("fullscreenchange", onLayoutChange);
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-  clipObserver?.disconnect();
-  clipObserver = new ResizeObserver(onLayoutChange);
-  for (const layer of clipped) clipObserver.observe(layer);
+  if (!clipObserver) {
+    clipObserver = new ResizeObserver(onLayoutChange);
+    for (const layer of clipped) clipObserver.observe(layer);
+  }
   syncVideoHole();
   return () => {
-    if (hole !== opened) return;
-    hole = null;
-    shown = null;
-    chainObserver?.disconnect();
-    observed = [];
-    clipObserver?.disconnect();
-    clipObserver = null;
-    window.removeEventListener("resize", onLayoutChange);
-    document.removeEventListener("fullscreenchange", onLayoutChange);
-    document.removeEventListener("scroll", onScroll, { capture: true });
-    for (const layer of clipped) setClip(layer, "");
-    delete document.documentElement.dataset.videoHole;
-    send(player, HIDDEN);
-    lastSent = "";
+    if (!holes.close(player, opened)) return;
+    if (holes.size > 0) {
+      syncVideoHole();
+    } else {
+      chainObserver?.disconnect();
+      observed = new Set();
+      clipObserver?.disconnect();
+      clipObserver = null;
+      window.removeEventListener("resize", onLayoutChange);
+      document.removeEventListener("fullscreenchange", onLayoutChange);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      for (const layer of clipped) setClip(layer, "");
+      clipBoxes([], viewportRect());
+      delete document.documentElement.dataset.videoHole;
+    }
+    send(player, z, HIDDEN);
+    lastSent.delete(player);
   };
 }
 
+/** The player of an open hole became the floating one, or the page's again: closing and opening it would blink. */
+export function restackVideoHole(player: number, z: 0 | 1): void {
+  const open = holes.bottomFirst().find((hole) => hole.player === player);
+  if (!open || open.z === z) return;
+  holes.open(player, z, open.element);
+  // Alone there is nothing to be above or below.
+  if (holes.size > 1) syncVideoHole();
+}
+
 /**
- * While the native player `player` plays in `element` (null: none does), keeps the page transparent over `element` and the
+ * While a native player plays in `element` (null options: none does), keeps the page transparent over `element` and the
  * native picture on it, through every layout change. `radius` is the least corner radius; the drawn one (an ancestor's rounding
  * that clips the player) is read from the computed style at each update, as the theatre, the mini player and the themes change it.
+ * `z`: 1 for a floating player, over the page's.
  */
-export function useVideoHole(element: HTMLElement | null, radius: number, player: number | null): void {
+export function useVideoHole(element: HTMLElement | null, options: { player: number; radius: number; z: 0 | 1 } | null): void {
+  const { player = null, radius = 0, z = 0 } = options ?? {};
   useLayoutEffect(() => {
     if (player === null || !element) return;
-    return openVideoHole(element, radius, player);
+    return openVideoHole(element, { player, radius, z });
+    // Not `z`: the open hole changes it below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [element, radius, player]);
+  useLayoutEffect(() => {
+    if (player !== null) restackVideoHole(player, z);
+  }, [player, z]);
 }

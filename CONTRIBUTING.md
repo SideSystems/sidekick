@@ -25,8 +25,8 @@ writes to Kick or Twitch: chat messages, mod actions, clips, predictions or gift
 
 - Prettier formats the frontend, scripts and docs (`pnpm format`). Rust follows the style of the code around it.
 - Comments are in English and say why the code does something, not what it does.
-- Every text the user sees goes through `t()` from `@/i18n`. If you can, add the Czech translation to `src/i18n/cs/`;
-  otherwise say so in the pull request and someone will add it.
+- Every text the user sees goes through `t()` from `@/i18n`. If you can, add the Czech translation to the file in `src/i18n/cs/` named after
+  the feature's folder (`shared.ts` when several features use the text); otherwise say so in the pull request and someone will add it.
 - New logic comes with a test: vitest next to the file (`*.test.ts`), Rust tests in the module's `tests` block.
 
 ### Checks

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cs } from "./cs";
+import { cs, csFiles } from "./cs";
 import { setLanguage, t, tn } from "./index";
 
 afterEach(() => setLanguage("en"));
@@ -39,6 +39,13 @@ describe("tn", () => {
 
 describe("the Czech dictionary", () => {
   const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort().join(",");
+
+  it("has no text in two files", () => {
+    const files = new Map<string, string[]>();
+    for (const [file, texts] of Object.entries(csFiles))
+      for (const en of Object.keys(texts)) files.set(en, [...(files.get(en) ?? []), file]);
+    expect([...files].filter(([, found]) => found.length > 1)).toEqual([]);
+  });
 
   it("keeps every placeholder of its English text", () => {
     const broken = Object.entries(cs).filter(([en, czech]) => !en.startsWith("{count} ") && placeholders(en) !== placeholders(czech));

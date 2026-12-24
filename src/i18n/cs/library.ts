@@ -1,0 +1,27 @@
+export const texts: Readonly<Record<string, string>> = {
+  "Add a favorite channel": "Přidat oblíbený kanál",
+  "Add a channel…": "Přidat kanál…",
+  "Adding…": "Přidávám…",
+  "Enter a channel name, like “xqc”, or a kick.com link.": "Zadej jméno kanálu, třeba „xqc“, nebo odkaz na kick.com.",
+  "Favorites that are live show in their own FAVORITES section above LIVE in the sidebar, in this order. Star a channel in the sidebar or add it here.":
+    "Oblíbené, které jsou živě, se ukazují ve vlastní sekci OBLÍBENÉ nad ŽIVĚ v postranním panelu, v tomto pořadí. Označ kanál hvězdičkou v panelu, nebo ho přidej sem.",
+  "Follow a channel first, then it can be a favorite.": "Nejdřív kanál začni sledovat, pak může být oblíbený.",
+  "Following {name}.": "Sleduješ {name}.",
+  "Channel name or kick.com link": "Jméno kanálu nebo odkaz na kick.com",
+  "Channel to follow": "Kanál ke sledování",
+  "Loading your follows · {loaded}": "Načítám tvé sledované · {loaded}",
+  "Loading your follows from Kick · {loaded} so far": "Načítám tvé sledované z Kicku · zatím {loaded}",
+  "Loading your follows from Kick…": "Načítám tvé sledované z Kicku…",
+  "Loading your follows…": "Načítám tvé sledované…",
+  "Move {name}": "Přesunout {name}",
+  "You already follow {slug}.": "{slug} už sleduješ.",
+  "{username} is live": "{username} je živě",
+  "No channel called “{slug}”.": "Žádný kanál s názvem „{slug}“.",
+  "Right-click a channel in the sidebar and pick Hide from sidebar. It stays followed, only the sidebar leaves it out.":
+    "Klikni pravým na kanál v postranním panelu a vyber Skrýt z postranního panelu. Sledovat ho budeš dál, jen se v panelu neukáže.",
+  "No hidden channels.": "Žádní skrytí streameři.",
+  "Show {name} in the sidebar": "Zobrazit {name} v postranním panelu",
+  "Enter a Twitch channel name or a twitch.tv link.": "Zadej název Twitch kanálu nebo odkaz twitch.tv.",
+  "Channel name or twitch.tv link": "Název kanálu nebo odkaz twitch.tv",
+  "Sign in to Twitch to bring in the channels you follow there": "Přihlas se k Twitchi a načti kanály, které tam sleduješ",
+};

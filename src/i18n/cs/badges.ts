@@ -1,0 +1,22 @@
+export const texts: Readonly<Record<string, string>> = {
+  "SideKick Dev": "SideKick Dev",
+  "SideKick Staff": "SideKick Staff",
+  "SideKick Community Manager": "SideKick Community Manager",
+  "SideKick badges admin": "Správa SideKick odznaků",
+  "Search a Kick or Twitch account to grant or remove SideKick Dev, Staff and Community Manager chat badges. Approved partners get their Partner badge automatically.":
+    "Vyhledej Kick nebo Twitch účet a přiděl nebo odeber odznaky SideKick Dev, Staff a Community Manager. Schválení partneři dostávají Partner odznak automaticky.",
+  "Add yourself ({name}) as SideKick Dev": "Přidat sebe ({name}) jako SideKick Dev",
+  "Add myself": "Přidat sebe",
+  "Kick username or ID (e.g. NightOwl)": "Kick jméno nebo ID (např. NightOwl)",
+  "Twitch username": "Twitch jméno",
+  Find: "Najít",
+  "Kick account not found.": "Kick účet nenalezen.",
+  "Kick channel not found.": "Kick kanál nenalezen.",
+  "Invalid Twitch username.": "Neplatné Twitch jméno.",
+  "Twitch account not found.": "Twitch účet nenalezen.",
+  "Optional custom title (e.g. Community Manager, Support…)": "Volitelný vlastní popisek (např. Community Manager, Support…)",
+  "Grant badge": "Přidělit odznak",
+  "No SideKick staff badges assigned yet.": "Zatím nejsou přiděleny žádné SideKick staff odznaky.",
+  "Hidden by user": "Skryto uživatelem",
+  "SideKick Owner": "SideKick Owner",
+};

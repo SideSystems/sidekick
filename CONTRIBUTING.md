@@ -39,7 +39,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cd server && npm test   # only if you changed server/
 ```
 
-CI runs the same checks on every pull request.
+CI runs the same checks on every pull request, on Windows and Linux. On macOS they run after the merge and once a day.
 
 ## Sign-off (DCO)
 

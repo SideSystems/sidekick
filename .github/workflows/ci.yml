@@ -1,5 +1,7 @@
 name: CI
 
+# The frontend and the Rust tests run side by side, on both systems the app is released for. macOS has its own workflow
+# (macos.yml). The job names are required checks of the `main` ruleset: change both together.
 on:
   push:
     branches: [main, master]
@@ -13,11 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  js:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -28,13 +30,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev squashfs-tools
       - run: pnpm install --frozen-lockfile
       - name: Format
         if: runner.os == 'Linux'
@@ -45,6 +40,28 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: server
         run: npm test
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TERM_COLOR: always
+      # Faster builds and a smaller cache; a failed test still names its file and line.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+      # The runner's own stable Rust: installing the newest one took up to 20 s.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          # Other pull requests cannot read a pull request's cache, and it pushes the shared ones out of the 10 GB limit.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev squashfs-tools
       # tauri-build checks that frontendDist exists, and the tests do not need a real build.
       - run: mkdir -p dist
         shell: bash

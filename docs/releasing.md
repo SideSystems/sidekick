@@ -9,7 +9,7 @@ flowchart LR
     tag["Tag vX.Y.Z"] --> build["Build and sign<br>Windows + Linux"] --> check["Verify<br>latest.json"] --> release["GitHub release<br>vX.Y.Z"]
   end
 
-  subgraph nightly["Nightly: nightly.yml, 02:00 UTC"]
+  subgraph nightly["Nightly: nightly.yml, 02:17 UTC"]
     direction LR
     changed{"New commits<br>in main?"} -->|"yes"| nbuild["Build and sign<br>Windows + Linux"] --> ncheck["Verify<br>latest.json"] --> nrelease["Prerelease<br>nightly"]
     changed -->|"no"| skip["Skip"]

@@ -1,0 +1,46 @@
+name: macOS
+
+# The CI tests on macOS, apart from ci.yml: GitHub often has no free macOS runner and cancels the job after 15 minutes, which
+# would fail the whole CI run. The daily run catches up on such days. For a pull request that touches macOS code, start it by
+# hand on its branch (Actions tab).
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job, so a run waits for one runner only.
+  test:
+    if: github.repository_owner == 'SideSystems'
+    runs-on: macos-latest
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      # tauri-build checks that frontendDist exists, and the tests do not need a real build.
+      - run: mkdir -p dist
+      - run: cargo test --manifest-path src-tauri/Cargo.toml

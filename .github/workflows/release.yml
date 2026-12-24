@@ -65,6 +65,8 @@ jobs:
           workspaces: |
             src-tauri
             installer/src-tauri
+          # A tag's cache is of no use to any other run.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - name: Build
         shell: bash

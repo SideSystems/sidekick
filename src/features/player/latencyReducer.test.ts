@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bufferAhead, LatencyReducer, shouldChaseLatency, targetPlaybackRate, type ReducerSettings } from "./latencyReducer";
+import { bufferAhead, LatencyReducer, ranDry, shouldChaseLatency, targetPlaybackRate, type ReducerSettings } from "./latencyReducer";
 
 const SETTINGS: ReducerSettings = { minRate: 1.05, maxRate: 1.1, minThreshold: 1, maxThreshold: 2 };
 const TICK_MS = 250;
@@ -119,6 +119,15 @@ describe("shouldChaseLatency", () => {
     expect(shouldChaseLatency(true, true, "windows")).toBe(true);
     expect(shouldChaseLatency(false, true, "windows")).toBe(false);
     expect(shouldChaseLatency(true, false, "windows")).toBe(false);
+  });
+});
+
+describe("ranDry", () => {
+  it("is true only when nothing newer arrived, not before a hole", () => {
+    expect(ranDry(46.06, 46.05)).toBe(true);
+    expect(ranDry(undefined, 46.05)).toBe(true);
+    // Recorded on Kick: stopped in a hole while the sound and later video were there.
+    expect(ranDry(50.77, 48.79)).toBe(false);
   });
 });
 

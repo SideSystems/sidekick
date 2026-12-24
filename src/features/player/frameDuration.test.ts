@@ -62,6 +62,15 @@ describe("LastFrameFixer", () => {
     expect(durationsOf(single, 1)).toEqual([1500]);
   });
 
+  it("learns anew after a quality switch, which may change the frame rate", () => {
+    const fixer = new LastFrameFixer();
+    fixer.fix(piece([3000, 3000, 3000]));
+    fixer.fix(box("moov", new Uint8Array(8)));
+    const single = piece([1500]);
+    fixer.fix(single);
+    expect(durationsOf(single, 1)).toEqual([1500]);
+  });
+
   it("changes nothing but that one number", () => {
     const fixer = new LastFrameFixer();
     const data = piece([1500, 1500, 300]);

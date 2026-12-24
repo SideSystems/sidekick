@@ -43,6 +43,8 @@ export class LastFrameFixer {
   /** `data`: a video piece (moof + mdat) about to be appended; its last frame's duration is raised in place if it is too short. */
   fix(data: Uint8Array): void {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    // An initialisation segment: another quality may follow, with another frame rate.
+    if (findBox(view, ["moov"])) this.usual = null;
     const trun = findBox(view, ["moof", "traf", "trun"]);
     if (!trun || trun.end - trun.start < 12 || (view.getUint32(trun.start) & 0xffffff) !== TRUN_FLAGS) return;
     const frames = view.getUint32(trun.start + 4);

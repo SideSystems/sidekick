@@ -13,7 +13,7 @@ import { HlsEngine, type Quality, type QualityPreference } from "@/features/play
 import type { PlaybackEngine } from "@/features/player/playbackEngine";
 import { adoptPlayer, destroySoon, keepEngine, markTilePlaying } from "@/features/player/playerHandoff";
 import { useAudioEnhancer } from "@/features/player/audioEnhancer";
-import { bufferAhead, LatencyReducer, shouldChaseLatency } from "@/features/player/latencyReducer";
+import { bufferAhead, LatencyReducer, ranDry, shouldChaseLatency } from "@/features/player/latencyReducer";
 import { reducerModeFor } from "@/features/player/engineChoice";
 import { PlayheadWatchdog } from "@/features/player/playheadWatchdog";
 import { reducerSettings, StreamFlow } from "@/features/player/streamFlow";
@@ -33,8 +33,6 @@ const LATENCY_SAMPLE_MS = 250;
 const LATENCY_SHOWN_EVERY_MS = 1_000;
 /** Share of each new reading that goes into the shown value (four readings a second: a time constant of about four seconds). */
 const DISPLAY_SMOOTHING = 0.06;
-/** A "waiting" with less than this buffered means the network fell behind (not a decoder hiccup). */
-const RAN_DRY_S = 0.5;
 
 /**
  * One stream of the multistream: the normal player's engine and controls (play, volume, enhancer, quality, audio only, clip, picture in
@@ -240,7 +238,7 @@ export function MultiPlayer({
       started = true;
     };
     const onWaiting = () => {
-      if (started && !video.seeking && (bufferAhead(video) ?? 0) < RAN_DRY_S) reducer.onStall(performance.now());
+      if (started && !video.seeking && ranDry(engine.arrivedEnd, video.currentTime)) reducer.onStall(performance.now());
     };
     video.addEventListener("playing", onPlaying);
     video.addEventListener("waiting", onWaiting);

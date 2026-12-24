@@ -252,6 +252,14 @@ export function shouldChaseLatency(enabled: boolean, isKick: boolean, _p: Platfo
   return enabled && isKick;
 }
 
+/** A "waiting" with less than this left to play means the network fell behind (not a decoder hiccup). */
+const RAN_DRY_S = 0.5;
+
+/** Whether playback stopped because nothing newer arrived. Before a hole it stops too, but what lies behind it has arrived. */
+export function ranDry(arrivedEnd: number | undefined, playhead: number): boolean {
+  return arrivedEnd === undefined || arrivedEnd - playhead < RAN_DRY_S;
+}
+
 /** Holes up to this long don't stop playback: hls.js steps over them (its `maxBufferHole`). */
 const SMALL_HOLE_S = 0.1;
 /** On a buffer-empty stall the playhead often overshoots the buffer's end by ~10–20 ms. */

@@ -30,7 +30,7 @@ import { BigPictureOverlay } from "@/features/bigpicture/BigPictureOverlay";
 import { hotkeyPressed } from "@/app/hotkeys";
 import { useUi } from "@/app/ui";
 import { PlayerControls, useVideoFitClass } from "./PlayerControls";
-import { LatencyReducer, shouldChaseLatency } from "./latencyReducer";
+import { LatencyReducer, ranDry, shouldChaseLatency } from "./latencyReducer";
 import { PlayheadWatchdog } from "./playheadWatchdog";
 import { reducerSettings, StreamFlow } from "./streamFlow";
 import {
@@ -64,8 +64,6 @@ const RESYNC_AFTER_HIDDEN_S = 15;
 const LATENCY_SAMPLE_MS = 250;
 /** Rewound further than this behind live, the chat shows what was said at the picture's moment instead of live chat. */
 const REWIND_CHAT_S = 5;
-/** A "waiting" with less than this buffered means the network fell behind (not a decoder hiccup). */
-const RAN_DRY_S = 0.5;
 /** The recording lags live by about 10–30 s; a sped-up rewind that runs out of it closer than this goes live. */
 const CATCH_UP_LIVE_S = 90;
 
@@ -383,7 +381,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     // Only a buffer that ran dry calls for a bigger safety margin; a decoder
     // stuck with data ahead is the watchdog's job.
     const offWaiting = engine.on("waiting", () => {
-      if (started && !media?.seeking && (engine.bufferAhead() ?? 0) < RAN_DRY_S) reducer.onStall(performance.now());
+      const playhead = media ? media.currentTime : (engine.position ?? 0) / 1000;
+      if (started && !media?.seeking && ranDry(engine.arrivedEnd, playhead)) reducer.onStall(performance.now());
     });
     let rewound = false;
     const timer = setInterval(() => {
@@ -432,7 +431,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
         else if (engine instanceof MpvEngine) engine.skipAhead(out.skip);
       }
       if (engine.rate !== rate) engine.setRate(rate);
-      if (arrived !== undefined) flow.record({ at: now, ahead: Math.max(0, ahead ?? 0) });
+      // Not before the first picture: nothing plays yet, and an empty buffer would be drawn as a dropout.
+      if (started && arrived !== undefined) flow.record({ at: now, ahead: Math.max(0, ahead ?? 0) });
       if (front && !document.hidden) {
         publishSample({
           bufferLatency: out.latency ?? null,

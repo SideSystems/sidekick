@@ -14,7 +14,8 @@ import { formatDuration } from "@/lib/format";
 import { setMediaSound } from "./audioEnhancer";
 import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
-import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
+import { useVideoFullscreen } from "./useVideoFullscreen";
+import { useIdleControls } from "./useIdleControls";
 import { resumePosition } from "./resumePosition";
 import { followResume } from "./resumeSaver";
 import { retryPlayback, retryWithoutMpv } from "./retryPlayback";
@@ -42,7 +43,6 @@ import {
 } from "./PlayerControls";
 import { t } from "@/i18n";
 
-const CONTROLS_IDLE_MS = 2_500;
 const SEEK_STEP_S = 10;
 
 /**
@@ -135,8 +135,8 @@ export function VodPlayer({
     setFailed(false);
     goOn();
   }
-  const [fullscreen, setFullscreen] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(true);
+  const { fullscreen, toggleFullscreen } = useVideoFullscreen(() => container);
+  const { controlsVisible, revealControls, hideControls } = useIdleControls(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [osd, setOsd] = useState<OsdEvent | null>(null);
   // A recording has no streamer listening to anything; only the made-up test song (Settings → Big Picture → Player) shows here.
@@ -144,7 +144,6 @@ export function VodPlayer({
   const songPlace = useSettings((s) => s.bigPictureNowPlaying);
   const songSide = useSettings((s) => s.bigPictureNowPlayingSide);
   const osdId = useRef(0);
-  const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => (media && resumeKey ? followResume(media, resumeKey) : undefined), [media, resumeKey]);
 
@@ -187,24 +186,6 @@ export function VodPlayer({
 
   useEffect(() => (inMpv && !paused && !failed ? keepScreenOn() : undefined), [inMpv, paused, failed]);
 
-  useEffect(() => {
-    const onChange = () => setFullscreen(container !== null && document.fullscreenElement === container);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", onChange);
-    };
-  }, [container]);
-  useEffect(() => () => clearTimeout(idleTimer.current), []);
-
-  const wasFullscreen = useRef(false);
-  useEffect(() => {
-    if (wasFullscreen.current && !fullscreen) void exitVideoFullscreen();
-    wasFullscreen.current = fullscreen;
-  }, [fullscreen]);
-
-  const toggleFullscreen = () => {
-    if (container) void (fullscreen ? exitVideoFullscreen() : enterVideoFullscreen(container));
-  };
   const togglePlay = () => {
     if (!media) return;
     if (media.paused) void media.play().catch(() => undefined);
@@ -219,11 +200,6 @@ export function VodPlayer({
       setRetrying(false);
       setAttempt((n) => n + 1);
     });
-  };
-  const revealControls = () => {
-    setControlsVisible(true);
-    clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_IDLE_MS);
   };
   const choose = (value: QualityPreference) => view.current?.setPreference(value);
 
@@ -293,7 +269,7 @@ export function VodPlayer({
       }
       onBlur={bigPicture ? () => setFocusOnControls(false) : undefined}
       onMouseMove={revealControls}
-      onMouseLeave={() => setControlsVisible(false)}
+      onMouseLeave={hideControls}
       className={cn("relative size-full overflow-hidden bg-black outline-none", !showControls && "cursor-none")}
       aria-label={title}
     >

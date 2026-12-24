@@ -13,27 +13,20 @@ import { HlsEngine } from "./hlsEngine";
 import { MpvEngine } from "./mpvEngine";
 import { setPlaying } from "./panelSound";
 import { useVideoHole } from "./videoHole";
-import {
-  chooseEngine,
-  engineKnownNow,
-  markNativePlayerFailed,
-  nativePlayerAvailable,
-  reducerModeFor,
-  type EngineKind,
-} from "./engineChoice";
+import { chooseEngine, engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, type EngineKind } from "./engineChoice";
 import { platform } from "@/lib/platform";
 import type { EngineHandlers, PlaybackEngine, Quality } from "./playbackEngine";
 import { holdUntilTilePlays, parkPlayer, registerNativePlayer, releaseHeldPlayer } from "./playerHandoff";
-import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
+import { useVideoFullscreen } from "./useVideoFullscreen";
+import { useIdleControls } from "./useIdleControls";
+import { LiveSource, type SourceConnection } from "./liveSource";
+import { steerLive } from "./liveSteering";
 import { bigPictureActive } from "@/features/bigpicture/bigPicture";
 import { playerVerticalNav, seekSeconds } from "@/features/bigpicture/playerNav";
 import { BigPictureOverlay } from "@/features/bigpicture/BigPictureOverlay";
 import { hotkeyPressed } from "@/app/hotkeys";
 import { useUi } from "@/app/ui";
 import { PlayerControls, useVideoFitClass } from "./PlayerControls";
-import { LatencyReducer, ranDry, shouldChaseLatency } from "./latencyReducer";
-import { PlayheadWatchdog } from "./playheadWatchdog";
-import { reducerSettings, StreamFlow } from "./streamFlow";
 import {
   publishClock,
   publishFlow,
@@ -57,16 +50,11 @@ import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStor
 import { t } from "@/i18n";
 import { useWatchActivity } from "@/features/wrapped/useWatchActivity";
 
-const CONTROLS_IDLE_MS = 2_500;
 const SEEK_STEP_S = 10;
-const RELOAD_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000];
 /** After returning from a hidden window, jump to live if this far behind. */
 const RESYNC_AFTER_HIDDEN_S = 15;
-const LATENCY_SAMPLE_MS = 250;
 /** Rewound further than this behind live, the chat shows what was said at the picture's moment instead of live chat. */
 const REWIND_CHAT_S = 5;
-/** The recording lags live by about 10–30 s; a sped-up rewind that runs out of it closer than this goes live. */
-const CATCH_UP_LIVE_S = 90;
 
 /**
  * Own player: hls.js on the stream's HLS ladder (up to source 1080p60), or on Linux for Kick the native player (libmpv drawn
@@ -126,8 +114,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const [buffering, setBuffering] = useState(true);
   const [reconnecting, setReconnecting] = useState(false);
   const [autoplayMuted, setAutoplayMuted] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(true);
+  const { fullscreen, toggleFullscreen } = useVideoFullscreen(() => containerRef.current);
+  const { controlsVisible, revealControls, hideControls } = useIdleControls(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
   // Playback speed while rewound; back at live it returns to 1× (the latency reducer owns the rate there).
@@ -146,13 +134,12 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const recording = useLiveRecording(slug, useSettled(slug, 5_000) && isKick && source.data?.live === true);
   const recordingUrl = recording.data?.sourceUrl ?? null;
 
-  const loadedRef = useRef(false);
-  const attemptRef = useRef(0);
-  const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refetchRef = useRef(source.refetch);
   useEffect(() => {
     refetchRef.current = source.refetch;
   }, [source.refetch]);
+  const [liveSource] = useState(() => new LiveSource(() => refetchRef.current(), setReconnecting));
+  const connectionRef = useRef<SourceConnection | null>(null);
 
   const startPlayback = useCallback(
     (target: HTMLVideoElement) => {
@@ -191,28 +178,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   useEffect(() => {
     if (engineKind === null || (engineKind === "hls" && !hlsVideo)) return;
     let disposed = false;
-    let reloadTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const reloadWithFreshUrl = () => {
-      if (disposed) return;
-      loadedRef.current = false;
-      setReconnecting(true);
-      const delay = RELOAD_BACKOFF_MS[Math.min(attemptRef.current, RELOAD_BACKOFF_MS.length - 1)] ?? 30_000;
-      attemptRef.current += 1;
-      reloadTimer = setTimeout(async () => {
-        const result = await refetchRef.current();
-        if (disposed || loadedRef.current) return;
-        const url = result.data?.live ? result.data.playbackUrl : null;
-        if (url) {
-          loadedRef.current = true;
-          created.load(url);
-        } else if (result.data?.live === false) {
-          setReconnecting(false); // Offline overlay takes over; the query polls for go-live.
-        } else {
-          reloadWithFreshUrl();
-        }
-      }, delay);
-    };
+    const connection = liveSource.connect((url) => created.load(url));
+    connectionRef.current = connection;
 
     // Twitch has no low-latency parts: its playlist is played at the normal live offset.
     const options = { preference: useSettings.getState().quality, lowLatency: lowLatency && isKick };
@@ -221,7 +188,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       const handlers: EngineHandlers = {
         onQualities: setQualities,
         onLevelPlaying: setPlayingLevel,
-        onNeedsNewSource: reloadWithFreshUrl,
+        onNeedsNewSource: connection.reload,
         onFatal: () => {
           if (disposed) return;
           markNativePlayerFailed();
@@ -249,7 +216,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
             startPlayback(video);
           },
           onLevelPlaying: setPlayingLevel,
-          onNeedsNewSource: reloadWithFreshUrl,
+          onNeedsNewSource: connection.reload,
           onAd: isKick ? undefined : onTwitchAd,
         },
         options,
@@ -259,15 +226,14 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     setEngine(created);
     return () => {
       disposed = true;
-      clearTimeout(reloadTimer);
+      connection.close();
       if (engineRef.current === created) engineRef.current = null;
       if (!handedOn.current) created.destroy();
-      loadedRef.current = false;
       setEngine(null);
       setQualities([]);
       setAd(false);
     };
-  }, [engineKind, hlsVideo, lowLatency, startPlayback, autoplay, isKick, slug]);
+  }, [engineKind, hlsVideo, lowLatency, startPlayback, autoplay, isKick, slug, liveSource]);
 
   // A new engine (e.g. after a low-latency toggle) starts in the same mode.
   useEffect(() => {
@@ -282,9 +248,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   // would interrupt playback, so a new URL is only used after a failure.
   const playbackUrl = source.data?.live ? source.data.playbackUrl : null;
   useEffect(() => {
-    if (!engine || !playbackUrl || loadedRef.current) return;
-    loadedRef.current = true;
-    engine.load(playbackUrl);
+    if (engine && playbackUrl) connectionRef.current?.start(playbackUrl);
   }, [engine, playbackUrl]);
 
   useAudioEnhancer(video);
@@ -319,7 +283,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       setPaused(false);
       setBuffering(false);
       setReconnecting(false);
-      attemptRef.current = 0;
+      liveSource.played();
     });
     const offPause = engine.on("pause", () => setPaused(true));
     const offWaiting = engine.on("waiting", () => setBuffering(true));
@@ -328,7 +292,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       offPause();
       offWaiting();
     };
-  }, [engine]);
+  }, [engine, liveSource]);
 
   useEffect(() => {
     if (background) return;
@@ -360,100 +324,54 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [engine]);
 
-  // Four times a second: measure the buffer, steer playback toward the live
-  // edge (latency reducer) and share the numbers with the chat header.
-  // The native player has no <video>: mpv gets itself going after a stall (its `paused-for-cache` is the "waiting" below), and a
-  // skip restarts its loader further on.
+  // Steers playback toward the live edge and shares the numbers with the chat header.
   useEffect(() => {
     const media = engine?.kind === "hls" ? video : null;
     if (!engine || (engine.kind === "hls" && !media)) return;
     // Behind another panel it is steered all the same, but the numbers shown are those of the stream in front.
     const front = !background;
-    if (front) publishJumpToLive(() => engine.goLive());
-    const reducer = new LatencyReducer(reducerModeFor(engine.kind));
-    const flow = new StreamFlow(slug);
+    let rewound = false;
+    const steering = steerLive(engine, media, {
+      slug,
+      isKick,
+      rewind: { speed: () => rewindSpeedRef.current, onLive: () => setRewindSpeed(1) },
+      onTick: () => {
+        // Far enough back that live chat no longer matches the picture: the chat replays what was said then.
+        const back = front && engine.timeshifted && (engine.behind ?? 0) > REWIND_CHAT_S;
+        if (back === rewound) return;
+        rewound = back;
+        publishRewind(back ? { slug, at: () => engine.position } : null);
+      },
+      onSampled: (started) => {
+        // A clip's moment asked for from its end screen, once the stream plays and can rewind.
+        if (!front || mini || !started || !engine.canRewind) return;
+        const wallMs = takeRewindRequest(slug);
+        if (wallMs !== null) engine.seekToWall(wallMs);
+      },
+      onSteered: ({ now, started, ahead, arrived, latency, rate, limits }) => {
+        // Not before the first picture: nothing plays yet, and an empty buffer would be drawn as a dropout.
+        if (started && arrived !== undefined) flow.record({ at: now, ahead: Math.max(0, ahead ?? 0) });
+        if (!front || document.hidden) return;
+        publishSample({
+          bufferLatency: latency ?? null,
+          endToEndLatency: engine.latency,
+          playbackRate: rate,
+          unstable: reducer.unstable,
+          goodUpTo: limits.maxThreshold + (limits.automatic ? 0 : reducer.safetyMargin),
+        });
+      },
+    });
+    const { reducer, flow } = steering;
     if (front) {
+      publishJumpToLive(() => engine.goLive());
       publishFlow(flow);
       publishResetStability(() => {
         reducer.reset();
         flow.forget();
       });
     }
-    const watchdog = new PlayheadWatchdog();
-    let started = false;
-    const offPlaying = engine.on("playing", () => {
-      started = true;
-    });
-    // Only a buffer that ran dry calls for a bigger safety margin; a decoder
-    // stuck with data ahead is the watchdog's job.
-    const offWaiting = engine.on("waiting", () => {
-      const playhead = media ? media.currentTime : (engine.position ?? 0) / 1000;
-      if (started && !media?.seeking && ranDry(engine.arrivedEnd, playhead)) reducer.onStall(performance.now());
-    });
-    let rewound = false;
-    const timer = setInterval(() => {
-      // Far enough back that live chat no longer matches the picture: the chat replays what was said then.
-      const back = front && engine.timeshifted && (engine.behind ?? 0) > REWIND_CHAT_S;
-      if (back !== rewound) {
-        rewound = back;
-        publishRewind(back ? { slug, at: () => engine.position } : null);
-      }
-      const settings = useSettings.getState();
-      const ahead = engine.bufferAhead();
-      const playing = !engine.paused && !media?.seeking;
-      const now = performance.now();
-      if (media) {
-        const nudge = watchdog.tick({ readyState: media.readyState, ahead, playing, now });
-        if (nudge > 0) {
-          media.currentTime += nudge;
-          return;
-        }
-      }
-      // The startup trim moved the playhead: `ahead` above predates the seek, so end this tick.
-      if (engine.sample()) return;
-      // A clip's moment asked for from its end screen, once the stream plays and can rewind.
-      if (front && !mini && started && engine.canRewind) {
-        const wallMs = takeRewindRequest(slug);
-        if (wallMs !== null) engine.seekToWall(wallMs);
-      }
-      // Behind live on purpose (rewound, or the recording): nothing to steer.
-      const steer = !engine.timeshifted;
-      const speed = rewindSpeedRef.current;
-      if (steer && speed !== 1) setRewindSpeed(1);
-      // Sped up to the end of the recording (it lags live): carry on from the live stream.
-      if (!steer && speed > 1 && playing && ahead != null && ahead < 1 && (engine.behind ?? Infinity) < CATCH_UP_LIVE_S) {
-        engine.returnToLive();
-      }
-      const arrived = steer && !engine.paused ? engine.arrivedEnd : undefined;
-      flow.measure(now, arrived);
-      const limits = reducerSettings(settings, flow);
-      const out = reducer.tick({ ahead, playing: playing && steer, now, segmentDuration: engine.segmentDuration }, limits);
-      // Twitch sends whole 2 s segments with no prefetch (stays at 1×); Kick chases continuously on Windows and with mpv; with
-      // hls.js on Linux it is skip-only, rate stays 1× (every playbackRate write is a flushing GStreamer seek).
-      const chase = shouldChaseLatency(settings.latencyReducer, isKick);
-      const rate = !steer ? speed : chase ? out.rate : 1;
-      if (chase && out.skip > 0) {
-        if (media) media.currentTime += out.skip;
-        else if (engine instanceof MpvEngine) engine.skipAhead(out.skip);
-      }
-      if (engine.rate !== rate) engine.setRate(rate);
-      // Not before the first picture: nothing plays yet, and an empty buffer would be drawn as a dropout.
-      if (started && arrived !== undefined) flow.record({ at: now, ahead: Math.max(0, ahead ?? 0) });
-      if (front && !document.hidden) {
-        publishSample({
-          bufferLatency: out.latency ?? null,
-          endToEndLatency: engine.latency,
-          playbackRate: rate,
-          unstable: reducer.unstable,
-          goodUpTo: limits.maxThreshold + (limits.automatic ? 0 : reducer.safetyMargin),
-        });
-      }
-    }, LATENCY_SAMPLE_MS);
     return () => {
-      clearInterval(timer);
-      offPlaying();
-      offWaiting();
-      engine.setRate(1);
+      steering.stop();
       if (!front) return;
       publishSample(null);
       publishJumpToLive(null);
@@ -461,42 +379,12 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       publishFlow(null);
       if (rewound) publishRewind(null);
     };
-  }, [engine, video, slug, mini, background]);
-
-  useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === containerRef.current);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", onChange);
-      clearTimeout(idleTimer.current);
-    };
-  }, []);
-
-  // Leaving fullscreen via Esc ends element fullscreen only; restore the window too.
-  const wasFullscreen = useRef(false);
-  useEffect(() => {
-    if (wasFullscreen.current && !fullscreen) {
-      void exitVideoFullscreen();
-    }
-    wasFullscreen.current = fullscreen;
-  }, [fullscreen]);
-
-  const toggleFullscreen = () => {
-    const container = containerRef.current;
-    if (!container) return;
-    void (fullscreen ? exitVideoFullscreen() : enterVideoFullscreen(container));
-  };
+  }, [engine, video, slug, isKick, mini, background]);
 
   const togglePlay = () => {
     if (!engine) return;
     if (engine.paused) void engine.play().catch(() => undefined);
     else engine.pause();
-  };
-
-  const revealControls = () => {
-    setControlsVisible(true);
-    clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_IDLE_MS);
   };
 
   const osdId = useRef(0);
@@ -604,7 +492,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       onMouseEnter={() => (hoveredRef.current = true)}
       onMouseLeave={() => {
         hoveredRef.current = false;
-        setControlsVisible(false);
+        hideControls();
       }}
       className={cn("relative size-full overflow-hidden bg-black outline-none", !showControls && "cursor-none")}
       aria-label={t("{slug} stream", { slug: slug })}

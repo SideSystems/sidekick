@@ -13,22 +13,19 @@ import { HlsEngine, type Quality, type QualityPreference } from "@/features/play
 import type { PlaybackEngine } from "@/features/player/playbackEngine";
 import { adoptPlayer, destroySoon, keepEngine, markTilePlaying } from "@/features/player/playerHandoff";
 import { setMediaSound, useAudioEnhancer } from "@/features/player/audioEnhancer";
-import { bufferAhead, LatencyReducer, ranDry, shouldChaseLatency } from "@/features/player/latencyReducer";
 import { reducerModeFor } from "@/features/player/engineChoice";
-import { PlayheadWatchdog } from "@/features/player/playheadWatchdog";
-import { reducerSettings, StreamFlow } from "@/features/player/streamFlow";
 import { reportWatching } from "./multiWatch";
-import { enterVideoFullscreen, exitVideoFullscreen } from "@/features/player/fullscreen";
+import { useVideoFullscreen } from "@/features/player/useVideoFullscreen";
+import { useIdleControls } from "@/features/player/useIdleControls";
+import { LiveSource, type SourceConnection } from "@/features/player/liveSource";
+import { steerLive } from "@/features/player/liveSteering";
 import { PlayerControls, useVideoFitClass } from "@/features/player/PlayerControls";
 import { t } from "@/i18n";
 import { useWatchActivity } from "@/features/wrapped/useWatchActivity";
 
-const RELOAD_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000];
-const CONTROLS_IDLE_MS = 2_500;
 /** Below this width a tile has room for the short controls only. */
 const NARROW_PX = 560;
 const SMALL_QUALITY = 360;
-const LATENCY_SAMPLE_MS = 250;
 /** How often the badge's numbers change on screen. */
 const LATENCY_SHOWN_EVERY_MS = 1_000;
 /** Share of each new reading that goes into the shown value (four readings a second: a time constant of about four seconds). */
@@ -101,8 +98,8 @@ export function MultiPlayer({
   const [paused, setPaused] = useState(true);
   const [buffering, setBuffering] = useState(true);
   const [reconnecting, setReconnecting] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(false);
+  const { fullscreen, toggleFullscreen } = useVideoFullscreen(() => containerRef.current);
+  const { controlsVisible, revealControls, hideControls } = useIdleControls(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
   const [ad, setAd] = useState(false);
@@ -117,11 +114,10 @@ export function MultiPlayer({
     goodUpTo: number;
     chasing: boolean;
   } | null>(null);
-  const loadedRef = useRef(false);
-  const attemptRef = useRef(0);
-  const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refetchRef = useRef(channel.refetch);
   refetchRef.current = channel.refetch;
+  const [liveSource] = useState(() => new LiveSource(() => refetchRef.current(), setReconnecting));
+  const connectionRef = useRef<SourceConnection | null>(null);
   // In the strip a choice from the menu holds until the tile is big again or goes back into the strip.
   const [smallChoice, setSmallChoice] = useState<QualityPreference>(SMALL_QUALITY);
   const wanted = small ? smallChoice : quality;
@@ -139,31 +135,17 @@ export function MultiPlayer({
   useEffect(() => {
     if (!video) return;
     let disposed = false;
-    let reloadTimer: ReturnType<typeof setTimeout> | undefined;
-    const reload = () => {
-      if (disposed) return;
-      loadedRef.current = false;
-      setReconnecting(true);
-      const delay = RELOAD_BACKOFF_MS[Math.min(attemptRef.current, RELOAD_BACKOFF_MS.length - 1)] ?? 30_000;
-      attemptRef.current += 1;
-      reloadTimer = setTimeout(async () => {
-        const result = await refetchRef.current();
-        if (disposed || loadedRef.current) return;
-        const url = result.data?.live ? result.data.playbackUrl : null;
-        if (url) {
-          loadedRef.current = true;
-          created.load(url);
-        } else if (result.data?.live === false) setReconnecting(false);
-        else reload();
-      }, delay);
-    };
+    const reuse = adopted && adopted.video === video && adopted.engine.isLowLatency === (lowLatency && isKick) ? adopted.engine : null;
+    // One taken over plays its stream already: nothing to load.
+    const connection = liveSource.connect((url) => created.load(url), { playing: reuse !== null });
+    connectionRef.current = connection;
     const handlers = {
       onQualities: (list: Quality[]) => {
         setQualities(list);
         start(video);
       },
       onLevelPlaying: setPlayingLevel,
-      onNeedsNewSource: reload,
+      onNeedsNewSource: connection.reload,
       onAd: isKick
         ? undefined
         : twitchAdHandler(
@@ -173,28 +155,24 @@ export function MultiPlayer({
             () => !disposed,
           ),
     };
-    const reuse = adopted && adopted.video === video && adopted.engine.isLowLatency === (lowLatency && isKick) ? adopted.engine : null;
     const created = reuse ?? new HlsEngine(video, handlers, { preference: qualityRef.current, lowLatency: lowLatency && isKick });
     if (reuse) {
       keepEngine(reuse);
       reuse.rebind(handlers);
       reuse.setPreference(qualityRef.current);
-      // Already playing its stream: nothing to load.
-      loadedRef.current = true;
       start(video);
     }
     setEngine(created);
     return () => {
       disposed = true;
-      clearTimeout(reloadTimer);
+      connection.close();
       if (created === adopted?.engine) destroySoon(created);
       else created.destroy();
-      loadedRef.current = false;
       setEngine(null);
       setQualities([]);
       setAd(false);
     };
-  }, [video, lowLatency, start, isKick, adopted, name]);
+  }, [video, lowLatency, start, isKick, adopted, name, liveSource]);
 
   useEffect(() => {
     engine?.setAudioOnly(audioOnly, audioQuality);
@@ -207,9 +185,7 @@ export function MultiPlayer({
 
   const playbackUrl = channel.data?.live ? channel.data.playbackUrl : null;
   useEffect(() => {
-    if (!engine || !playbackUrl || loadedRef.current) return;
-    loadedRef.current = true;
-    engine.load(playbackUrl);
+    if (engine && playbackUrl) connectionRef.current?.start(playbackUrl);
   }, [engine, playbackUrl]);
 
   // Moving into the strip goes down to 360p; moving out goes back to the stream's own choice.
@@ -222,74 +198,34 @@ export function MultiPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [small, engine]);
 
-  // As in the normal player: four times a second the buffer is measured and playback steered toward the live edge (the latency
-  // reducer), and a stuck playhead is nudged on.
+  // Steered toward the live edge as in the normal player; the numbers go into this tile's own badge.
   useEffect(() => {
     if (!engine || !video) return;
-    const mode = reducerModeFor(engine.kind);
-    const displayResetJump = mode === "seekOnly" ? 5 : 2;
-    const reducer = new LatencyReducer(mode);
-    const flow = new StreamFlow(slug);
-    const watchdog = new PlayheadWatchdog();
-    let started = false;
+    const displayResetJump = reducerModeFor(engine.kind) === "seekOnly" ? 5 : 2;
     let shownAt = 0;
     let shown: number | undefined;
-    const onPlaying = () => {
-      started = true;
-    };
-    const onWaiting = () => {
-      if (started && !video.seeking && ranDry(engine.arrivedEnd, video.currentTime)) reducer.onStall(performance.now());
-    };
-    video.addEventListener("playing", onPlaying);
-    video.addEventListener("waiting", onWaiting);
-    const timer = setInterval(() => {
-      const settings = useSettings.getState();
-      const ahead = bufferAhead(video);
-      const playing = !video.paused && !video.seeking;
-      const now = performance.now();
-      const nudge = watchdog.tick({ readyState: video.readyState, ahead, playing, now });
-      if (nudge > 0) {
-        video.currentTime += nudge;
-        return;
-      }
-      // The startup trim moved the playhead: `ahead` above predates the seek, so end this tick.
-      if (engine.sample()) return;
-      const steer = !engine.timeshifted;
-      flow.measure(now, steer && !video.paused ? engine.arrivedEnd : undefined);
-      const limits = reducerSettings(settings, flow);
-      const out = reducer.tick({ ahead, playing: playing && steer, now, segmentDuration: engine.segmentDuration }, limits);
-      // Twitch stays at 1×; Kick chases continuously on Windows and on Linux by rare skips only, rate stays 1× (as in NativePlayer).
-      const chase = shouldChaseLatency(settings.latencyReducer, isKick);
-      const rate = chase ? out.rate : 1;
-      if (chase && out.skip > 0) video.currentTime += out.skip;
-      if (video.playbackRate !== rate) video.playbackRate = rate;
-      if (out.latency !== undefined) {
+    const { reducer, stop } = steerLive(engine, video, {
+      slug,
+      isKick,
+      onSteered: ({ now, latency, rate, limits, chasing }) => {
+        if (latency === undefined) return;
         // The buffer rises and falls with each arriving segment; the badge shows its average over a few seconds, so it reads calmly.
         shown =
-          shown === undefined || Math.abs(out.latency - shown) > displayResetJump
-            ? out.latency
-            : shown + (out.latency - shown) * DISPLAY_SMOOTHING;
-        if (now - shownAt >= LATENCY_SHOWN_EVERY_MS) {
-          shownAt = now;
-          if (showLatencyBadgeRef.current) {
-            setLatency({
-              buffer: shown,
-              endToEnd: engine.latency,
-              rate,
-              margin: limits.automatic ? 0 : reducer.safetyMargin,
-              goodUpTo: limits.maxThreshold,
-              chasing: chase,
-            });
-          }
-        }
-      }
-    }, LATENCY_SAMPLE_MS);
-    return () => {
-      clearInterval(timer);
-      video.removeEventListener("playing", onPlaying);
-      video.removeEventListener("waiting", onWaiting);
-      video.playbackRate = 1;
-    };
+          shown === undefined || Math.abs(latency - shown) > displayResetJump ? latency : shown + (latency - shown) * DISPLAY_SMOOTHING;
+        if (now - shownAt < LATENCY_SHOWN_EVERY_MS) return;
+        shownAt = now;
+        if (!showLatencyBadgeRef.current) return;
+        setLatency({
+          buffer: shown,
+          endToEnd: engine.latency,
+          rate,
+          margin: limits.automatic ? 0 : reducer.safetyMargin,
+          goodUpTo: limits.maxThreshold,
+          chasing,
+        });
+      },
+    });
+    return stop;
   }, [engine, video, isKick, slug]);
 
   useAudioEnhancer(video);
@@ -306,7 +242,7 @@ export function MultiPlayer({
       setPaused(false);
       setBuffering(false);
       setReconnecting(false);
-      attemptRef.current = 0;
+      liveSource.played();
       // The channel page's native player plays on until this tile plays (see playerHandoff).
       markTilePlaying(slug);
     };
@@ -322,7 +258,7 @@ export function MultiPlayer({
       video.removeEventListener("pause", onPause);
       video.removeEventListener("waiting", onWaiting);
     };
-  }, [video, slug]);
+  }, [video, slug, liveSource]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -333,33 +269,6 @@ export function MultiPlayer({
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === containerRef.current);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", onChange);
-      clearTimeout(idleTimer.current);
-    };
-  }, []);
-
-  // Leaving fullscreen with Esc ends the element's fullscreen only; take the window out of it too.
-  const wasFullscreen = useRef(false);
-  useEffect(() => {
-    if (wasFullscreen.current && !fullscreen) void exitVideoFullscreen();
-    wasFullscreen.current = fullscreen;
-  }, [fullscreen]);
-
-  const toggleFullscreen = () => {
-    const container = containerRef.current;
-    if (container) void (fullscreen ? exitVideoFullscreen() : enterVideoFullscreen(container));
-  };
-
-  const revealControls = () => {
-    setControlsVisible(true);
-    clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_IDLE_MS);
-  };
 
   const offline = channel.data?.live === false;
   // A live stream that plays counts as watched on Kick, like the normal player's.
@@ -389,7 +298,7 @@ export function MultiPlayer({
     <div
       ref={containerRef}
       onMouseMove={revealControls}
-      onMouseLeave={() => setControlsVisible(false)}
+      onMouseLeave={hideControls}
       className={cn("absolute inset-0 overflow-hidden bg-black", !showControls && !offline && "cursor-none")}
     >
       <video

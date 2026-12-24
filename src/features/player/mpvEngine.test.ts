@@ -49,6 +49,7 @@ function handlers() {
     onNeedsNewSource: vi.fn(),
     onAd: vi.fn(),
     onFatal: vi.fn(),
+    onRefused: vi.fn(),
   } satisfies EngineHandlers;
 }
 
@@ -207,5 +208,16 @@ describe("MpvEngine", () => {
     engine.destroy();
     await vi.waitFor(() => expect(listeners.size).toBe(0));
     expect(invoke).toHaveBeenCalledWith("native_player_close", { player: engine.player });
+  });
+
+  it("says so when there is no room for another player, and asks for no other source", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "native_player_open") throw new Error("8 players are open already");
+    });
+    const h = handlers();
+    new MpvEngine(h, { preference: "auto", lowLatency: true }).load("https://playback.live-video.net/master.m3u8");
+    await vi.waitFor(() => expect(h.onRefused).toHaveBeenCalledTimes(1));
+    expect(h.onNeedsNewSource).not.toHaveBeenCalled();
+    expect(h.onFatal).not.toHaveBeenCalled();
   });
 });

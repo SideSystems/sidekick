@@ -82,6 +82,19 @@ pub fn native_player_available() -> bool {
     }
 }
 
+/// Whether several native players can play beside each other (multistream tiles and stream windows).
+#[tauri::command]
+pub fn native_player_many() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        native_player_available() && backend::shows_many(backend::backend())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// `text` as a URL mpv may load: https only, so a page cannot make mpv open local files or other schemes.
 #[cfg(any(target_os = "linux", test))]
 pub fn https_url(text: &str) -> Option<reqwest::Url> {

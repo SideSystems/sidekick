@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { useChannelIdentity } from "@/features/channel/useChannelIdentity";
 import { useLiveNow } from "@/features/channel/useLiveNow";
@@ -26,6 +26,7 @@ import { Avatar } from "@/components/Avatar";
 import { Popover } from "@/components/Popover";
 import { ViewerCount } from "@/components/LiveSignal";
 import { useSettings } from "@/features/settings/settings";
+import { syncVideoHole } from "@/features/player/videoHole";
 import { closeMiniPlayer } from "@/features/player/miniPlayer";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { ChatPanel } from "@/features/chat/ChatPanel";
@@ -476,6 +477,8 @@ function Grid({ order, state }: { order: string[]; state: MultiState }) {
   const [overTile, setOverTile] = useState<string | null>(null);
   // A channel dragged from the sidebar onto the grid joins it.
   useChannelDrop("multi", (dropped) => void addStream(dropped.key));
+  // A tile that only changes places, or shrinks while it is held, keeps its size: nothing else would tell mpv where it went.
+  useLayoutEffect(syncVideoHole);
   const moveChatTo = (nextDock: ChatDock) => {
     setDraggingChat(false);
     if (nextDock === state.chatDock) return;
@@ -664,8 +667,9 @@ function Tile({
   return (
     <div
       // The focus is marked quietly (a faint edge in its colour and a dot by its name), so it does not pull the eye while watching.
+      data-hole-still
       className={cn(
-        "group/tile relative min-h-0 overflow-hidden rounded-xl bg-black ring-1 ring-white/[0.07] transition-[box-shadow,opacity,scale] duration-200 ease-out-quick",
+        "group/tile relative min-h-0 overflow-hidden rounded-xl ring-1 ring-white/[0.07] transition-[box-shadow,opacity,scale] duration-200 ease-out-quick",
         clickToFocus && "cursor-pointer",
         held && "scale-[0.98] opacity-50",
         target && "ring-2 ring-signal",
@@ -695,7 +699,7 @@ function Tile({
         </div>
       )}
       {popped ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-center">
           <PictureInPicture2 className="size-6 text-fog" />
           <p className="text-xs text-mist">{t("Playing in its own window")}</p>
           <button

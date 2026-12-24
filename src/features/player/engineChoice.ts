@@ -41,30 +41,42 @@ export function reducerModeFor(kind: EngineKind, p: Platform = currentPlatform):
 }
 
 /** Only a `true` is kept: a window that starts hidden says false until it is first shown (no GL context before that). */
-let availableCache = false;
+const known = { one: false, many: false };
 /** The native player failed to start in this app session (e.g. no GL render context): hls.js from now on. */
 let failed = false;
 
-/** Whether the native player can play right now (libmpv loaded and its render context created). */
-export async function nativePlayerAvailable(): Promise<boolean> {
+/**
+ * Whether the native player can play right now (libmpv loaded and its render context created). `many`: beside other native players,
+ * as a multistream's tiles do, which not every way of drawing keeps up with.
+ */
+export async function nativePlayerAvailable(many = false): Promise<boolean> {
+  const which = many ? "many" : "one";
   if (failed) return false;
-  if (availableCache) return true;
-  const available = await call<boolean>("native_player_available").catch(() => false);
-  if (available) availableCache = true;
+  if (known[which]) return true;
+  const available = await call<boolean>(many ? "native_player_many" : "native_player_available").catch(() => false);
+  if (available && !failed) known[which] = true;
   return available && !failed;
 }
 
 /** The native player hit a fatal error: the rest of this session plays through hls.js. */
 export function markNativePlayerFailed(): void {
   failed = true;
-  availableCache = false;
+  known.one = known.many = false;
 }
 
 /**
  * The engine right away when it doesn't wait on the backend's (async) answer, else null. Off Linux, for Twitch or with the
- * setting on WebKit it is "hls" without asking anything.
+ * setting on WebKit it is "hls" without asking anything. `many` as in `nativePlayerAvailable`.
  */
-export function engineKnownNow(o: { platform: Platform; isKick: boolean; setting: VideoEngineSetting }): EngineKind | null {
+export function engineKnownNow({
+  many = false,
+  ...o
+}: {
+  platform: Platform;
+  isKick: boolean;
+  setting: VideoEngineSetting;
+  many?: boolean;
+}): EngineKind | null {
   if (failed || chooseEngine({ ...o, nativeAvailable: true }) === "hls") return "hls";
-  return availableCache ? "mpv" : null;
+  return known[many ? "many" : "one"] ? "mpv" : null;
 }

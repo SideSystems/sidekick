@@ -493,6 +493,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             emote_cache::emote_sprite,
             native_player::native_player_available,
+            native_player::native_player_many,
             native_player::commands::native_player_open,
             native_player::commands::native_player_open_file,
             native_player::commands::native_player_seek,

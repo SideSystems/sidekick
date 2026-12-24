@@ -1,6 +1,7 @@
 import { fetchMasterPlaylist } from "@/kick/unofficial/webChannel";
 import { endToEndLatency, serverClockOffset } from "./hlsEngine";
 import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
+import { openFailure } from "./useEngineKind";
 import type { Settings } from "@/features/settings/settings";
 import type { EngineHandlers, PlaybackEngine, PlaybackEvent, PlaybackMode, Quality, QualityPreference } from "./playbackEngine";
 
@@ -178,8 +179,11 @@ export class MpvEngine implements PlaybackEngine {
               this.pauseOnOpen = false;
             },
             // Not a broken native player (that's `native-player://fatal`): e.g. a URL it can't use. Like a failed source.
-            () => {
-              if (!this.disposed) this.handlers.onNeedsNewSource();
+            (error: unknown) => {
+              if (this.disposed) return;
+              const full = error instanceof Error && openFailure(error.message) === "player";
+              if (full && this.handlers.onRefused) this.handlers.onRefused();
+              else this.handlers.onNeedsNewSource();
             },
           );
       },

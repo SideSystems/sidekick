@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { chooseEngine, chooseMediaKind, reducerModeFor } from "./engineChoice";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe("chooseEngine", () => {
   const base = { platform: "linux", isKick: true, nativeAvailable: true, setting: "native" } as const;
@@ -32,5 +35,35 @@ describe("reducerModeFor", () => {
     expect(reducerModeFor("hls", "macos")).toBe("seekOnly");
     expect(reducerModeFor("hls", "windows")).toBe("continuous");
     expect(reducerModeFor("hls", "other")).toBe("continuous");
+  });
+});
+
+describe("nativePlayerAvailable", () => {
+  const linux = { platform: "linux", isKick: true, setting: "native" } as const;
+  /** What the backend says to one player and to several beside each other. */
+  let backend: { native_player_available: boolean; native_player_many: boolean };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.mocked(invoke).mockImplementation(async (command) => backend[command as keyof typeof backend]);
+  });
+
+  it("asks apart whether several can play beside each other: the GL area is too slow for that", async () => {
+    backend = { native_player_available: true, native_player_many: false };
+    const { engineKnownNow, nativePlayerAvailable } = await import("./engineChoice");
+    expect(await nativePlayerAvailable()).toBe(true);
+    expect(engineKnownNow(linux)).toBe("mpv");
+    expect(engineKnownNow({ ...linux, many: true })).toBeNull();
+    expect(await nativePlayerAvailable(true)).toBe(false);
+  });
+
+  it("remembers a yes for either, until the native player fails", async () => {
+    backend = { native_player_available: true, native_player_many: true };
+    const { engineKnownNow, markNativePlayerFailed, nativePlayerAvailable } = await import("./engineChoice");
+    expect(await nativePlayerAvailable(true)).toBe(true);
+    expect(engineKnownNow({ ...linux, many: true })).toBe("mpv");
+    markNativePlayerFailed();
+    expect(engineKnownNow({ ...linux, many: true })).toBe("hls");
+    expect(await nativePlayerAvailable(true)).toBe(false);
   });
 });

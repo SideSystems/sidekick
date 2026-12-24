@@ -13,8 +13,7 @@ import { HlsEngine } from "./hlsEngine";
 import { MpvEngine } from "./mpvEngine";
 import { setPlaying } from "./panelSound";
 import { useVideoHole } from "./videoHole";
-import { chooseEngine, engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, type EngineKind } from "./engineChoice";
-import { platform } from "@/lib/platform";
+import { useEngineKind } from "./useEngineKind";
 import type { EngineHandlers, PlaybackEngine, Quality } from "./playbackEngine";
 import { holdUntilTilePlays, parkPlayer, registerNativePlayer, releaseHeldPlayer } from "./playerHandoff";
 import { useVideoFullscreen } from "./useVideoFullscreen";
@@ -87,21 +86,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     containerRef.current = element;
     setContainer(element);
   }, []);
-  // Which engine plays: read once per stream load (the setting applies to the next one); null while the backend is asked whether
-  // the native player can run. A native player that fails to start falls back to hls.js for the rest of the session.
-  const [engineKind, setEngineKind] = useState<EngineKind | null>(() =>
-    engineKnownNow({ platform, isKick, setting: useSettings.getState().videoEngine }),
-  );
-  useEffect(() => {
-    if (engineKind !== null) return;
-    let cancelled = false;
-    void nativePlayerAvailable().then((nativeAvailable) => {
-      if (!cancelled) setEngineKind(chooseEngine({ platform, isKick, nativeAvailable, setting: useSettings.getState().videoEngine }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [engineKind, isKick]);
+  // A native player that fails to start falls back to hls.js for the rest of the session.
+  const { kind: engineKind, giveUp } = useEngineKind(isKick);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
   // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
@@ -190,10 +176,9 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
         onLevelPlaying: setPlayingLevel,
         onNeedsNewSource: connection.reload,
         onFatal: () => {
-          if (disposed) return;
-          markNativePlayerFailed();
-          setEngineKind("hls");
+          if (!disposed) giveUp("session");
         },
+        onRefused: () => giveUp("player"),
       };
       // One still playing on for a multistream tile closes now, before this one opens: two streams would be heard.
       releaseHeldPlayer();
@@ -233,7 +218,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       setQualities([]);
       setAd(false);
     };
-  }, [engineKind, hlsVideo, lowLatency, startPlayback, autoplay, isKick, slug, liveSource]);
+  }, [engineKind, hlsVideo, lowLatency, startPlayback, autoplay, isKick, slug, liveSource, giveUp]);
 
   // A new engine (e.g. after a low-latency toggle) starts in the same mode.
   useEffect(() => {

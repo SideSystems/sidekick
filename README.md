@@ -88,6 +88,17 @@ An x86_64 AppImage for distributions with glibc 2.39 or newer: Ubuntu 24.04+, De
 > [!NOTE]
 > Signing in needs a Secret Service: GNOME Keyring, KWallet or KeePassXC.
 
+### macOS (fullscreen fix build)
+
+Apple Silicon (arm64) build from [my `3y3skill3r/sidekick` repository](https://github.com/eyeskiller/sidekick).
+
+1. Download `SideKick_0.9.1_aarch64.dmg` from the [latest macOS fullscreen fix release](https://github.com/eyeskiller/sidekick/releases/latest), open it and drag **SideKick.app** to **Applications**.
+2. Run this command once because the build is ad-hoc signed:
+
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/SideKick.app"
+   ```
+
 SideKick updates itself on both systems (**Settings → Updates**). Every update is checked against the signing key built into the app
 before it runs.
 

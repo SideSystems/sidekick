@@ -419,9 +419,8 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       if (!steer && speed > 1 && playing && ahead != null && ahead < 1 && (engine.behind ?? Infinity) < CATCH_UP_LIVE_S) {
         engine.returnToLive();
       }
-      const playhead = media ? media.currentTime : engine.position !== null ? engine.position / 1000 : undefined;
-      const measured = steer && !engine.paused && playhead !== undefined && ahead !== undefined;
-      flow.measure(now, measured ? playhead + ahead : undefined);
+      const arrived = steer && !engine.paused ? engine.arrivedEnd : undefined;
+      flow.measure(now, arrived);
       const limits = reducerSettings(settings, flow);
       const out = reducer.tick({ ahead, playing: playing && steer, now, segmentDuration: engine.segmentDuration }, limits);
       // Twitch sends whole 2 s segments with no prefetch (stays at 1×); Kick chases continuously on Windows and with mpv; with
@@ -433,7 +432,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
         else if (engine instanceof MpvEngine) engine.skipAhead(out.skip);
       }
       if (engine.rate !== rate) engine.setRate(rate);
-      if (measured) flow.record({ at: now, ahead: Math.max(0, ahead) });
+      if (arrived !== undefined) flow.record({ at: now, ahead: Math.max(0, ahead ?? 0) });
       if (front && !document.hidden) {
         publishSample({
           bufferLatency: out.latency ?? null,

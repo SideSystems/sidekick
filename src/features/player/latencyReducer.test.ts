@@ -132,6 +132,22 @@ describe("bufferAhead", () => {
     expect(bufferAhead(fakeVideo(33.38, 33.37))).toBe(0);
     expect(bufferAhead(fakeVideo(31.5, 33.37))).toBeCloseTo(1.87);
   });
+
+  it("counts only what can play without a break", () => {
+    const at = (currentTime: number, ...ranges: Array<[number, number]>) =>
+      bufferAhead({
+        currentTime,
+        buffered: { length: ranges.length, start: (i: number) => ranges[i]![0], end: (i: number) => ranges[i]![1] },
+      } as unknown as HTMLVideoElement);
+    // Recorded on Kick: the picture was missing from 46.06 to 50.05, and this read 4.9 s.
+    expect(at(45.5, [29.22, 46.06], [50.05, 50.4])).toBeCloseTo(0.56);
+    expect(at(48.4, [29.22, 46.06], [50.05, 50.4])).toBeUndefined();
+    expect(at(50.2, [29.22, 46.06], [50.05, 50.4])).toBeCloseTo(0.2);
+    // A hole hls.js steps over doesn't end it.
+    expect(at(45, [29, 46], [46.05, 48])).toBeCloseTo(3);
+    expect(at(0, [29, 46])).toBeUndefined();
+    expect(at(10)).toBeUndefined();
+  });
 });
 
 /** Ticks a sawtooth `trough + seg - phase` for `ticks` ticks; returns every output. */

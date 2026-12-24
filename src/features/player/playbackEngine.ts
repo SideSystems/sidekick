@@ -45,8 +45,10 @@ export interface PlaybackEngine {
   setVolume(volume: number, muted: boolean): void;
   setRate(rate: number): void;
   readonly rate: number;
-  /** Seconds of media buffered ahead of the playhead; undefined if nothing is buffered. */
+  /** Seconds that can play without a break from the playhead on; undefined if the playhead is outside what's buffered. */
   bufferAhead(): number | undefined;
+  /** Media time (s) of the newest picture or sound that arrived, playable or not; undefined if unknown. */
+  readonly arrivedEnd: number | undefined;
   /** Called a few times a second; true when it moved the playhead (the caller skips this tick's steering). */
   sample(): boolean;
   /** Subscribes to a playback event; returns the unsubscribe. */

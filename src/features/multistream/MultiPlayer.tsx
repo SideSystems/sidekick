@@ -257,7 +257,7 @@ export function MultiPlayer({
       // The startup trim moved the playhead: `ahead` above predates the seek, so end this tick.
       if (engine.sample()) return;
       const steer = !engine.timeshifted;
-      flow.measure(now, steer && !video.paused && ahead !== undefined ? video.currentTime + ahead : undefined);
+      flow.measure(now, steer && !video.paused ? engine.arrivedEnd : undefined);
       const limits = reducerSettings(settings, flow);
       const out = reducer.tick({ ahead, playing: playing && steer, now, segmentDuration: engine.segmentDuration }, limits);
       // Twitch stays at 1×; Kick chases continuously on Windows and on Linux by rare skips only, rate stays 1× (as in NativePlayer).

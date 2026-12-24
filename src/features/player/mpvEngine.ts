@@ -289,6 +289,11 @@ export class MpvEngine implements PlaybackEngine {
     return this.snapshot.bufferAhead ?? undefined;
   }
 
+  get arrivedEnd(): number | undefined {
+    const ahead = this.bufferAhead();
+    return this.position !== null && ahead !== undefined ? this.position / 1000 + ahead : undefined;
+  }
+
   /** Settles a pending seek; mpv moves the playhead itself, so this never does. */
   sample(): boolean {
     const target = this.seekTarget;

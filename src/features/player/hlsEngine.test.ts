@@ -10,6 +10,7 @@ import {
   serverClockOffset,
   shouldHoldLastFrame,
   type Quality,
+  liveStartTarget,
 } from "./hlsEngine";
 
 describe("latency", () => {
@@ -133,5 +134,23 @@ describe("shouldHoldLastFrame", () => {
   it("skips synchronous video-to-canvas snapshot before pipeline teardown on Linux", () => {
     expect(shouldHoldLastFrame("linux")).toBe(false);
     expect(shouldHoldLastFrame("windows")).toBe(true);
+  });
+});
+
+describe("liveStartTarget", () => {
+  const ranges = (...r: Array<[number, number]>) =>
+    ({ length: r.length, start: (i: number) => r[i]![0], end: (i: number) => r[i]![1] }) as unknown as TimeRanges;
+
+  it("starts on the first segment while it is still arriving", () => {
+    // Recorded on Kick: waiting for the whole segment took 4 s.
+    expect(liveStartTarget(0, ranges([29.22, 30.43]))).toBeCloseTo(29.32);
+    expect(liveStartTarget(0, ranges([29.22, 32.33]))).toBeCloseTo(30.58);
+  });
+
+  it("waits for a second of video, and leaves a playing stream alone", () => {
+    expect(liveStartTarget(0, ranges())).toBeNull();
+    expect(liveStartTarget(0, ranges([29.22, 30]))).toBeNull();
+    expect(liveStartTarget(29.5, ranges([29.22, 33]))).toBeNull();
+    expect(liveStartTarget(33.1, ranges([29.22, 33]))).toBeNull();
   });
 });

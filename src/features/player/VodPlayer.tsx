@@ -18,7 +18,7 @@ import { useVideoFullscreen } from "./useVideoFullscreen";
 import { useIdleControls } from "./useIdleControls";
 import { resumePosition } from "./resumePosition";
 import { followResume } from "./resumeSaver";
-import { retryPlayback, retryWithoutMpv } from "./retryPlayback";
+import { mpvMayPlay, retryPlayback, retryWithoutMpv } from "./retryPlayback";
 import { keepScreenOn } from "./screenLock";
 import type { Quality, QualityPreference } from "./hlsEngine";
 import { seekBy, type MediaPlayer } from "./mediaPlayer";
@@ -125,8 +125,8 @@ export function VodPlayer({
   const [attempt, setAttempt] = useState(0);
   /** A fresh address is on its way: nothing plays until then. */
   const [retrying, setRetrying] = useState(false);
-  /** mpv can't open this one: hls.js plays it from the next try on. */
-  const [withoutMpv, setWithoutMpv] = useState(false);
+  /** The addresses mpv could not open. */
+  const [mpvFailed, setMpvFailed] = useState<readonly string[]>([]);
   /** Where the source is opened. */
   const [start, setStart] = useState(() => startAt ?? (resumeKey ? resumePosition(resumeKey, leftLive) : 0));
   /** A recording opened again goes on where it was. */
@@ -197,7 +197,7 @@ export function VodPlayer({
   };
   const tryAgain = () => {
     goOn();
-    if (media && retryWithoutMpv(inMpv, media)) setWithoutMpv(true);
+    if (media && retryWithoutMpv(inMpv, media)) setMpvFailed((failed) => [...failed, src]);
     setFailed(false);
     setRetrying(true);
     void retryPlayback(onRetry, () => {
@@ -283,7 +283,7 @@ export function VodPlayer({
           ref={view}
           src={src}
           startAt={start}
-          native={native && !withoutMpv}
+          native={native && mpvMayPlay(src, mpvFailed)}
           box={container}
           level={level}
           onMedia={(next, element) => {

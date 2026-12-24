@@ -1,11 +1,12 @@
 /**
- * 7TV cosmetics for Kick chatters: name paints (gradients/images over the
- * username), badges and personal emotes. Users are looked up by Kick user id
+ * 7TV cosmetics for Kick and Twitch chatters: name paints (gradients/images over the
+ * username), badges and personal emotes. Users are looked up by platform and user id
  * through 7TV's v4 GraphQL API in batches; paint and badge definitions come
  * from the v3 API, once per id.
  */
 import { z } from "zod";
 import type { Emote } from "@/kick/emotes";
+import { parseChannelKey } from "@/lib/channelKey";
 
 const V4_GQL = "https://api.7tv.app/v4/gql";
 const V3_GQL = "https://7tv.io/v3/gql";
@@ -149,12 +150,16 @@ async function loadDefinitions(paintIds: string[], badgeIds: string[]): Promise<
   }
 }
 
-/** Kick user ids → cosmetics (null when the user has none). For a batch resolver. */
-export async function fetchSevenTvCosmetics(kickUserIds: string[]): Promise<Map<string, SevenTvCosmetics | null>> {
-  const ids = kickUserIds.filter((id) => /^\d{1,12}$/.test(id));
+/** User ids, keyed like channels (`123` on Kick, `twitch:123`) → cosmetics (null when the user has none). For a batch resolver. */
+export async function fetchSevenTvCosmetics(userKeys: string[]): Promise<Map<string, SevenTvCosmetics | null>> {
+  const ids = userKeys.filter((key) => /^\d{1,12}$/.test(parseChannelKey(key).slug));
   const fields =
     "style { activePaintId activeBadgeId } personalEmoteSet { emotes(page: 1, perPage: 100) { items { alias flags { zeroWidth } emote { id } } } }";
-  const query = `{ users { ${ids.map((id, i) => `u${i}: userByConnection(platform: KICK, platformId: "${id}") { ${fields} }`).join(" ")} } }`;
+  const lookup = (key: string, i: number) => {
+    const { platform, slug: id } = parseChannelKey(key);
+    return `u${i}: userByConnection(platform: ${platform === "twitch" ? "TWITCH" : "KICK"}, platformId: "${id}") { ${fields} }`;
+  };
+  const query = `{ users { ${ids.map(lookup).join(" ")} } }`;
   const data = ids.length ? await gql<{ users?: Record<string, unknown> }>(V4_GQL, query) : null;
 
   const users = ids.map((id, i) => [id, UserSchema.safeParse(data?.users?.[`u${i}`]).data ?? null] as const);

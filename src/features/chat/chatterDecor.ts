@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { channelKey, type Platform } from "@/lib/channelKey";
 import { createBatchResolver } from "@/lib/batchResolver";
 import { fetchSevenTvCosmetics, type SevenTvCosmetics } from "@/kick/thirdParty/sevenTvCosmetics";
 import { useSettings } from "@/features/settings/settings";
@@ -22,15 +23,15 @@ function useResolved<V>(resolver: typeof sevenTv, key: string, enabled: boolean)
 }
 
 /** Direct version for ChatList rows where settings are hoisted once at the list level (0 Zustand subscriptions per row). */
-export function useChatterDecorWithFlags(userId: number, cosmetics: boolean): { sevenTv: SevenTvCosmetics | null } {
-  const key = String(userId);
+export function useChatterDecorWithFlags(userId: number, platform: Platform, cosmetics: boolean): { sevenTv: SevenTvCosmetics | null } {
+  const key = channelKey(platform, String(userId));
   return {
     sevenTv: useResolved<SevenTvCosmetics>(sevenTv, key, cosmetics),
   };
 }
 
 /** What third-party extensions add to a chatter: 7TV paint, badge and personal emotes. */
-export function useChatterDecor(userId: number): { sevenTv: SevenTvCosmetics | null } {
+export function useChatterDecor(userId: number, platform: Platform): { sevenTv: SevenTvCosmetics | null } {
   const cosmetics = useSettings((s) => s.sevenTvCosmetics);
-  return useChatterDecorWithFlags(userId, cosmetics);
+  return useChatterDecorWithFlags(userId, platform, cosmetics);
 }

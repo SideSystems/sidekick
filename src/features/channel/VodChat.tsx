@@ -166,6 +166,7 @@ export function ReplayChat({
           fontSize={FONT_SIZE}
           messages={messages}
           messageId={threadOpenFor}
+          platform={parseChannelKey(slug).platform}
           showTimestamp={false}
           words={catalog.words}
           highlights={highlights}

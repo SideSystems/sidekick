@@ -16,6 +16,7 @@ import type { SubscriberBadge } from "@/kick/subscriberBadges";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { LatencyBadge } from "@/features/player/LatencyBadge";
 import { usePlaybackStats } from "@/features/player/playbackStats";
+import { useKickSlots } from "@/features/channel/useVodChat";
 import { ReplayChat } from "@/features/channel/VodChat";
 import { ChattersBadge } from "./ChattersBadge";
 import { EmoteCatalogContext, useEmoteCatalog } from "@/features/emotes/useEmoteCatalog";
@@ -92,6 +93,7 @@ export function ChatPanel({
   const own = useChat(slug, sharedBuffer === undefined && !twitch);
   const buffer = twitch ? twitchBuffer : sharedBuffer === undefined ? own.buffer : sharedBuffer;
   const lookupError = twitch ? null : own.lookupError;
+  const kickSlots = useKickSlots(own.channelId ?? undefined);
   const { retryLookup } = own;
   const catalog = useEmoteCatalog(slug, identity?.userId ?? null, buffer);
   const stats = useChannelStats(buffer, catalog.words);
@@ -230,7 +232,7 @@ export function ChatPanel({
                     </div>
                     <ReplayChat
                       slug={slug}
-                      channelId={own.channelId ?? undefined}
+                      load={kickSlots}
                       wallAt={rewound.at}
                       clock={playerClock}
                       empty={t("Chat from this moment of the stream appears here.")}

@@ -152,7 +152,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
 }: ChatMessageRowProps & { config: ChatRowConfig }) {
   const { sender, replyTo, deleted, parts } = message;
   const { bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics } = config;
-  const decor = useChatterDecorWithFlags(sender.id, sevenTvCosmetics);
+  const decor = useChatterDecorWithFlags(sender.id, platform, sevenTvCosmetics);
   // Our own message is already on screen from the outbox when its echo mounts here, so it must not animate in again.
   const ownMessage = myId !== null && myId === sender.id;
   const personal = personalOn ? decor.sevenTv?.personal : undefined;
@@ -233,7 +233,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
       copyMessage({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
     } else if (key === "m" && !message.pending) {
       event.preventDefault();
-      muteChatter({ id: sender.id, username: sender.username });
+      muteChatter({ id: sender.id, username: sender.username }, platform);
     }
   };
   const openCard = (event: MouseEvent<HTMLButtonElement>) => {

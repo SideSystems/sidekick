@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type RefObject } from "react";
+import { parseChannelKey, type Platform } from "@/lib/channelKey";
 import { EmoteCatalogContext } from "@/features/emotes/useEmoteCatalog";
 import { DEFAULT_OVERLAY_LAYOUT, updateSettings, useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
@@ -28,13 +29,13 @@ export function FullscreenChat({ slug }: { slug: string }) {
   return (
     <EmoteCatalogContext.Provider value={catalog}>
       <SubscriberBadgesContext.Provider value={subscriberBadges ?? NO_SUBSCRIBER_BADGES}>
-        <Overlay buffer={buffer} />
+        <Overlay buffer={buffer} platform={parseChannelKey(slug).platform} />
       </SubscriberBadgesContext.Provider>
     </EmoteCatalogContext.Provider>
   );
 }
 
-function Overlay({ buffer }: { buffer: ChatBuffer }) {
+function Overlay({ buffer, platform }: { buffer: ChatBuffer; platform: Platform }) {
   const messages = useSyncExternalStore(buffer.subscribe, () => buffer.getSnapshot().messages);
   const words = useLiveChat((s) => s.catalog?.words);
   const highlights = useRowHighlights();
@@ -91,7 +92,14 @@ function Overlay({ buffer }: { buffer: ChatBuffer }) {
           </div>
           <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden py-2 [mask-image:linear-gradient(to_bottom,transparent,black_24px)] [[data-platform=linux]_&]:[mask-image:none]">
             {recent.map((message) => (
-              <ChatMessageRow key={message.id} message={message} showTimestamp={false} words={words} highlights={highlights} />
+              <ChatMessageRow
+                key={message.id}
+                platform={platform}
+                message={message}
+                showTimestamp={false}
+                words={words}
+                highlights={highlights}
+              />
             ))}
           </div>
           {(["left", "right"] as const).map((side) => (

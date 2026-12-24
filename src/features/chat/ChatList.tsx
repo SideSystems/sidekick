@@ -47,7 +47,7 @@ import type { ChatListView } from "@/features/sidechat/sideChatView";
 import { t, tn } from "@/i18n";
 import { isMainWindow } from "@/app/openInApp";
 import { openInTab } from "@/features/tabs/tabs";
-import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
+import { channelHref, channelKey, parseChannelKey, type Platform } from "@/lib/channelKey";
 import { openChannelInApp } from "./ChannelLinkCard";
 
 /** Within this distance of the bottom, the list counts as "following live". */
@@ -396,6 +396,7 @@ export function ChatList({ slug, buffer, view }: { slug: string; buffer: ChatBuf
           fontSize={FONT_SIZE[fontSize]}
           messages={messages}
           messageId={threadOpenFor}
+          platform={platform}
           showTimestamp={showTimestamp}
           words={words}
           highlights={highlights}
@@ -465,6 +466,7 @@ export function ThreadPanel({
   fontSize,
   messages,
   messageId,
+  platform,
   showTimestamp,
   words,
   highlights,
@@ -476,6 +478,7 @@ export function ThreadPanel({
   fontSize: string;
   messages: readonly ChatMessage[];
   messageId: string;
+  platform: Platform;
   showTimestamp: boolean;
   words: ReadonlyMap<string, Emote>;
   highlights: RowHighlights;
@@ -563,6 +566,7 @@ export function ThreadPanel({
             {found.root ? (
               <div className="mx-2.5 overflow-hidden rounded-xl bg-raised/60 py-1 ring-1 ring-white/[0.04] [&>div]:hover:bg-transparent">
                 <ChatMessageRow
+                  platform={platform}
                   message={found.root}
                   showTimestamp={showTimestamp}
                   words={words}
@@ -589,6 +593,7 @@ export function ThreadPanel({
                     <div key={message.id} className="relative">
                       <CornerDownRight className="absolute top-[0.45em] -left-[3px] size-3 text-seam-strong" aria-hidden />
                       <ChatMessageRow
+                        platform={platform}
                         message={message}
                         showTimestamp={showTimestamp}
                         words={words}

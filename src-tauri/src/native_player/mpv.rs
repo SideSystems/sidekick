@@ -12,9 +12,10 @@
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -505,9 +506,28 @@ impl Drop for MpvSession {
     }
 }
 
+/// How often a playing session logs its numbers (detailed logging).
+const STATS_EVERY: Duration = Duration::from_secs(5);
+
+/// How playback goes. `dropped_before` is mpv's drop count at the last line; mpv starts it again with each file.
+fn stats_line(id: u32, state: &MpvState, dropped_before: i64) -> String {
+    let number = |n: Option<f64>| n.map_or("?".into(), |n| format!("{n:.1}"));
+    format!(
+        "mpv#{id}: {} fps, {} frames dropped, {} s buffered",
+        number(state.estimated_vf_fps),
+        (state.frame_drop_count.unwrap_or(0) - dropped_before).max(0),
+        number(state.demuxer_cache_duration)
+    )
+}
+
 fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &Shared) {
     // The playlist entry mpv is at; `MPV_EVENT_FILE_LOADED` doesn't name it.
     let mut entry = 0;
+    // Tells the players of a multistream apart in the log.
+    static NEXT_ID: AtomicU32 = AtomicU32::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let mut stats_at = Instant::now();
+    let mut dropped_before = 0;
     while !stop.load(Ordering::SeqCst) {
         // SAFETY: this thread is the handle's only event reader, and shutdown destroys it only after joining us
         // or, when it runs on this thread, after setting `stop`, which this check reads before every wait.
@@ -532,6 +552,13 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
                     };
                     state.clone()
                 };
+                let playing = snapshot.paused == Some(false) && snapshot.idle_active == Some(false);
+                // `time-pos` changes all the time during playback, so this needs no timer.
+                if playing && crate::detailed_log::on() && stats_at.elapsed() >= STATS_EVERY {
+                    log::debug!("{}", stats_line(id, &snapshot, dropped_before));
+                    stats_at = Instant::now();
+                    dropped_before = snapshot.frame_drop_count.unwrap_or(0);
+                }
                 if let Some(callback) = lock(&shared.callback).as_ref() {
                     // A panicking callback must not stop the thread that drains mpv's event queue.
                     if catch_unwind(AssertUnwindSafe(|| callback(&snapshot))).is_err() {
@@ -572,6 +599,18 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_numbers_count_drops_since_the_last_line() {
+        let state = MpvState {
+            estimated_vf_fps: Some(59.94),
+            frame_drop_count: Some(12),
+            demuxer_cache_duration: Some(4.25),
+            ..Default::default()
+        };
+        assert_eq!(stats_line(3, &state, 10), "mpv#3: 59.9 fps, 2 frames dropped, 4.2 s buffered");
+        assert_eq!(stats_line(3, &MpvState::default(), 10), "mpv#3: ? fps, 0 frames dropped, ? s buffered");
+    }
 
     #[test]
     fn mpv_is_verbose_only_with_detailed_logging() {

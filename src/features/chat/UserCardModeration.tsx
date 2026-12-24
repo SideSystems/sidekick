@@ -3,6 +3,7 @@ import { Ban, Undo2 } from "lucide-react";
 import { Timer } from "@/components/animate-ui/icons/timer";
 import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
+import { formatDuration } from "@/lib/format";
 import { MAX_TIMEOUT_MINUTES } from "@/kick/official/moderation";
 import type { ChatBan } from "@/kick/unofficial/kickEmotes";
 import { REASON_MAX } from "./modCommands";
@@ -16,10 +17,7 @@ const PRESET_LABEL: Record<(typeof PRESETS)[number], string> = { 1: "1 min", 10:
 export function remaining(ms: number): string {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   if (seconds >= 86_400) return `${Math.floor(seconds / 86_400)} d ${Math.floor((seconds % 86_400) / 3600)} h`;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const hours = Math.floor(seconds / 3600);
-  const clock = `${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
-  return hours > 0 ? `${hours}:${clock}` : `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
+  return formatDuration(seconds);
 }
 
 const FIELD =

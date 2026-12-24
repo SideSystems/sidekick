@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Fragment, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openExternal } from "@/lib/open";
@@ -11,6 +11,7 @@ import { Button } from "@/components/Button";
 import { Select } from "@/components/Select";
 import { searchKick, type SearchChannel } from "@/kick/unofficial/search";
 import { LivePill, Uptime } from "@/components/LiveSignal";
+import { useDebounced } from "@/hooks/useDebounced";
 import { cn } from "@/lib/cn";
 import { describeError } from "@/kick/errors";
 import { getBannedWords, getChatSettings, getStreamInfo, kickAvatar } from "@/kick/unofficial/modTools";
@@ -429,15 +430,6 @@ function RaidRow({ slug }: { slug: string }) {
       )}
     </div>
   );
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return settled;
 }
 
 const AGE_SECONDS = [300, 600, 1_800, 3_600, 86_400, 604_800].map((value) => ({

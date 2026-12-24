@@ -15,6 +15,7 @@ import { openExternal } from "@/lib/open";
 import { Button } from "@/components/Button";
 import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
+import { formatDuration } from "@/lib/format";
 import { logInfo } from "@/lib/logger";
 import { UnbanAppeal } from "./UnbanAppeal";
 import {
@@ -204,10 +205,6 @@ function useChatLock(slug: string, ban: ChatBan | null): { lock: ChatBan | null;
 function LockPlaceholder({ ban }: { ban: ChatBan }) {
   const now = useNow();
   const seconds = ban.expiresAt === null ? 0 : Math.max(0, Math.ceil((ban.expiresAt - now) / 1000));
-  const clock =
-    seconds >= 3600
-      ? `${Math.floor(seconds / 3600)}:${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`
-      : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <span className="flex items-center gap-2 text-alert">
       <Lock animateOnHover animateOnTap className="size-3.5 shrink-0" />
@@ -215,7 +212,7 @@ function LockPlaceholder({ ban }: { ban: ChatBan }) {
         t("You're banned from this chat")
       ) : (
         <>
-          {t("You're timed out ·")} <span className="font-mono tabular">{clock}</span>
+          {t("You're timed out ·")} <span className="font-mono tabular">{formatDuration(seconds)}</span>
         </>
       )}
     </span>

@@ -5,7 +5,7 @@ import { Check } from "@/components/animate-ui/icons/check";
 import { ChevronUp } from "@/components/animate-ui/icons/chevron-up";
 import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
-import { formatViewers } from "@/lib/format";
+import { formatCountdown, formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
 import type { ChatPrediction } from "@/kick/types";
 import { getChannelPoints } from "@/kick/unofficial/channelPoints";
@@ -30,10 +30,6 @@ const SHARES = [
   { label: "50%", of: 0.5 },
   { label: "All in", of: 1 },
 ] as const;
-
-function clock(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
 
 function points(value: number): string {
   return Math.round(value).toLocaleString();
@@ -74,7 +70,7 @@ function payoutRate(outcome: ChatPrediction["outcomes"][number], total: number):
 
 function statusOf(prediction: ChatPrediction, secondsLeft: number): { text: string; open: boolean } {
   const open = prediction.state === "ACTIVE" && secondsLeft > 0;
-  if (open) return { text: clock(secondsLeft), open };
+  if (open) return { text: formatCountdown(secondsLeft), open };
   if (prediction.state === "RESOLVED") return { text: "Ended", open };
   if (prediction.state === "CANCELLED") return { text: "Cancelled", open };
   return { text: t("Betting closed"), open };

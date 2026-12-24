@@ -5,6 +5,7 @@ import { Headphones } from "lucide-react";
 import { Button } from "@/components/Button";
 import { describeError } from "@/kick/errors";
 import { cn } from "@/lib/cn";
+import { isTyping } from "@/lib/isTyping";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { FullscreenChat } from "@/features/chat/FullscreenChat";
 import { setChannelSound, toggleChannelVolumeLock, updateSettings, useChannelSound, useSettings } from "@/features/settings/settings";
@@ -718,10 +719,6 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       {fullscreen && chatOverlay && !offline && <FullscreenChat slug={slug} />}
     </div>
   );
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
 function Overlay({ children }: { children: ReactNode }) {

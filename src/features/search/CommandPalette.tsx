@@ -20,6 +20,7 @@ import { ViewerCount } from "@/components/LiveSignal";
 import { openSettings, setPaletteOpen, useUi } from "@/app/ui";
 import { useLibrary, useAllFollows } from "@/features/library/library";
 import { ChannelBubble, dropChannel, dropTargetAt, useChannelDrag, type DraggedChannel } from "@/features/multistream/channelDrag";
+import { useDebounced } from "@/hooks/useDebounced";
 import { cn } from "@/lib/cn";
 import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { searchKick } from "@/kick/unofficial/search";
@@ -32,15 +33,6 @@ const SEARCH_MIN_CHARS = 2;
 /** Channels per group while nothing is typed. */
 const MAX_BEFORE_TYPING = 5;
 const AVATAR = 28;
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
 
 const ITEM =
   "flex h-10 items-center gap-3 rounded-lg px-3 text-[0.8125rem] text-mist transition-colors duration-75 data-[selected=true]:bg-signal-soft data-[selected=true]:text-paper";

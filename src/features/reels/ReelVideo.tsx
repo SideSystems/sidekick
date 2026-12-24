@@ -9,7 +9,7 @@ import { usePlaybackStats } from "@/features/player/playbackStats";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
 import { t } from "@/i18n";
-import { reelWish, resume } from "./reelPlayback";
+import { followPause, reelWish, resume, togglePlayback } from "./reelPlayback";
 import type { FeedKind, Reel } from "./reelsFeed";
 import { markSeen } from "./reelsStore";
 
@@ -43,13 +43,14 @@ export function ReelVideo({
   const [inMpv, setInMpv] = useState(false);
   /** It has a picture to show. */
   const [ready, setReady] = useState(false);
-  const [pausedByUser, setPausedByUser] = useState(false);
+  /** Stopped while in view: by a click, or by the system. */
+  const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState(false);
   /** mpv could not play it: hls.js tries. */
   const [withoutMpv, setWithoutMpv] = useState(false);
   // The second it was left at, when this is the clip the viewer comes back to.
   const [startAt] = useState(() => (resume[kind]?.clipId === clip.id ? resume[kind].time : 0));
-  const { play, shown } = reelWish({ active, settled, pausedByUser });
+  const { play, shown } = reelWish({ active, settled, pausedByUser: paused });
 
   const silenced = usePlaybackStats((s) => s.silenced);
   useEffect(() => {
@@ -62,10 +63,12 @@ export function ReelVideo({
     else media.pause();
   }, [media, src, play]);
 
+  useEffect(() => (media && active ? followPause(media, setPaused) : undefined), [media, active]);
+
   // Left behind: the next time it starts over.
   useEffect(() => {
     if (active) return;
-    setPausedByUser(false);
+    setPaused(false);
     if (media && media.currentTime > 0) media.currentTime = 0;
   }, [active, media]);
 
@@ -96,7 +99,7 @@ export function ReelVideo({
     };
   }, [media, active, kind, clip.id]);
 
-  const toggle = () => media && setPausedByUser(!media.paused);
+  const toggle = () => media && togglePlayback(media);
   const covered = !ready || (inMpv && !shown);
 
   return (
@@ -126,7 +129,7 @@ export function ReelVideo({
       {covered && clip.thumbnailUrl && (
         <img src={clip.thumbnailUrl} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />
       )}
-      {pausedByUser && (
+      {paused && (
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="flex size-16 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm">
             <Play className="size-7 fill-current text-paper" />

@@ -1,3 +1,4 @@
+import type { MediaPlayer } from "@/features/player/mediaPlayer";
 import type { FeedKind } from "./reelsFeed";
 
 /** Where the viewer left each feed (the clip and the second in it), so coming back goes on from there. */
@@ -15,4 +16,24 @@ export function reelWish({ active, settled, pausedByUser }: { active: boolean; s
   shown: boolean;
 } {
   return { play: active && !pausedByUser, shown: active && settled };
+}
+
+/** Plays what stands and pauses what plays, whoever stopped or started it: the media keys do too. */
+export function togglePlayback(media: Pick<MediaPlayer, "paused" | "play" | "pause">): void {
+  if (media.paused) void media.play().catch(() => undefined);
+  else media.pause();
+}
+
+/** Tells whether the media stands whenever that changes. Its events come late, so what counts is how it is by then. */
+export function followPause(
+  media: Pick<MediaPlayer, "paused" | "addEventListener" | "removeEventListener">,
+  onChange: (paused: boolean) => void,
+): () => void {
+  const tell = () => onChange(media.paused);
+  media.addEventListener("play", tell);
+  media.addEventListener("pause", tell);
+  return () => {
+    media.removeEventListener("play", tell);
+    media.removeEventListener("pause", tell);
+  };
 }

@@ -1,47 +1,27 @@
-import { useEffect } from "react";
-import { useActs } from "@/features/wizard/useActs";
-import { createPortal } from "react-dom";
-import { create } from "zustand";
-import { z } from "zod";
 import { MousePointer2, Plus } from "lucide-react";
-import { Button } from "@/components/Button";
+import { mountLazyOverlay } from "@/app/lazyOverlays";
+import { TipDialog } from "@/features/wizard/TipDialog";
+import { createTip } from "@/features/wizard/tipStore";
+import { useActs } from "@/features/wizard/useActs";
 import { cn } from "@/lib/cn";
-import { readPersisted, writePersisted } from "@/lib/persist";
 import { t } from "@/i18n";
 
 const STORAGE_KEY = "multi-drag-tip";
-
-/** `alone`: played from Settings, Tips; it leads to nothing after it. */
-const useMultiDragTip = create<{ open: boolean; preview: boolean; alone?: boolean }>(() => ({ open: false, preview: false }));
 
 /** Where the tip leads when it closes: the Doomsday announcement (which goes on to the Big Picture offer), or its preview. */
 function next(preview: boolean): void {
   void import("./DoomsdayWelcome").then((m) => (preview ? m.previewDoomsdayWelcome() : m.offerDoomsdayWelcome()));
 }
 
+const tip = createTip({
+  key: STORAGE_KEY,
+  next,
+});
+
 /** After the release notes of the update that brought it: how to drag a channel onto a stream, once. */
-export async function offerMultiDragTip(): Promise<void> {
-  const seen = await readPersisted(STORAGE_KEY, z.literal(true)).catch(() => true as const);
-  if (seen) return next(false);
-  useMultiDragTip.setState({ open: true, preview: false, alone: false });
-}
-
-/** Opens the tip to see how it looks; remembers nothing. */
-export function previewMultiDragTip(): void {
-  useMultiDragTip.setState({ open: true, preview: true, alone: false });
-}
-
-/** Plays the tip again on its own, from Settings; remembers nothing. */
-export function playMultiDragTip(): void {
-  useMultiDragTip.setState({ open: true, preview: true, alone: true });
-}
-
-function close(): void {
-  const { preview, alone } = useMultiDragTip.getState();
-  useMultiDragTip.setState({ open: false });
-  if (!preview) void writePersisted(STORAGE_KEY, true).catch(() => undefined);
-  if (!alone) next(preview);
-}
+export const offerMultiDragTip = tip.offer;
+export const previewMultiDragTip = tip.preview;
+export const playMultiDragTip = tip.play;
 
 /**
  * The demo's acts, in order, each held this long (ms): the pointer goes to a channel in the sidebar, picks it up, carries it out
@@ -225,77 +205,22 @@ const STEPS = ["Grab a channel in the sidebar", "Drag it onto the stream you wat
 
 /** "Two streams, one move": the gesture that makes a multistream, played in a small copy of the app, with the three steps under it. */
 export function MultiDragTip() {
-  const open = useMultiDragTip((s) => s.open);
+  const open = tip.useOpen();
   const act = useActs(ACTS, open, "split");
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
   if (!open) return null;
-  const step = STEP[act];
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-escape-layer
-      aria-label={t("Two streams, one move")}
-      onClick={close}
-      className="fixed inset-0 z-[190] flex items-center justify-center bg-black/75 backdrop-blur-md motion-safe:animate-[fade-in_300ms_ease-out]"
+  return (
+    <TipDialog
+      eyebrow="New in SideKick"
+      title="Two streams, one move"
+      text="Drag a channel from the sidebar onto the stream you are watching, and the two play side by side in a multistream. The stream you watch goes on without loading again."
+      steps={STEPS}
+      step={STEP[act]}
+      note="In the multistream, drag a stream by its name to move it to another place."
+      onClose={tip.close}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="@container relative flex max-h-[94vh] w-[640px] max-w-[94vw] flex-col gap-5 overflow-y-auto rounded-3xl bg-graphite p-6 shadow-[0_40px_140px_-20px_color-mix(in_srgb,var(--color-signal)_25%,transparent),0_0_0_1px_rgb(255_255_255/0.06)] motion-safe:animate-[pop-in_420ms_var(--ease-out-quick)] @[560px]:p-8"
-      >
-        <div>
-          <p className="text-xs font-bold tracking-[0.3em] text-signal uppercase">{t("New in SideKick")}</p>
-          <h2 className="mt-1.5 font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-paper">
-            {t("Two streams, one move")}
-          </h2>
-          <p className="mt-2 max-w-[58ch] text-[0.875rem] leading-relaxed text-mist">
-            {t(
-              "Drag a channel from the sidebar onto the stream you are watching, and the two play side by side in a multistream. The stream you watch goes on without loading again.",
-            )}
-          </p>
-        </div>
-        <Demo act={act} />
-        <ol className="grid gap-2 @[560px]:grid-cols-3">
-          {STEPS.map((line, i) => (
-            <li
-              key={line}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem] leading-snug ring-1 transition-[background-color,color,box-shadow] duration-300",
-                i === step ? "bg-signal-soft text-paper ring-signal/40" : "bg-raised/40 text-mist ring-white/[0.04]",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold transition-colors duration-300",
-                  i === step ? "bg-signal text-signal-ink" : "bg-raised text-fog",
-                )}
-              >
-                {i + 1}
-              </span>
-              {t(line)}
-            </li>
-          ))}
-        </ol>
-        <div className="flex flex-col gap-3 border-t border-seam pt-5 @[560px]:flex-row @[560px]:items-center @[560px]:justify-between">
-          <p className="text-xs text-fog">{t("In the multistream, drag a stream by its name to move it to another place.")}</p>
-          <Button variant="primary" onClick={close} className="shrink-0 self-end px-6">
-            {t("Got it")}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      <Demo act={act} />
+    </TipDialog>
   );
 }
 
-import { mountLazyOverlay } from "@/app/lazyOverlays";
 mountLazyOverlay("multi-drag-tip", MultiDragTip);

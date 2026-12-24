@@ -1,10 +1,7 @@
-import { useEffect, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
 import { create } from "zustand";
-import { Button } from "@/components/Button";
+import { TipDialog } from "@/features/wizard/TipDialog";
 import { useActs } from "@/features/wizard/useActs";
-import { cn } from "@/lib/cn";
-import { t } from "@/i18n";
 import {
   PASTE_ACTS,
   PASTE_STEP,
@@ -76,68 +73,15 @@ function close(): void {
 /** The guide being played, as a dialog like the update tips; nothing while none is. Mounted once in the shell. */
 export function GuideDialog() {
   const id = useGuide((s) => s.id);
-  useEffect(() => {
-    if (!id) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [id]);
-  if (!id) return null;
   // Keyed by the guide, so its act table starts from the beginning.
-  return createPortal(<GuideBody key={id} guide={GUIDES[id]} />, document.body);
+  return id && <GuideBody key={id} guide={GUIDES[id]} />;
 }
 
 function GuideBody({ guide }: { guide: Guide<string> }) {
   const act = useActs(guide.acts, true, guide.final);
-  const step = guide.stepOf[act] ?? 0;
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-escape-layer
-      aria-label={t(guide.title)}
-      onClick={close}
-      className="fixed inset-0 z-[190] flex items-center justify-center bg-black/75 backdrop-blur-md motion-safe:animate-[fade-in_300ms_ease-out]"
-    >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="@container relative flex max-h-[94vh] w-[640px] max-w-[94vw] flex-col gap-5 overflow-y-auto rounded-3xl bg-graphite p-6 shadow-[0_40px_140px_-20px_color-mix(in_srgb,var(--color-signal)_25%,transparent),0_0_0_1px_rgb(255_255_255/0.06)] motion-safe:animate-[pop-in_420ms_var(--ease-out-quick)] @[560px]:p-8"
-      >
-        <div>
-          <p className="text-xs font-bold tracking-[0.3em] text-signal uppercase">{t("How to")}</p>
-          <h2 className="mt-1.5 font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-paper">{t(guide.title)}</h2>
-          <p className="mt-2 max-w-[58ch] text-[0.875rem] leading-relaxed text-mist">{t(guide.text)}</p>
-        </div>
-        {guide.demo(act)}
-        <ol className="grid gap-2 @[560px]:grid-cols-3">
-          {guide.steps.map((line, i) => (
-            <li
-              key={line}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem] leading-snug ring-1 transition-[background-color,color,box-shadow] duration-300",
-                i === step ? "bg-signal-soft text-paper ring-signal/40" : "bg-raised/40 text-mist ring-white/[0.04]",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold transition-colors duration-300",
-                  i === step ? "bg-signal text-signal-ink" : "bg-raised text-fog",
-                )}
-              >
-                {i + 1}
-              </span>
-              {t(line)}
-            </li>
-          ))}
-        </ol>
-        <div className="flex justify-end border-t border-seam pt-5">
-          <Button variant="primary" onClick={close} className="shrink-0 px-6">
-            {t("Got it")}
-          </Button>
-        </div>
-      </div>
-    </div>
+    <TipDialog eyebrow="How to" title={guide.title} text={guide.text} steps={guide.steps} step={guide.stepOf[act] ?? 0} onClose={close}>
+      {guide.demo(act)}
+    </TipDialog>
   );
 }

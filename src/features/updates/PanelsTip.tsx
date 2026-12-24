@@ -1,46 +1,28 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { create } from "zustand";
-import { z } from "zod";
 import { Link, MousePointer2, Search, Volume2, X } from "lucide-react";
-import { Button } from "@/components/Button";
+import { mountLazyOverlay } from "@/app/lazyOverlays";
+import { DemoFace } from "@/features/wizard/DemoFace";
+import { TipDialog } from "@/features/wizard/TipDialog";
+import { createTip } from "@/features/wizard/tipStore";
+import { useActs } from "@/features/wizard/useActs";
 import { cn } from "@/lib/cn";
-import { readPersisted, writePersisted } from "@/lib/persist";
 import { t } from "@/i18n";
 
 const STORAGE_KEY = "panels-tip";
-
-/** `alone`: played from Settings, Tips; it leads to nothing after it. */
-const usePanelsTip = create<{ open: boolean; preview: boolean; alone?: boolean }>(() => ({ open: false, preview: false }));
 
 /** Where the tip leads when it closes: the thanks for 500 users (which goes on to the other announcements), or its preview. */
 function next(preview: boolean): void {
   void import("./ThanksWelcome").then((m) => (preview ? m.previewThanksWelcome() : m.offerThanksWelcome()));
 }
 
+const tip = createTip({
+  key: STORAGE_KEY,
+  next,
+});
+
 /** After the release notes of the update that brought panels: how the middle click opens one, once. */
-export async function offerPanelsTip(): Promise<void> {
-  const seen = await readPersisted(STORAGE_KEY, z.literal(true)).catch(() => true as const);
-  if (seen) return next(false);
-  usePanelsTip.setState({ open: true, preview: false, alone: false });
-}
-
-/** Opens the tip to see how it looks; remembers nothing. */
-export function previewPanelsTip(): void {
-  usePanelsTip.setState({ open: true, preview: true, alone: false });
-}
-
-/** Plays the tip again on its own, from Settings; remembers nothing. */
-export function playPanelsTip(): void {
-  usePanelsTip.setState({ open: true, preview: true, alone: true });
-}
-
-function close(): void {
-  const { preview, alone } = usePanelsTip.getState();
-  usePanelsTip.setState({ open: false });
-  if (!preview) void writePersisted(STORAGE_KEY, true).catch(() => undefined);
-  if (!alone) next(preview);
-}
+export const offerPanelsTip = tip.offer;
+export const previewPanelsTip = tip.preview;
+export const playPanelsTip = tip.play;
 
 /**
  * The demo's acts, in order, each held this long (ms): the pointer goes to a channel in the sidebar and middle-clicks it, a panel
@@ -79,19 +61,6 @@ const STEP: Record<Act, number> = {
   closed: 2,
   reset: 2,
 };
-
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-/** The acts, one after another, round and round; with reduced motion it stays on the result. */
-function useActs(running: boolean): Act {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (!running || reducedMotion.matches) return;
-    const timer = setTimeout(() => setIndex((i) => (i + 1) % ACTS.length), ACTS[index]![1]);
-    return () => clearTimeout(timer);
-  }, [index, running]);
-  return reducedMotion.matches ? "switch" : ACTS[index]![0];
-}
 
 /** Made-up streamers: nova is on, orbit gets opened from the sidebar, kestrel from the chat. */
 const NOVA = { name: "nova", from: "#53fc18", to: "#0e7a3a", initial: "N" };
@@ -141,17 +110,6 @@ function panels(act: Act): { list: (typeof NOVA)[]; front: string } {
 /** The panel opened in this act: it lands with a flash, as in the real strip. */
 const OPENED: Partial<Record<Act, string>> = { wheel: ORBIT.name, wheelChat: KESTREL.name };
 
-function Face({ from, to, initial, size = "size-5" }: { from: string; to: string; initial: string; size?: string }) {
-  return (
-    <span
-      className={cn("grid shrink-0 place-items-center rounded-full text-[0.5rem] font-bold text-white", size)}
-      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-    >
-      {initial}
-    </span>
-  );
-}
-
 /** A mouse seen from above with the pressed button lit: the wheel (middle) or the right one. */
 function ClickMouse({ pressed, left }: { pressed: "middle" | "right" | null; left: boolean }) {
   return (
@@ -194,7 +152,7 @@ function Demo({ act }: { act: Act }) {
                   OPENED[act] === p.name && "motion-safe:animate-[tab-in_260ms_var(--ease-out-quick),tab-land_700ms_260ms_ease-out]",
                 )}
               >
-                <Face {...p} size="size-3" />
+                <DemoFace {...p} size="size-3" />
                 <span className="min-w-0 flex-1 truncate">{p.name}</span>
                 {p.name === front && <Volume2 className="size-2.5 shrink-0 text-signal" />}
               </span>
@@ -220,7 +178,7 @@ function Demo({ act }: { act: Act }) {
             )}
             style={{ top: `${ROW_TOP - 12 + i * ROW_STEP}%` }}
           >
-            <Face {...channel} />
+            <DemoFace {...channel} size="size-5" />
             <span className="min-w-0 flex-1 truncate text-[0.5625rem] font-medium text-paper">{channel.name}</span>
             <span className="size-1 shrink-0 rounded-full bg-signal" />
           </div>
@@ -316,76 +274,21 @@ const STEPS = [
 
 /** "Panels": the middle click that opens a channel in a new panel, played in a small copy of the app, with the three steps under it. */
 export function PanelsTip() {
-  const open = usePanelsTip((s) => s.open);
-  const act = useActs(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
+  const open = tip.useOpen();
+  const act = useActs(ACTS, open, "switch");
   if (!open) return null;
-  const step = STEP[act];
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-escape-layer
-      aria-label={t("Open channels in panels")}
-      onClick={close}
-      className="fixed inset-0 z-[190] flex items-center justify-center bg-black/75 backdrop-blur-md motion-safe:animate-[fade-in_300ms_ease-out]"
+  return (
+    <TipDialog
+      eyebrow="New in SideKick"
+      title="Open channels in panels"
+      text="Like tabs in a browser: click with the mouse wheel and the channel opens in a new panel, while the stream you're watching keeps playing. Up to four streams and their chats stay loaded."
+      steps={STEPS}
+      step={STEP[act]}
+      onClose={tip.close}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="@container relative flex max-h-[94vh] w-[640px] max-w-[94vw] flex-col gap-5 overflow-y-auto rounded-3xl bg-graphite p-6 shadow-[0_40px_140px_-20px_color-mix(in_srgb,var(--color-signal)_25%,transparent),0_0_0_1px_rgb(255_255_255/0.06)] motion-safe:animate-[pop-in_420ms_var(--ease-out-quick)] @[560px]:p-8"
-      >
-        <div>
-          <p className="text-xs font-bold tracking-[0.3em] text-signal uppercase">{t("New in SideKick")}</p>
-          <h2 className="mt-1.5 font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-paper">
-            {t("Open channels in panels")}
-          </h2>
-          <p className="mt-2 max-w-[58ch] text-[0.875rem] leading-relaxed text-mist">
-            {t(
-              "Like tabs in a browser: click with the mouse wheel and the channel opens in a new panel, while the stream you're watching keeps playing. Up to four streams and their chats stay loaded.",
-            )}
-          </p>
-        </div>
-        <Demo act={act} />
-        <ol className="grid gap-2 @[560px]:grid-cols-3">
-          {STEPS.map((line, i) => (
-            <li
-              key={line}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem] leading-snug ring-1 transition-[background-color,color,box-shadow] duration-300",
-                i === step ? "bg-signal-soft text-paper ring-signal/40" : "bg-raised/40 text-mist ring-white/[0.04]",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold transition-colors duration-300",
-                  i === step ? "bg-signal text-signal-ink" : "bg-raised text-fog",
-                )}
-              >
-                {i + 1}
-              </span>
-              {t(line)}
-            </li>
-          ))}
-        </ol>
-        <div className="flex justify-end border-t border-seam pt-5">
-          <Button variant="primary" onClick={close} className="shrink-0 px-6">
-            {t("Got it")}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      <Demo act={act} />
+    </TipDialog>
   );
 }
 
-import { mountLazyOverlay } from "@/app/lazyOverlays";
 mountLazyOverlay("panels-tip", PanelsTip);

@@ -1,47 +1,30 @@
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
-import { create } from "zustand";
-import { z } from "zod";
 import { MousePointer2 } from "lucide-react";
-import { mountLazyOverlay } from "@/app/lazyOverlays";
 import catchUpImage from "@/assets/latency/catch-up.gif";
-import { Button } from "@/components/Button";
 import { canFollowStream } from "@/features/player/streamFlow";
+import { mountLazyOverlay } from "@/app/lazyOverlays";
+import { TipDialog } from "@/features/wizard/TipDialog";
+import { createTip } from "@/features/wizard/tipStore";
 import { useActs } from "@/features/wizard/useActs";
 import { cn } from "@/lib/cn";
-import { readPersisted, writePersisted } from "@/lib/persist";
 import { t } from "@/i18n";
 
 const STORAGE_KEY = "latency-tip";
-
-/** `alone`: played from Settings, Tips; it leads to nothing after it. */
-const useLatencyTip = create<{ open: boolean; alone: boolean }>(() => ({ open: false, alone: false }));
 
 /** Where the tip leads when it closes: the tip on the taskbar menu, which goes on to the others. */
 function next(): void {
   void import("./JumpListTip").then((m) => m.offerJumpListTip());
 }
 
+const tip = createTip({
+  key: STORAGE_KEY,
+  next,
+  // Linux keeps its own steering.
+  available: canFollowStream,
+});
+
 /** After the release notes of the update that brought it: how the latency works now, once. Linux keeps its own steering. */
-export async function offerLatencyTip(): Promise<void> {
-  if (!canFollowStream()) return next();
-  const seen = await readPersisted(STORAGE_KEY, z.literal(true)).catch(() => true as const);
-  if (seen) return next();
-  useLatencyTip.setState({ open: true, alone: false });
-}
-
-/** Plays the tip again on its own, from Settings; remembers nothing. */
-export function playLatencyTip(): void {
-  useLatencyTip.setState({ open: true, alone: true });
-}
-
-function close(): void {
-  const { alone } = useLatencyTip.getState();
-  useLatencyTip.setState({ open: false });
-  if (alone) return;
-  void writePersisted(STORAGE_KEY, true).catch(() => undefined);
-  next();
-}
+export const offerLatencyTip = tip.offer;
+export const playLatencyTip = tip.play;
 
 /**
  * The demo's acts, in order, each held this long (ms): playback is behind and catches up with live by itself, the pointer clicks
@@ -226,75 +209,21 @@ const STEPS = [
 
 /** "Closer to live, fewer freezes": what the latency does now and what a click on it opens, in a small copy of the app. */
 export function LatencyTip() {
-  const open = useLatencyTip((s) => s.open);
+  const open = tip.useOpen();
   const act = useActs(ACTS, open, "hold");
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
   if (!open) return null;
-  const step = STEP[act];
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-escape-layer
-      aria-label={t("Closer to live, fewer freezes")}
-      onClick={close}
-      className="fixed inset-0 z-[190] flex items-center justify-center bg-black/75 backdrop-blur-md motion-safe:animate-[fade-in_300ms_ease-out]"
+  return (
+    <TipDialog
+      eyebrow="New in SideKick"
+      title="Closer to live, fewer freezes"
+      text="SideKick automatically analyzes the stream's data flow and picks a safe latency from it, so the stream plays smoothly."
+      steps={STEPS}
+      step={STEP[act]}
+      note="Green dot: all good. Orange: the stream arrives with dropouts, or you are further behind live."
+      onClose={tip.close}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="@container relative flex max-h-[94vh] w-[640px] max-w-[94vw] flex-col gap-5 overflow-y-auto rounded-3xl bg-graphite p-6 shadow-[0_40px_140px_-20px_color-mix(in_srgb,var(--color-signal)_25%,transparent),0_0_0_1px_rgb(255_255_255/0.06)] motion-safe:animate-[pop-in_420ms_var(--ease-out-quick)] @[560px]:p-8"
-      >
-        <div>
-          <p className="text-xs font-bold tracking-[0.3em] text-signal uppercase">{t("New in SideKick")}</p>
-          <h2 className="mt-1.5 font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-paper">
-            {t("Closer to live, fewer freezes")}
-          </h2>
-          <p className="mt-2 max-w-[58ch] text-[0.875rem] leading-relaxed text-mist">
-            {t("SideKick automatically analyzes the stream's data flow and picks a safe latency from it, so the stream plays smoothly.")}
-          </p>
-        </div>
-        <Demo act={act} />
-        <ol className="grid gap-2 @[560px]:grid-cols-3">
-          {STEPS.map((line, i) => (
-            <li
-              key={line}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem] leading-snug ring-1 transition-[background-color,color,box-shadow] duration-300",
-                i === step ? "bg-signal-soft text-paper ring-signal/40" : "bg-raised/40 text-mist ring-white/[0.04]",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold transition-colors duration-300",
-                  i === step ? "bg-signal text-signal-ink" : "bg-raised text-fog",
-                )}
-              >
-                {i + 1}
-              </span>
-              {t(line)}
-            </li>
-          ))}
-        </ol>
-        <div className="flex flex-col gap-3 border-t border-seam pt-5 @[560px]:flex-row @[560px]:items-center @[560px]:justify-between">
-          <p className="text-xs text-fog">
-            {t("Green dot: all good. Orange: the stream arrives with dropouts, or you are further behind live.")}
-          </p>
-          <Button variant="primary" onClick={close} className="shrink-0 self-end px-6">
-            {t("Got it")}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      <Demo act={act} />
+    </TipDialog>
   );
 }
 

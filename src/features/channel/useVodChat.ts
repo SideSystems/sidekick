@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReplayClock } from "@/features/player/replayClock";
 import type { ChatMessage } from "@/kick/types";
 import { getChatHistoryAt } from "@/kick/unofficial/chatHistory";
 
-/** Kick serves a recording's chat in slots of this many seconds, each starting on a multiple of it. */
-const SLOT_MS = 5_000;
+/** Chat is read in slots this long, each starting on a multiple of it: that is how Kick serves a recording's chat. */
+export const SLOT_MS = 5_000;
 /** Slots kept in front of the playhead, so chat is there before the video gets to it. */
 const AHEAD_SLOTS = 2;
 /** Slots read behind the playhead, so a seek lands on chat that already has some talk above it. */
 const BEHIND_SLOTS = 3;
-/** A slot that failed (a busy Kick answers 429 now and then) is tried again after this long. */
+/** A slot that failed (a busy Kick answers 429 now and then), or takes this long to arrive, is asked for again. */
 const RETRY_MS = 3_000;
 const MAX_SHOWN = 150;
 /** A slot this long past its end has all its chat (the PC's clock may be a few seconds off). */
@@ -17,26 +17,34 @@ const SETTLED_AFTER_MS = 15_000;
 /** How often a slot still being written is read again. */
 const REREAD_MS = 10_000;
 
+/** The messages of the slot that starts at `slotMs` (wall clock), oldest first. */
+export type SlotLoader = (slotMs: number) => Promise<ChatMessage[]>;
+
+/** Kick's chat of a recording or a rewound live stream; null until the channel is known. */
+export function useKickSlots(channelId: number | undefined): SlotLoader | null {
+  return useMemo(() => (channelId === undefined ? null : (slot) => getChatHistoryAt(channelId, slot)), [channelId]);
+}
+
 /**
  * The chat as it was at the video's position: the messages of the last few seconds, following play, pause and seeks.
  * `wallAt` gives the wall clock (ms) of the frame on screen, or null while unknown: a recording's start plus its time, or a
- * rewound live stream's frame time. Read only; slots are fetched ahead, one request per slot.
+ * rewound live stream's frame time. Read only; slots are fetched ahead. Another `load` starts the chat over.
  */
-export function useVodChat(channelId: number | undefined, wallAt: (() => number | null) | null, clock: ReplayClock | null): ChatMessage[] {
+export function useVodChat(load: SlotLoader | null, wallAt: (() => number | null) | null, clock: ReplayClock | null): ChatMessage[] {
   const [shown, setShown] = useState<ChatMessage[]>([]);
 
   useEffect(() => {
     setShown([]);
-    if (!clock || channelId === undefined || !wallAt) return;
-    return followChatReplay(channelId, wallAt, clock, setShown);
-  }, [channelId, wallAt, clock]);
+    if (!clock || !load || !wallAt) return;
+    return followChatReplay(load, wallAt, clock, setShown);
+  }, [load, wallAt, clock]);
 
   return shown;
 }
 
 /** What `useVodChat` follows: a `<video>` (`videoClock`) or a live player's engine, which may have none (`engineClock`). */
 export function followChatReplay(
-  channelId: number,
+  load: SlotLoader,
   wallAt: () => number | null,
   clock: ReplayClock,
   setShown: (messages: ChatMessage[]) => void,
@@ -51,7 +59,7 @@ export function followChatReplay(
     if (settled.has(slot) || slot > Date.now()) return;
     if (Date.now() - (asked.get(slot) ?? 0) < (slots.has(slot) ? REREAD_MS : RETRY_MS)) return;
     asked.set(slot, Date.now());
-    getChatHistoryAt(channelId, slot).then(
+    load(slot).then(
       (messages) => {
         if (disposed) return;
         slots.set(slot, messages);

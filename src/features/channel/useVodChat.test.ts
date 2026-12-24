@@ -2,14 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/kick/types";
 import type { PlaybackEngine, PlaybackEvent } from "@/features/player/playbackEngine";
 import { engineClock } from "@/features/player/replayClock";
-import { followChatReplay } from "./useVodChat";
+import { followChatReplay, type SlotLoader } from "./useVodChat";
 
-vi.mock("@/kick/unofficial/chatHistory", () => ({
-  // One message a second, in every 5 s slot asked for.
-  getChatHistoryAt: vi.fn(async (_channelId: number, slot: number) =>
-    [0, 1, 2, 3, 4].map((i) => ({ id: `m${slot + i * 1000}`, createdAt: slot + i * 1000 }) as unknown as ChatMessage),
-  ),
-}));
+/** One message a second, in every 5 s slot asked for. */
+const load: SlotLoader = async (slot) =>
+  [0, 1, 2, 3, 4].map((i) => ({ id: `m${slot + i * 1000}`, createdAt: slot + i * 1000 }) as unknown as ChatMessage);
 
 /** A live player's engine without a <video> (the native player), as far as the replay uses it. */
 function fakeEngine() {
@@ -34,7 +31,7 @@ describe("followChatReplay", () => {
     let wall = start + 2_500;
     const shown: ChatMessage[][] = [];
     const stop = followChatReplay(
-      7,
+      load,
       () => wall,
       engineClock(engine),
       (messages) => shown.push(messages),

@@ -1,4 +1,6 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTwitchChatExtras } from "@/features/chat/TwitchChatPanel";
+import { badgeOf } from "@/features/chat/twitchChatBuffer";
 import { ThreadPanel } from "@/features/chat/ChatList";
 import { ChatMessageRow } from "@/features/chat/ChatMessageRow";
 import { useRowHighlights } from "@/features/chat/rowHighlights";
@@ -8,26 +10,46 @@ import { UserCard } from "@/features/chat/UserCard";
 import { useEmoteTooltip } from "@/features/emotes/EmoteImage";
 import { EmoteCatalogContext, useEmoteCatalog } from "@/features/emotes/useEmoteCatalog";
 import { useWebChannel } from "./useWebChannel";
-import { useVodChat } from "./useVodChat";
+import { SLOT_MS, useKickSlots, useVodChat, type SlotLoader } from "./useVodChat";
 import type { MediaPlayer } from "@/features/player/mediaPlayer";
 import { videoClock, type ReplayClock } from "@/features/player/replayClock";
 import type { SubscriberBadge } from "@/kick/subscriberBadges";
 import { t } from "@/i18n";
+import { parseChannelKey } from "@/lib/channelKey";
+import { getTwitchVodChat } from "@/platforms/twitch/vodChat";
 
 const NO_BADGES: SubscriberBadge[] = [];
 /** Within this distance of the bottom, new messages keep the list scrolled down. */
 const STICK_PX = 60;
 const FONT_SIZE = "0.8125rem";
 
+/** Twitch's chat of a recording; null for a Kick channel or while the recording's start is unknown. */
+function useTwitchSlots(slug: string, userId: number | null, videoId: string, startedAt: number | null): SlotLoader | null {
+  const { platform, slug: login } = parseChannelKey(slug);
+  const twitch = platform === "twitch";
+  const { badges } = useTwitchChatExtras(twitch ? login : "", twitch ? userId : null);
+  const badgesRef = useRef(badges);
+  badgesRef.current = badges;
+  // Once the badges are there, the chat is read again with them; refreshed later, they must not start it over.
+  const hasBadges = badges.size > 0;
+  return useMemo(() => {
+    if (!twitch || startedAt === null) return null;
+    return (slot) => getTwitchVodChat(videoId, startedAt, slot, SLOT_MS, { badge: (key) => badgeOf(badgesRef.current, key) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [twitch, videoId, startedAt, hasBadges]);
+}
+
 /** The chat of a recording at the video's position, read only. Lives where the channel's chat does on the live page. */
 export function VodChat({
   slug,
   userId,
+  videoId,
   startedAt,
   media,
 }: {
   slug: string;
   userId: number | null;
+  videoId: string;
   startedAt: number | null;
   /** What plays the recording. */
   media: MediaPlayer | null;
@@ -36,6 +58,8 @@ export function VodChat({
   const wallAt = useMemo(() => (startedAt === null || !media ? null : () => startedAt + media.currentTime * 1000), [startedAt, media]);
   const clock = useMemo(() => (media ? videoClock(media) : null), [media]);
   const catalog = useEmoteCatalog(slug, userId);
+  const kickSlots = useKickSlots(web?.channelId);
+  const twitchSlots = useTwitchSlots(slug, userId, videoId, startedAt);
 
   return (
     <EmoteCatalogContext.Provider value={catalog}>
@@ -43,7 +67,7 @@ export function VodChat({
         <ReplayChat
           slug={slug}
           canMention={false}
-          channelId={web?.channelId}
+          load={twitchSlots ?? kickSlots}
           wallAt={wallAt}
           clock={clock}
           empty={t("Chat from this moment of the recording appears here.")}
@@ -57,7 +81,7 @@ export function VodChat({
 export function ReplayChat({
   slug,
   canMention,
-  channelId,
+  load,
   wallAt,
   clock,
   empty,
@@ -65,13 +89,14 @@ export function ReplayChat({
   slug: string;
   /** False without a message box beside it. */
   canMention?: boolean;
-  channelId: number | undefined;
+  /** Reads the chat; null until its channel is known. */
+  load: SlotLoader | null;
   wallAt: (() => number | null) | null;
   /** What the replay follows: the recording's player, or the live player's engine clock. */
   clock: ReplayClock | null;
   empty: string;
 }) {
-  const messages = useVodChat(channelId, wallAt, clock);
+  const messages = useVodChat(load, wallAt, clock);
   const catalog = useContext(EmoteCatalogContext);
   const highlights = useRowHighlights();
   const scroller = useRef<HTMLDivElement>(null);
@@ -125,6 +150,7 @@ export function ReplayChat({
       {messages.map((message) => (
         <ChatMessageRow
           key={message.id}
+          platform={parseChannelKey(slug).platform}
           message={message}
           showTimestamp={false}
           words={catalog.words}

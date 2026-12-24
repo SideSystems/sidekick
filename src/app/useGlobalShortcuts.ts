@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useSession } from "@/features/auth/session";
 import { leaveWindowFullscreen, windowKeptFullscreen } from "@/features/player/fullscreen";
-import { CHAT_INPUT_ID } from "@/features/chat/ChatInput";
+import { CHAT_INPUT_ID } from "@/features/chat/chatInputId";
 import { ownSlugQuery } from "@/features/channel/useOwnSlug";
 import { isTyping } from "@/lib/isTyping";
 import { slugOf } from "@/lib/slug";

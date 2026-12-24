@@ -5,7 +5,7 @@ import { logInfo } from "@/lib/logger";
 import { setChannelInfo, useUi } from "@/app/ui";
 import { leaveWindowFullscreen } from "@/features/player/fullscreen";
 import { useSettings } from "@/features/settings/settings";
-import { CHAT_INPUT_ID } from "@/features/chat/ChatInput";
+import { CHAT_INPUT_ID } from "@/features/chat/chatInputId";
 import { pickNext, type Direction } from "./spatialNav";
 
 /** The pages the tabs of the Big Picture bar lead to; Q and E step through them. */

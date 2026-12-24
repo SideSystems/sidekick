@@ -50,6 +50,7 @@ import { countMessage } from "@/features/wrapped/activity";
 import { useCatalog } from "@/features/emotes/useEmoteCatalog";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { follow, useLibrary, type ChannelIdentity } from "@/features/library/library";
+import { CHAT_INPUT_ID } from "./chatInputId";
 import { cancelReply, clearComposerRequest, startReply, useComposerBus, useReplyTarget } from "./composerBus";
 import { EmoteEditor, type EmoteEditorHandle } from "./EmoteEditor";
 import { messageHistory } from "./messageHistory";
@@ -83,8 +84,6 @@ import {
 import { CategorySuggestions, useCategorySuggestions } from "./CategorySuggestions";
 import { useModeration } from "./useModeration";
 import { t } from "@/i18n";
-
-export const CHAT_INPUT_ID = "chat-input";
 
 /**
  * Sending uses the official API (`chat:write`); the message then arrives via

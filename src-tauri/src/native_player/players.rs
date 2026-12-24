@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 /// A player, as the page numbers them; never 0. An ID is used once per page load.
 pub type PlayerId = u32;
 
+/// Where a player's ID is asked for, the spare core: 0 is no player.
+pub const SPARE: PlayerId = 0;
+
 /// Players open at the same time, at most.
 pub const MAX_PLAYERS: usize = 8;
 
@@ -41,6 +44,7 @@ impl<C> Players<C> {
     }
 
     /// The open players, lowest ID first.
+    #[cfg(test)]
     pub fn ids(&self) -> Vec<PlayerId> {
         self.playing.keys().copied().collect()
     }
@@ -51,17 +55,25 @@ impl<C> Players<C> {
     }
 }
 
+impl<C> Players<C> {
+    /// Whether player `id` may have a core: it has one, or there is room for it.
+    pub fn admit(&self, id: PlayerId) -> Result<(), String> {
+        if id == SPARE {
+            return Err("0 is not a player ID".into());
+        }
+        if !self.playing.contains_key(&id) && self.playing.len() >= MAX_PLAYERS {
+            return Err(format!("{MAX_PLAYERS} players are open already"));
+        }
+        Ok(())
+    }
+}
+
 impl<C: Clone> Players<C> {
     /// The core of player `id`: the one it has, else the spare, else one from `create`.
     pub fn take(&mut self, id: PlayerId, create: impl FnOnce() -> Result<C, String>) -> Result<C, String> {
-        if id == 0 {
-            return Err("0 is not a player ID".into());
-        }
+        self.admit(id)?;
         if let Some(core) = self.playing.get(&id) {
             return Ok(core.clone());
-        }
-        if self.playing.len() >= MAX_PLAYERS {
-            return Err(format!("{MAX_PLAYERS} players are open already"));
         }
         let core = match self.spare.take() {
             Some(core) => core,
@@ -112,6 +124,18 @@ mod tests {
         }
         assert!(p.take(99, || Ok("x")).is_err());
         assert!(p.take(1, || panic!("already there")).is_ok());
+    }
+
+    #[test]
+    fn who_may_open_is_known_before_a_core_is_made() {
+        let mut p = Players::default();
+        assert!(p.admit(0).is_err());
+        for id in 1..=MAX_PLAYERS as u32 {
+            assert!(p.admit(id).is_ok());
+            p.take(id, || Ok("x")).unwrap();
+        }
+        assert!(p.admit(99).is_err());
+        assert!(p.admit(1).is_ok(), "open already");
     }
 
     #[test]

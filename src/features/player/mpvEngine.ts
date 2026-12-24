@@ -1,6 +1,7 @@
 import { fetchMasterPlaylist } from "@/kick/unofficial/webChannel";
 import { endToEndLatency, serverClockOffset } from "./hlsEngine";
 import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
+import type { Settings } from "@/features/settings/settings";
 import type { EngineHandlers, PlaybackEngine, PlaybackEvent, PlaybackMode, Quality, QualityPreference } from "./playbackEngine";
 
 /** The enhancer as the backend builds mpv's `af` from it: shelves and compressor in dB (threshold 0 = no compressor). */
@@ -225,6 +226,11 @@ export class MpvEngine implements PlaybackEngine {
     if (this.volumeSent?.volume === scaled && this.volumeSent.muted === muted) return;
     this.volumeSent = { volume: scaled, muted };
     this.send("set", { volume: scaled, muted });
+  }
+
+  /** How the picture fills the player's box. The backend keeps it for later opens, so it can be sent anytime. */
+  setFit(fit: Settings["videoFit"]): void {
+    this.send("set", { fit });
   }
 
   /** The sound enhancer's filter chain in mpv (`null`: off). The backend keeps it for later opens, so it can be sent anytime. */

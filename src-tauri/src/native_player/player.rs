@@ -2,19 +2,19 @@
 //! `native-player://…` events. The Tauri commands in `commands.rs` call into it.
 //!
 //! Players have IDs, chosen by the page; [`Players`] says which core each one has, and every event names its player.
-//! The surface can draw one core only, so opening a player still stops the one that plays (`make_room`).
+//! Several play at once, each in a core and on a view of its own (see `surface.rs`).
 //! Each open, seek and go-live starts a new loader session (`sidekick-hls://<id>`); events from an
 //! older session, or for a player that is not open, are dropped.
 //! Finite media (`open_file`) has no loader: mpv opens it itself (see `file_source.rs`). Each load has a session ID of
 //! its own all the same; a seek is mpv's.
 //!
 //! Threading: whatever opens or closes a player, and `set_rect`, runs on the GTK main thread (the
-//! core and its render context are created there; the rect must apply before the next frame), and so
+//! cores and their render contexts are created and destroyed there; the rect must apply before the next frame), and so
 //! does whatever loads a file into mpv. The rest only call mpv's thread-safe client API and the
 //! loader. mpv's callbacks (its event thread) and the loader's event task (Tauri's async runtime)
 //! share [`Live`] behind a mutex;
 //! commands take `PLAYBACK` before `LIVE`, the others take `LIVE` alone. `PLAYERS` and `SOUND` are
-//! only held for a lookup or a change, never while taking another lock or calling mpv or GTK.
+//! only held for a lookup or a change, never while taking another lock, calling mpv or GTK, or making or destroying a core.
 //! URLs are never logged: they are signed.
 
 use std::collections::BTreeMap;
@@ -34,7 +34,7 @@ use super::hls::playlist::Variant;
 use super::hls::timeline::{SegmentInfo, Timeline};
 use super::mpv::{MpvSession, MpvState};
 use super::players::{PlayerId, Players};
-use super::surface::CssRect;
+use super::surface::{CssRect, Fit};
 use super::{protocol, surface};
 
 pub const STATE: &str = "native-player://state";
@@ -228,6 +228,8 @@ struct Live {
     last_segment: Option<SegmentInfo>,
     live_edge_ms: Option<i64>,
     variant: Option<usize>,
+    /// The picture's width / height, as the surface was last told.
+    aspect: Option<f64>,
     throttle: Throttle,
 }
 
@@ -236,8 +238,15 @@ impl Live {
         *self = Live {
             id,
             others_file: self.others_file,
+            aspect: self.aspect,
             ..Live::default()
         };
+    }
+
+    /// Whether `state` has another picture size than the surface knows; keeps it.
+    fn aspect_changed(&mut self, state: &MpvState) -> bool {
+        let aspect = surface::picture_aspect(state.width, state.height);
+        std::mem::replace(&mut self.aspect, aspect) != aspect
     }
 
     /// What `state` means for the file, if a file plays and `state` is about it.
@@ -370,7 +379,7 @@ impl Default for Sound {
 
 type Playbacks = BTreeMap<PlayerId, Playback>;
 
-/// The open players' cores and the spare. The surface owns the core (it frees the render context first).
+/// The open players' cores and the spare. The surface owns the cores (it frees their render contexts first).
 static PLAYERS: Mutex<Players<Arc<MpvSession>>> = Mutex::new(Players::new());
 /// What each player plays.
 static PLAYBACK: Mutex<Playbacks> = Mutex::new(BTreeMap::new());
@@ -404,13 +413,19 @@ pub fn add_spare(core: Arc<MpvSession>) {
 }
 
 fn on_state(player: PlayerId, state: &MpvState) {
-    surface::set_picture_aspect(surface::picture_aspect(state.width, state.height));
     let now = Instant::now();
-    let (payload, news, id) = {
+    let (payload, news, id, resized) = {
         let mut all = lock(&LIVE);
         let Some(live) = all.get_mut(&player) else { return };
-        (live.payload(player, state, now), live.file_news(state, now), live.id)
+        (live.payload(player, state, now), live.file_news(state, now), live.id, live.aspect_changed(state))
     };
+    if resized {
+        surface::on_main_later(move || {
+            // The newest one, whichever thread's change gets there first.
+            let aspect = lock(&LIVE).get(&player).and_then(|live| live.aspect);
+            surface::set_picture_aspect(player, aspect);
+        });
+    }
     if let Some(payload) = payload {
         emit(STATE, payload);
     }
@@ -661,7 +676,7 @@ fn stop(playbacks: &mut Playbacks, player: PlayerId) {
     }
 }
 
-/// Stops every player without touching mpv: the surface is about to destroy the core.
+/// Stops every player without touching mpv: the surface is about to destroy the cores.
 pub fn teardown() {
     let mut playbacks = lock(&PLAYBACK);
     for player in playbacks.keys().copied().collect::<Vec<_>>() {
@@ -672,8 +687,8 @@ pub fn teardown() {
     lock(&PLAYERS).clear();
 }
 
-/// Closes `player` in the backend: its loader and mpv stop and its core becomes the spare. What the page told about it
-/// (sound, rect) stays. Nothing happens when it is not open. Main thread only.
+/// Closes `player` in the backend: its loader and mpv stop and its core becomes the spare, or is destroyed when there is
+/// one. What the page told about it (sound, rect) stays. Nothing happens when it is not open. Main thread only.
 fn stop_player(player: PlayerId) -> Result<(), String> {
     {
         let mut playbacks = lock(&PLAYBACK);
@@ -685,20 +700,10 @@ fn stop_player(player: PlayerId) -> Result<(), String> {
         return Ok(());
     };
     let stopped = core.command(&["stop"]);
-    // A core too many is only let go of here: the surface owns it.
-    let _ = lock(&PLAYERS).release(player);
+    let left_over = lock(&PLAYERS).release(player);
+    // The surface frees its render context first, so it destroys it too.
+    surface::retire(player, left_over.is_none());
     stopped
-}
-
-/// The surface draws one core: whoever plays stops before `player` opens. Main thread only.
-fn make_room(player: PlayerId) {
-    let others = lock(&PLAYERS).ids().into_iter().filter(|&id| id != player);
-    for other in others {
-        log::info!("native player: player {other} stops for player {player}");
-        if let Err(e) = stop_player(other) {
-            log::warn!("native player: could not stop player {other}: {e}");
-        }
-    }
 }
 
 /// The players that are open or opening.
@@ -736,20 +741,22 @@ fn playing_core(player: PlayerId) -> Result<Arc<MpvSession>, String> {
     core_of(player).ok_or_else(|| "the native player is not ready".to_string())
 }
 
-/// The core for `player` to open in; stops the player that has it. Main thread only.
+/// The core for `player` to open in: its own, or a spare one that is drawn at its rect from now on. Main thread only.
 fn core_for(player: PlayerId) -> Result<Arc<MpvSession>, String> {
+    lock(&PLAYERS).admit(player)?;
     // Before anything can fail: a fatal error goes to the players in `LIVE`.
     lock(&LIVE).entry(player).or_default();
-    let core = surface::ensure_core()?;
-    make_room(player);
-    let known = core_of(player).is_some();
-    let core = lock(&PLAYERS).take(player, || Ok(core))?;
-    if !known {
-        if let Some(live) = lock(&LIVE).get_mut(&player) {
-            live.others_file = true;
-        }
-        attach(&core, player);
+    if let Some(core) = core_of(player) {
+        return Ok(core);
     }
+    // Before `PLAYERS` is locked: a new core becomes its spare.
+    surface::ensure_core()?;
+    let core = lock(&PLAYERS).take(player, || Err("the native player is not ready".into()))?;
+    surface::draw(player);
+    if let Some(live) = lock(&LIVE).get_mut(&player) {
+        live.others_file = true;
+    }
+    attach(&core, player);
     Ok(core)
 }
 
@@ -763,15 +770,26 @@ fn open_properties(sound: &Sound, rate: f64) -> [(&'static str, String); 4] {
     ]
 }
 
-fn prepare(core: &MpvSession, sound: &Sound, rate: f64) -> Result<(), String> {
+fn prepare(core: &MpvSession, sound: &Sound, rate: f64, fit: Fit) -> Result<(), String> {
     for (name, value) in open_properties(sound, rate) {
         core.set(name, &value)?;
     }
+    set_fit(core, fit)?;
     if let Err(e) = core.set("af", &sound.af) {
         // A missing ffmpeg filter must not stop the stream: it plays without the enhancer.
         log::warn!("native player: could not set the sound enhancer: {e}");
     }
     Ok(())
+}
+
+fn set_fit(core: &MpvSession, fit: Fit) -> Result<(), String> {
+    let (keepaspect, panscan) = match fit {
+        Fit::Fit => ("yes", "0"),
+        Fit::Zoom => ("yes", "1"),
+        Fit::Fill => ("no", "0"),
+    };
+    core.set("keepaspect", keepaspect)?;
+    core.set("panscan", panscan)
 }
 
 fn flag(on: bool) -> &'static str {
@@ -802,10 +820,9 @@ pub fn open(
         let core = core_for(player).inspect_err(|_| {
             lock(&LIVE).remove(&player);
         })?;
-        surface::draw(player);
         let sound = lock(&SOUND).get(&player).cloned().unwrap_or_default();
         // A new channel starts playing at normal speed.
-        prepare(&core, &sound, 1.0)?;
+        prepare(&core, &sound, 1.0, surface::fit(player))?;
         for (name, value) in file_source::live_properties() {
             core.set(name, &value)?;
         }
@@ -830,7 +847,6 @@ pub fn open_file(
         let core = core_for(player).inspect_err(|_| {
             lock(&LIVE).remove(&player);
         })?;
-        surface::draw(player);
         let sound = {
             let mut sounds = lock(&SOUND);
             let sound = sounds.entry(player).or_default();
@@ -843,7 +859,7 @@ pub fn open_file(
         // What played must not go on during the request.
         core.command(&["stop"])?;
         // Pause and rate may still change while the playlist is on its way.
-        prepare(&core, &sound, rate)?;
+        prepare(&core, &sound, rate, surface::fit(player))?;
         let file = FilePlayback {
             id: file_session(player, None),
             url: url.clone(),
@@ -940,6 +956,7 @@ pub fn set(
     volume: Option<f64>,
     muted: Option<bool>,
     rate: Option<f64>,
+    fit: Option<Fit>,
 ) -> Result<(), String> {
     volume.map_or(Ok(()), check_volume)?;
     rate.map_or(Ok(()), check_rate)?;
@@ -949,7 +966,11 @@ pub fn set(
         sound.volume = volume.unwrap_or(sound.volume);
         sound.muted = muted.unwrap_or(sound.muted);
     }
-    // Before the open there is no core: it applies the stored sound, and starts unpaused at normal speed anyway.
+    if let Some(fit) = fit {
+        // No surface: nothing is ever drawn.
+        let _ = surface::on_main(move || surface::set_fit(player, fit));
+    }
+    // Before the open there is no core: it applies the stored sound and fit, and starts unpaused at normal speed anyway.
     let Some(core) = core_of(player) else {
         return Ok(());
     };
@@ -964,6 +985,9 @@ pub fn set(
     }
     if let Some(rate) = rate {
         core.set("speed", &rate.to_string())?;
+    }
+    if let Some(fit) = fit {
+        set_fit(&core, fit)?;
     }
     Ok(())
 }
@@ -1189,6 +1213,7 @@ mod tests {
                 radius: 12.0,
                 visible: true,
                 clip: None,
+                z: 0,
             }
         );
         let clipped: CssRect = serde_json::from_value(serde_json::json!({
@@ -1278,9 +1303,9 @@ mod tests {
 
     #[test]
     fn sound_sent_before_the_open_is_kept_per_player() {
-        set(911, None, Some(30.0), Some(true), None).unwrap();
-        set(912, None, Some(80.0), None, None).unwrap();
-        set(911, None, None, Some(false), None).unwrap();
+        set(911, None, Some(30.0), Some(true), None, None).unwrap();
+        set(912, None, Some(80.0), None, None, None).unwrap();
+        set(911, None, None, Some(false), None, Some(Fit::Zoom)).unwrap();
         let sound = |player| lock(&SOUND).get(&player).cloned();
         assert_eq!(sound(911), Some(Sound { volume: 30.0, ..Sound::default() }));
         assert_eq!(sound(912), Some(Sound { volume: 80.0, ..Sound::default() }));
@@ -1488,6 +1513,83 @@ mod tests {
         std::fs::remove_file(path).ok();
     }
 
+    /// `keepaspect` and `panscan`.
+    fn picture_size(core: &MpvSession) -> (String, f64) {
+        (core.get("keepaspect").unwrap(), core.get("panscan").unwrap().parse().unwrap())
+    }
+
+    #[test]
+    fn mpv_takes_every_fit_while_it_runs() {
+        if super::super::ffi::libmpv().is_none() {
+            eprintln!("skipped: no system libmpv");
+            return;
+        }
+        let core = silent_core();
+        for (fit, keepaspect, panscan) in [(Fit::Zoom, "yes", 1.0), (Fit::Fill, "no", 0.0), (Fit::Fit, "yes", 0.0)] {
+            set_fit(&core, fit).unwrap();
+            assert_eq!(picture_size(&core), (keepaspect.to_string(), panscan), "{fit:?}");
+        }
+    }
+
+    #[test]
+    fn a_new_picture_size_is_told_once_and_survives_a_new_session() {
+        let mut live = Live::default();
+        let wide = MpvState { width: Some(1920), height: Some(1080), ..MpvState::default() };
+        assert!(!live.aspect_changed(&MpvState::default()));
+        assert!(live.aspect_changed(&wide) && !live.aspect_changed(&wide));
+        // The surface still has it.
+        live.reset(5);
+        assert!(!live.aspect_changed(&wide));
+        assert!(live.aspect_changed(&MpvState::default()));
+        assert_eq!(live.aspect, None);
+    }
+
+    #[test]
+    fn zero_is_refused_before_anything_is_kept() {
+        assert_eq!(core_for(0).err().as_deref(), Some("0 is not a player ID"));
+        assert!(!lock(&LIVE).contains_key(&0));
+    }
+
+    /// Without a surface: only the registry and mpv.
+    #[test]
+    fn a_stopped_players_core_is_silent_and_goes_to_the_next_player() {
+        if super::super::ffi::libmpv().is_none() {
+            eprintln!("skipped: no system libmpv");
+            return;
+        }
+        record_events();
+        let file = wav("handover", 30);
+        let (first, second) = (silent_core(), silent_core());
+        for (player, core) in [(921, &first), (922, &second)] {
+            lock(&PLAYERS).take(player, || Ok(core.clone())).unwrap();
+            attach(core, player);
+            core.load(file.to_str().unwrap(), file_session(player, None)).unwrap();
+        }
+        let playing = |player| sent(player, STATE).last().is_some_and(|s| s["timePos"].as_f64().is_some_and(|t| t > 0.0));
+        // Both at once.
+        wait_for(5, &|| playing(921) && playing(922));
+
+        stop_player(921).unwrap();
+        assert!(!lock(&LIVE).contains_key(&921) && core_of(921).is_none());
+        wait_for(5, &|| first.get("idle-active").as_deref() == Some("yes"));
+        let before = sent(922, STATE).len();
+        wait_for(5, &|| sent(922, STATE).len() > before);
+        let told = sent(921, STATE).len();
+        first.set("volume", "12").unwrap();
+        let next = lock(&PLAYERS).take(923, || Err("must reuse the core".into())).unwrap();
+        assert!(Arc::ptr_eq(&next, &first));
+        assert_eq!(sent(921, STATE).len(), told, "a stopped player hears nothing");
+
+        // 922's becomes the spare; 923's is one too many and is let go of.
+        stop_player(922).unwrap();
+        drop(next);
+        stop_player(923).unwrap();
+        assert!(lock(&PLAYERS).ids().is_empty());
+        assert_eq!((Arc::strong_count(&first), Arc::strong_count(&second)), (1, 2));
+        lock(&PLAYERS).clear();
+        std::fs::remove_file(file).ok();
+    }
+
     #[test]
     #[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
     fn opens_a_real_recording() {
@@ -1527,7 +1629,7 @@ mod tests {
         took("seek to 60 s", t);
 
         // Another quality while paused: the same second, still paused.
-        set(917, Some(true), None, None, None).unwrap();
+        set(917, Some(true), None, None, None, None).unwrap();
         wait_for(5, &|| sent(917, STATE).last().unwrap()["paused"] == true);
         let at = core.get("time-pos").unwrap().parse::<f64>().unwrap();
         let t = Instant::now();
@@ -1568,16 +1670,19 @@ mod tests {
         for (name, value) in [("volume", "30"), ("mute", "yes"), ("speed", "2"), ("pause", "yes"), ("af", "lavfi=[volume=-3dB]")] {
             core.set(name, value).unwrap();
         }
+        core.set("keepaspect", "no").unwrap();
+        core.set("panscan", "1").unwrap();
         wait_for(&|| paused_states(913) > 0);
 
         // 913 closes, 914 takes its core.
         lock(&LIVE).remove(&913);
         attach(&core, 914);
-        prepare(&core, &Sound::default(), 1.0).unwrap();
+        prepare(&core, &Sound::default(), 1.0, Fit::Fit).unwrap();
         let get = |name| core.get(name).unwrap_or_default();
         assert_eq!(get("volume").parse::<f64>().unwrap(), 100.0);
         assert_eq!(get("speed").parse::<f64>().unwrap(), 1.0);
         assert_eq!((get("mute").as_str(), get("pause").as_str(), get("af").as_str()), ("no", "no", ""));
+        assert_eq!(picture_size(&core), ("yes".to_string(), 0.0));
 
         set_session(914, 14);
         let before = paused_states(913);

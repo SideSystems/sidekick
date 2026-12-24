@@ -35,9 +35,11 @@ pub struct Objects {
     /// GTK's `wl_display`, alive for the process: the render thread's EGL display.
     pub display: *mut c_void,
     pub surface: WlSurface,
-    subsurface: WlSubsurface,
+    /// `None` while the window has never shown since this was made: `reparent` makes it then.
+    subsurface: Option<WlSubsurface>,
     subcompositor: WlSubcompositor,
-    /// The toplevel's `wl_surface` the subsurface hangs under now (GTK makes a new one each time the window shows).
+    /// The toplevel's `wl_surface` the subsurface hangs under now (GTK makes a new one each time the window shows), null
+    /// when it was made while the window was hidden.
     parent: *mut c_void,
     _region: WlRegion,
     queue: EventQueue<State>,
@@ -45,26 +47,20 @@ pub struct Objects {
 }
 
 impl Objects {
-    /// Creates the subsurface under `toplevel`'s surface. Main thread, the window realized.
+    /// Creates the subsurface under `toplevel`'s surface, above the subsurfaces already there. Main thread, the window
+    /// realized.
     pub fn create(toplevel: &gtk::Window) -> Result<Self, String> {
         use glib::translate::ToGlibPtr;
         use gtk::prelude::WidgetExt;
         let gdk_window = toplevel.window().ok_or("the window is not realized")?;
         let display = gdk_window.display();
         let display_ptr: *mut gtk::gdk::ffi::GdkDisplay = display.to_glib_none().0;
-        let window_ptr: *mut gtk::gdk::ffi::GdkWindow = gdk_window.to_glib_none().0;
-        // SAFETY: live GDK Wayland objects (the backend checked the display type); GTK keeps the wl_display for the
-        // process and the toplevel's wl_surface while the window is realized.
-        let (wl_display, wl_surface) = unsafe {
-            (
-                gdk_wayland_sys::gdk_wayland_display_get_wl_display(display_ptr.cast()),
-                gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window_ptr.cast()),
-            )
-        };
-        if wl_display.is_null() || wl_surface.is_null() {
-            return Err("no Wayland display or surface".into());
+        // SAFETY: a live GDK Wayland display (the backend checked the type); GTK keeps the wl_display for the process.
+        let wl_display = unsafe { gdk_wayland_sys::gdk_wayland_display_get_wl_display(display_ptr.cast()) };
+        if wl_display.is_null() {
+            return Err("no Wayland display".into());
         }
-        let wl_surface: *mut c_void = wl_surface.cast();
+        let wl_surface = window_surface(toplevel)?;
         // SAFETY: GTK's wl_display, alive for the process; libwayland is shared (client_system).
         let backend = unsafe { Backend::from_foreign_display(wl_display.cast()) };
         let conn = Connection::from_backend(backend);
@@ -74,7 +70,11 @@ impl Objects {
         let subcompositor: WlSubcompositor =
             globals.bind(&qh, 1..=1, ()).map_err(|e| format!("wl_subcompositor: {e}"))?;
         let surface = compositor.create_surface(&qh, ());
-        let subsurface = attach(&conn, &qh, &subcompositor, &surface, wl_surface)?;
+        let subsurface = if wl_surface.is_null() {
+            None
+        } else {
+            Some(attach(&conn, &qh, &subcompositor, &surface, wl_surface)?)
+        };
         // Clicks go to the window above it, never to the video.
         let region = compositor.create_region(&qh, ());
         surface.set_input_region(Some(&region));
@@ -96,7 +96,9 @@ impl Objects {
     /// Moves the subsurface (relative to the window's surface); applies on GTK's next commit of the window.
     pub fn set_position(&mut self, pos: (i32, i32)) {
         if self.position != Some(pos) {
-            self.subsurface.set_position(pos.0, pos.1);
+            if let Some(subsurface) = &self.subsurface {
+                subsurface.set_position(pos.0, pos.1);
+            }
             self.position = Some(pos);
         }
         // Events for our objects (surface enter/leave) are not needed; keep the queue from growing.
@@ -108,12 +110,7 @@ impl Objects {
     /// shown again: GTK3 destroys the surface on hide). The render thread keeps drawing into the same child surface.
     /// Main thread.
     pub fn reparent(&mut self, toplevel: &gtk::Window) -> Result<(), String> {
-        use glib::translate::ToGlibPtr;
-        use gtk::prelude::WidgetExt;
-        let gdk_window = toplevel.window().ok_or("the window is not realized")?;
-        let window_ptr: *mut gtk::gdk::ffi::GdkWindow = gdk_window.to_glib_none().0;
-        // SAFETY: the toplevel's live GDK Wayland window.
-        let parent: *mut c_void = unsafe { gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window_ptr.cast()) }.cast();
+        let parent = window_surface(toplevel)?;
         if parent.is_null() {
             return Err("the window has no surface".into());
         }
@@ -121,9 +118,11 @@ impl Objects {
             return Ok(());
         }
         // The old parent is gone, so the old wl_subsurface is inert; the child surface may take the role again.
-        self.subsurface.destroy();
+        if let Some(old) = self.subsurface.take() {
+            old.destroy();
+        }
         let qh = self.queue.handle();
-        self.subsurface = attach(&self.conn, &qh, &self.subcompositor, &self.surface, parent)?;
+        self.subsurface = Some(attach(&self.conn, &qh, &self.subcompositor, &self.surface, parent)?);
         self.parent = parent;
         self.position = None;
         let _ = self.conn.flush();
@@ -131,13 +130,48 @@ impl Objects {
         Ok(())
     }
 
+    /// Puts the subsurface directly under `toplevel`, above every other one; applies on GTK's next commit of the window.
+    /// Main thread.
+    pub fn place_below_window(&self, toplevel: &gtk::Window) -> Result<(), String> {
+        let parent = window_surface(toplevel)?;
+        // The window is hidden, or shows on a surface `reparent` has yet to move to: the old one is gone.
+        if parent.is_null() || parent != self.parent {
+            return Ok(());
+        }
+        if let Some(subsurface) = &self.subsurface {
+            subsurface.place_below(&parent_proxy(&self.conn, parent)?);
+            let _ = self.conn.flush();
+        }
+        Ok(())
+    }
+
     /// Destroys the subsurface and its surface. After the render thread has stopped.
     pub fn destroy(self) {
-        self.subsurface.destroy();
+        if let Some(subsurface) = &self.subsurface {
+            subsurface.destroy();
+        }
         self.subcompositor.destroy();
         self.surface.destroy();
         let _ = self.conn.flush();
     }
+}
+
+/// `toplevel`'s `wl_surface` as it is now; null while the window is hidden.
+fn window_surface(toplevel: &gtk::Window) -> Result<*mut c_void, String> {
+    use glib::translate::ToGlibPtr;
+    use gtk::prelude::WidgetExt;
+    let gdk_window = toplevel.window().ok_or("the window is not realized")?;
+    let window_ptr: *mut gtk::gdk::ffi::GdkWindow = gdk_window.to_glib_none().0;
+    // SAFETY: the toplevel's live GDK Wayland window.
+    Ok(unsafe { gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window_ptr.cast()) }.cast())
+}
+
+/// `parent`, GTK's live `wl_surface` of the toplevel, for requests on `conn`.
+fn parent_proxy(conn: &Connection, parent: *mut c_void) -> Result<WlSurface, String> {
+    // SAFETY: GTK's live wl_surface for this window.
+    let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), parent.cast()) }
+        .map_err(|e| format!("parent surface: {e}"))?;
+    WlSurface::from_id(conn, id).map_err(|e| format!("parent surface: {e}"))
 }
 
 /// A `wl_subsurface` for `surface` below `parent` (GTK's live `wl_surface` of the toplevel), desynchronized.
@@ -148,10 +182,7 @@ fn attach(
     surface: &WlSurface,
     parent: *mut c_void,
 ) -> Result<WlSubsurface, String> {
-    // SAFETY: GTK's live wl_surface for this window.
-    let parent_id = unsafe { ObjectId::from_ptr(WlSurface::interface(), parent.cast()) }
-        .map_err(|e| format!("parent surface: {e}"))?;
-    let parent = WlSurface::from_id(conn, parent_id).map_err(|e| format!("parent surface: {e}"))?;
+    let parent = parent_proxy(conn, parent)?;
     let subsurface = subcompositor.get_subsurface(surface, &parent, qh, ());
     subsurface.place_below(&parent);
     subsurface.set_desync();

@@ -195,11 +195,13 @@ describe("MpvEngine", () => {
     expect(h.onFatal).not.toHaveBeenCalled();
   });
 
-  it("sets volume on mpv's 0–100 scale and unlistens on destroy", async () => {
+  it("sets volume on mpv's 0–100 scale and the picture's fit, and unlistens on destroy", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
     await vi.waitFor(() => expect(listeners.size).toBe(5));
     engine.setVolume(0.4, true);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { player: engine.player, volume: 40, muted: true }));
+    engine.setFit("zoom");
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { player: engine.player, fit: "zoom" }));
     engine.setRate(1.05);
     expect(engine.rate).toBe(1.05);
     engine.destroy();

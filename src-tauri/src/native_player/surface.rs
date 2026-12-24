@@ -1,28 +1,32 @@
-//! Where the video is drawn: a `GtkGLArea` under the (transparent) WebView, and the rectangle the page gives it.
+//! Where the videos are drawn: for each player a `GtkGLArea` under the (transparent) WebView, and the rectangle the page
+//! gives it.
 //!
-//! The window's WebView moves into a `GtkOverlay` whose lowest overlay child is the GLArea (the main child is an empty box
-//! that sizes the overlay). The area is only as large as the visible part of the player (`area_box`) and is placed there by
+//! The window's WebView moves into a `GtkOverlay` whose lowest overlay children are the GLAreas (the main child is an empty
+//! box that sizes the overlay), stacked as the page wants its players (`stacking`). An area is only as large as the visible part of the player (`area_box`) and is placed there by
 //! its margins; overlay children never change the window's size, so an old placement cannot stop the window shrinking: GTK3 composites the transparent WebView over it
 //! on the CPU, so per frame it costs the video's pixels, not the window's. mpv renders each frame into an offscreen
 //! framebuffer the size of the player's rect; the GLArea is cleared to transparent and the frame drawn into it as a quad
 //! with rounded corners (see `gl.rs`), placed in the area's own coordinates (`relative_to`). The page shows it by being
 //! transparent there.
 //!
+//! Each player has a view (`View`): its box and, while it is open, a screen (`Screen`): the mpv core and what draws it. A
+//! screen outlives its player: one is kept as the spare for the next, as `Players` keeps its core.
+//!
 //! Threading: every GTK and GL call, and the render context's create, render and free, happen on the GTK main thread;
-//! that state lives in a thread-local. The mpv core (an `Arc<MpvSession>`) is shared, behind a mutex, with the
-//! command handlers. mpv's update callback only schedules a redraw on the main loop.
+//! that state lives in a thread-local. The mpv cores (`Arc<MpvSession>`) are shared with the command handlers, through
+//! `Players`. mpv's update callback only schedules a redraw on the main loop.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
 #[cfg(target_os = "linux")]
 pub use imp::{
-    create_render_context_with, draw, ensure_core, forget, forget_all, install, on_main, on_main_later, release, render_ready,
-    set_picture_aspect, set_rect,
+    create_render_context_with, draw, ensure_core, fit, forget, forget_all, install, on_main, on_main_later, release,
+    render_ready, retire, set_fit, set_picture_aspect, set_rect,
 };
 
-use super::players::PlayerId;
+use super::players::{PlayerId, SPARE};
 
 /// The player's box in CSS px of the window, as the page measures it (`getBoundingClientRect`) plus its corner
 /// radius. A hidden rect draws nothing.
@@ -39,6 +43,23 @@ pub struct CssRect {
     /// the whole box's size and rounding and is only drawn inside this. `None`: all of it shows.
     #[serde(default)]
     pub clip: Option<CssClip>,
+    /// Which layer of the page the player is on: 0 the page, 1 the floating player above it.
+    #[serde(default)]
+    pub z: u8,
+}
+
+/// How the picture fills the player's box: the page's `videoFit` setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub enum Fit {
+    /// All of it, with black bars.
+    #[default]
+    Fit,
+    /// Covers the box, its edges cut off.
+    Zoom,
+    /// Stretched to the box.
+    Fill,
 }
 
 /// A clip box in CSS px of the window.
@@ -119,6 +140,12 @@ pub fn picture_aspect(width: Option<i64>, height: Option<i64>) -> Option<f64> {
     }
 }
 
+/// The aspect to narrow a player's box to, for `area_box`: only `Fit` leaves bars.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn aspect_for(fit: Fit, aspect: Option<f64>) -> Option<f64> {
+    aspect.filter(|_| fit == Fit::Fit)
+}
+
 /// The part of `r` on screen that shows the picture: `r` narrowed to the centred `aspect` box mpv draws the picture in
 /// (its bars are black, painted under the area), then cut by its clip; edges rounded outward. `None` when nothing shows.
 /// An unknown `aspect` keeps the whole box.
@@ -164,41 +191,114 @@ pub fn relative_to(r: &CssRect, b: &AreaBox) -> CssRect {
     }
 }
 
-/// Where the page wants each player, and which one is drawn: one at a time, the one opened last. The page sends a
-/// player's rect before it opens it, so until then the newest visible rect counts (black waits there for the picture).
-#[derive(Default)]
+/// The order to stack `views` (`CssRect::z`, in the order they opened) in, bottom first.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-struct PlayerRects {
-    drawn: Option<PlayerId>,
-    rects: BTreeMap<PlayerId, CssRect>,
+pub fn stacking(views: &[(PlayerId, u8)]) -> Vec<PlayerId> {
+    let mut views = views.to_vec();
+    views.sort_by_key(|&(_, z)| z);
+    views.into_iter().map(|(player, _)| player).collect()
+}
+
+/// One player's place on the page. The page sends its rect and fit before it opens it.
+#[derive(Debug)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct View<S> {
+    rect: CssRect,
+    /// The playing video's width / height, `None` while unknown.
+    aspect: Option<f64>,
+    fit: Fit,
+    /// Counts up with every open.
+    opened: u64,
+    /// `None` until the player opens: black waits there for the picture.
+    screen: Option<S>,
+}
+
+/// The players' views, and the screen (`S`) kept for the next one.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct Views<S> {
+    views: BTreeMap<PlayerId, View<S>>,
+    spare: Option<S>,
+    /// Players that closed: what still arrives for them must not bring their view back.
+    closed: BTreeSet<PlayerId>,
+    opens: u64,
+}
+
+impl<S> Default for View<S> {
+    fn default() -> Self {
+        View { rect: CssRect::default(), aspect: None, fit: Fit::default(), opened: 0, screen: None }
+    }
+}
+
+impl<S> Default for Views<S> {
+    fn default() -> Self {
+        Views { views: BTreeMap::new(), spare: None, closed: BTreeSet::new(), opens: 0 }
+    }
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-impl PlayerRects {
-    fn set(&mut self, player: PlayerId, rect: CssRect) {
-        self.rects.insert(player, rect);
+impl<S> Views<S> {
+    /// The view of `player`, made if it has none yet; `None` when it has closed.
+    fn entry(&mut self, player: PlayerId) -> Option<&mut View<S>> {
+        if player == SPARE || self.closed.contains(&player) {
+            return None;
+        }
+        Some(self.views.entry(player).or_default())
     }
 
-    /// `player` opened: it is drawn from now on.
-    fn draw(&mut self, player: PlayerId) {
-        self.drawn = Some(player);
+    /// `player` opens: it gets the spare screen.
+    fn open(&mut self, player: PlayerId) {
+        self.closed.remove(&player);
+        self.opens += 1;
+        let view = self.views.entry(player).or_default();
+        view.opened = self.opens;
+        view.screen = self.spare.take();
     }
 
-    /// `player` closed.
+    /// Takes `player`'s screen away: it becomes the spare (`keep`), or is handed back. Either way `Some` is a screen too many,
+    /// for the caller to free. The view waits, until `forget`.
+    fn close(&mut self, player: PlayerId, keep: bool) -> Option<S> {
+        let screen = self.views.get_mut(&player)?.screen.take()?;
+        if keep {
+            self.spare.replace(screen)
+        } else {
+            Some(screen)
+        }
+    }
+
+    /// `player` is gone for good.
     fn forget(&mut self, player: PlayerId) {
-        self.rects.remove(&player);
-        if self.drawn == Some(player) {
-            self.drawn = None;
-        }
+        self.views.remove(&player);
+        self.closed.insert(player);
     }
 
-    /// The rect to draw at; hidden when there is none.
-    fn current(&self) -> CssRect {
-        match self.drawn {
-            Some(player) => self.rects.get(&player).copied(),
-            None => self.rects.values().rev().find(|r| r.visible).copied(),
-        }
-        .unwrap_or_default()
+    /// Every player is gone, and IDs start over.
+    fn forget_all(&mut self) {
+        self.views.clear();
+        self.closed.clear();
+    }
+
+    /// The open players, bottom first.
+    fn stacking(&self) -> Vec<PlayerId> {
+        let mut open: Vec<_> = self.views.iter().filter(|(_, view)| view.screen.is_some()).collect();
+        open.sort_by_key(|(_, view)| view.opened);
+        stacking(&open.iter().map(|(&player, view)| (player, view.rect.z)).collect::<Vec<_>>())
+    }
+
+    fn any_visible(&self) -> bool {
+        self.views.values().any(|view| surface_visible(&view.rect))
+    }
+
+    /// The screen `is` picks, a player's or the spare, and its player's rect (hidden for the spare).
+    fn find(&mut self, is: impl Fn(&S) -> bool) -> Option<(CssRect, &mut S)> {
+        let playing = self.views.values_mut().filter_map(|view| Some((view.rect, view.screen.as_mut()?)));
+        let spare = self.spare.as_mut().map(|screen| (CssRect::default(), screen));
+        playing.chain(spare).find(|(_, screen)| is(screen))
+    }
+
+    /// Takes every screen, the spare too.
+    fn take_screens(&mut self) -> Vec<S> {
+        let playing = self.views.values_mut().filter_map(|view| view.screen.take());
+        playing.chain(self.spare.take()).collect()
     }
 }
 
@@ -246,15 +346,15 @@ mod imp {
     use std::ffi::{c_int, c_void, CStr};
     use std::rc::Rc;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+    use std::sync::{Arc, OnceLock};
     use std::thread::ThreadId;
 
     use gtk::prelude::*;
     use tauri::{Manager, Runtime, WebviewWindow};
 
     use super::{
-        area_box, gl_scissor, gl_viewport, relative_to, resize_edge, surface_visible, AreaBox, CssRect, PlayerRects,
-        ResizeEdge,
+        area_box, aspect_for, gl_scissor, gl_viewport, relative_to, resize_edge, surface_visible, AreaBox, CssRect, Fit,
+        ResizeEdge, View, Views,
     };
     use crate::native_player::ffi::{
         self, mpv_opengl_fbo, mpv_opengl_init_params, mpv_render_param, Libmpv,
@@ -262,7 +362,7 @@ mod imp {
     use crate::native_player::backend::{backend, fall_back, Backend};
     use crate::native_player::gl::{self, Gl};
     use crate::native_player::mpv::MpvSession;
-    use crate::native_player::players::PlayerId;
+    use crate::native_player::players::{PlayerId, SPARE};
     use crate::native_player::subsurface::{self, geometry};
     use crate::native_player::{player, protocol};
 
@@ -276,26 +376,54 @@ mod imp {
         gtk::gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)
     }
 
-    /// The main thread's half: the overlay and its holder, the GLArea (GL area backend only), the WebView whose
-    /// transparency toggles with the hole, the page's rect, the GL objects and mpv's render context.
+    /// The main thread's half, the window's part: the overlay and its holder, the WebView whose transparency toggles with the
+    /// holes, and the players' views.
     struct Surface {
-        /// `None` on the subsurface backend: built only for the GL area (`add_area`).
-        area: Option<gtk::GLArea>,
         overlay: gtk::Overlay,
         /// The overlay's main child under the WebView: black on the GL area backend; on the subsurface backend the
-        /// window's background colour with the hole cleared where the subsurface shows.
+        /// window's background colour with the holes cleared where the subsurfaces show.
         holder: gtk::Box,
-        /// Subsurface backend: the visible part of the player, where the holder leaves the window transparent.
-        hole: Option<AreaBox>,
-        /// Where the area is now, `None` until the rect first shows.
-        placed: Option<AreaBox>,
         webview: Option<webkit2gtk::WebView>,
-        rects: PlayerRects,
-        /// `rects.current()`, as last placed.
-        rect: CssRect,
+        views: Views<Screen>,
+        /// `views.stacking()`, as last applied.
+        stacked: Vec<PlayerId>,
+        /// A view is visible, so the WebView is transparent.
         active: bool,
+    }
+
+    /// An mpv core and what draws it. On the subsurface backend that is the player's subsurface and render thread (see
+    /// `subsurface`), and only `core` is set.
+    #[derive(Default)]
+    struct Screen {
+        area: Option<gtk::GLArea>,
+        /// Where the area is now, `None` until a rect first shows.
+        placed: Option<AreaBox>,
         gl: Option<Gl>,
         render: Option<*mut ffi::mpv_render_context>,
+        /// mpv's update callback has a pointer to it while `render` exists.
+        redraw: Option<Arc<Redraw>>,
+        /// `None` when it could not be made.
+        core: Option<Arc<MpvSession>>,
+    }
+
+    /// What mpv's update callback redraws.
+    struct Redraw {
+        area: glib::SendWeakRef<gtk::GLArea>,
+        /// A redraw is scheduled and not yet run, so mpv's per-frame updates don't pile up idle sources.
+        pending: AtomicBool,
+    }
+
+    impl Screen {
+        /// Shows the area while its player's box does. An area stays visible until `on_realize` has created its GL and mpv
+        /// render context, so `native_player_available()` reports true even before the first stream opens.
+        fn show(&self, visible: bool) {
+            let Some(area) = self.area.as_ref() else { return };
+            if visible && !area.is_visible() {
+                area.show();
+            } else if !visible && area.is_visible() && area.is_realized() {
+                area.hide();
+            }
+        }
     }
 
     /// Draws of the WebView widget and renders of the video area since the last perf log line (`SIDEKICK_PERF_LOG`).
@@ -312,79 +440,103 @@ mod imp {
         glib::timeout_add_seconds_local(5, move || {
             let draws = WEBVIEW_DRAWS.swap(0, Ordering::Relaxed);
             let renders = AREA_RENDERS.swap(0, Ordering::Relaxed);
-            let area = SURFACE.with(|s| s.borrow().as_ref().and_then(|s| s.placed));
+            let areas = with_surface(|s| {
+                s.views.views.values().filter_map(|view| view.screen.as_ref()?.placed).collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
             log::info!(
                 "perf: webview draws {:.1}/s at {}x{}, video renders {:.1}/s in {:?}",
                 draws as f64 / 5.0,
                 wv.allocated_width(),
                 wv.allocated_height(),
                 renders as f64 / 5.0,
-                area
+                areas
             );
             glib::ControlFlow::Continue
         });
     }
 
-    /// The playing video's width / height as f64 bits; 0 while unknown. Written on mpv's event thread.
-    static PICTURE_ASPECT: AtomicU64 = AtomicU64::new(0);
-
-    fn current_aspect() -> Option<f64> {
-        let bits = PICTURE_ASPECT.load(Ordering::Relaxed);
-        (bits != 0).then(|| f64::from_bits(bits))
-    }
-
-    /// The video's aspect changed (a stream opened or switched): fit the area to the picture again. Any thread.
-    pub fn set_picture_aspect(aspect: Option<f64>) {
-        let bits = aspect.map_or(0, f64::to_bits);
-        if PICTURE_ASPECT.swap(bits, Ordering::Relaxed) == bits {
-            return;
-        }
-        glib::MainContext::default().invoke(|| {
-            SURFACE.with(|s| {
-                if let Ok(mut s) = s.try_borrow_mut() {
-                    if let Some(s) = s.as_mut() {
-                        place_area(s);
-                        queue_area_render(s);
-                    }
-                }
-            });
+    /// `player`'s video has another aspect (a stream opened or switched): fits its area to the picture again. Main thread
+    /// only.
+    pub fn set_picture_aspect(player: PlayerId, aspect: Option<f64>) {
+        with_surface(|s| {
+            let Some(view) = s.views.views.get_mut(&player) else { return };
+            view.aspect = aspect;
+            place_area(view);
+            queue_area_render(view);
         });
     }
 
-    /// Moves and sizes the area to the visible part of the rect, when that changed. A hidden rect leaves it where it was.
-    fn place_area(s: &mut Surface) {
-        let Some(area) = s.area.as_ref() else { return };
-        let Some(b) = area_box(&s.rect, current_aspect()) else { return };
-        if s.placed == Some(b) {
+    /// Moves and sizes the view's area to the visible part of the rect, when that changed. A hidden rect leaves it where it
+    /// was.
+    fn place_area(view: &mut View<Screen>) {
+        let Some(screen) = view.screen.as_mut() else { return };
+        let Some(area) = screen.area.as_ref() else { return };
+        let Some(b) = area_box(&view.rect, aspect_for(view.fit, view.aspect)) else { return };
+        if screen.placed == Some(b) {
             return;
         }
         area.set_margin_start(b.x.max(0));
         area.set_margin_top(b.y.max(0));
         area.set_size_request(b.w.max(1), b.h.max(1));
-        s.placed = Some(b);
+        screen.placed = Some(b);
     }
 
-    fn queue_area_render(s: &Surface) {
-        if let Some(area) = s.area.as_ref().filter(|a| s.active && a.is_visible()) {
+    fn queue_area_render(view: &View<Screen>) {
+        let area = view.screen.as_ref().and_then(|screen| screen.area.as_ref());
+        if let Some(area) = area.filter(|a| surface_visible(&view.rect) && a.is_visible()) {
             area.queue_render();
         }
     }
 
-    /// Subsurface backend: the video goes to the visible part of the rect and the holder's hole follows it. The
+    /// Subsurface backend: the player's video goes to the visible part of its rect and the holder's hole follows it. The
     /// holder's redraw also makes GTK commit the window, which applies the subsurface's new position.
-    fn place_subsurface(s: &mut Surface) {
+    fn place_subsurface(s: &Surface, player: PlayerId) {
+        s.holder.queue_draw();
+        let Some(view) = s.views.views.get(&player) else { return };
         let offset = s
             .webview
             .as_ref()
             .and_then(|wv| wv.toplevel().and_then(|top| wv.translate_coordinates(&top, 0, 0)))
             .unwrap_or((0, 0));
-        let (b, g) = geometry::geometry_for(&s.rect, s.holder.scale_factor());
-        subsurface::place(b, offset, g);
-        s.hole = b;
-        s.holder.queue_draw();
+        let (b, g) = geometry::geometry_for(&view.rect, s.holder.scale_factor());
+        subsurface::place(player, b, offset, g);
     }
 
-    /// Redraws the holder (the subsurface presented a buffer of another size). Main thread.
+    /// Subsurface backend: the window has another scale factor or surface, so everything is sent again.
+    fn place_all_subsurfaces() {
+        SURFACE.with(|s| {
+            let Ok(mut s) = s.try_borrow_mut() else { return };
+            if let Some(s) = s.as_mut().filter(|_| subsurface::active()) {
+                for player in s.views.stacking() {
+                    place_subsurface(s, player);
+                }
+                s.stacked.clear();
+                restack(s);
+            }
+        });
+    }
+
+    /// Puts the videos in the order the page wants them, when that changed.
+    fn restack(s: &mut Surface) {
+        let order = s.views.stacking();
+        if order == s.stacked {
+            return;
+        }
+        if subsurface::active() {
+            subsurface::restack(&order);
+            s.holder.queue_draw();
+        } else {
+            let areas = order.iter().filter_map(|player| s.views.views[player].screen.as_ref()?.area.as_ref());
+            // The areas are the lowest children, so none of these comes above the WebView.
+            for (index, area) in (0..).zip(areas) {
+                s.overlay.reorder_overlay(area, index);
+            }
+        }
+        s.stacked = order;
+    }
+
+    /// Redraws the holder (a subsurface presented a buffer of another size). Main thread.
     fn queue_holder_draw() {
         SURFACE.with(|s| {
             if let Ok(s) = s.try_borrow() {
@@ -397,8 +549,25 @@ mod imp {
 
     /// Paints the holder: see `geometry::holder_paint`.
     fn draw_holder(holder: &gtk::Box, cr: &gtk::cairo::Context) {
-        let hole = SURFACE.with(|s| s.try_borrow().ok().and_then(|s| s.as_ref().and_then(|s| s.hole)));
-        let clear = geometry::holder_clear(hole, subsurface::presented(), holder.scale_factor());
+        let scale = holder.scale_factor();
+        let (mut clear, mut waiting) = (Vec::new(), Vec::new());
+        SURFACE.with(|s| {
+            let Ok(s) = s.try_borrow() else { return };
+            for (&player, view) in s.iter().flat_map(|s| &s.views.views) {
+                let hole = geometry::geometry_for(&view.rect, scale).0;
+                if view.screen.is_some() {
+                    clear.extend(geometry::holder_clear(hole, subsurface::presented(player), scale));
+                } else {
+                    waiting.extend(hole);
+                }
+            }
+        });
+        let fill = |boxes: &[AreaBox]| {
+            for b in boxes {
+                cr.rectangle(f64::from(b.x), f64::from(b.y), f64::from(b.w), f64::from(b.h));
+                let _ = cr.fill();
+            }
+        };
         match geometry::holder_paint(subsurface::active(), clear) {
             geometry::HolderPaint::Black => {
                 cr.set_source_rgb(0.0, 0.0, 0.0);
@@ -408,39 +577,33 @@ mod imp {
                 let bg = opaque_bg();
                 cr.set_source_rgb(bg.red(), bg.green(), bg.blue());
                 let _ = cr.paint();
-                if let Some(b) = clear {
-                    cr.set_operator(gtk::cairo::Operator::Clear);
-                    cr.rectangle(f64::from(b.x), f64::from(b.y), f64::from(b.w), f64::from(b.h));
-                    let _ = cr.fill();
-                    cr.set_operator(gtk::cairo::Operator::Over);
-                }
+                // Black waits for a player that is not open yet, as an open one without a picture is.
+                cr.set_source_rgb(0.0, 0.0, 0.0);
+                fill(&waiting);
+                cr.set_operator(gtk::cairo::Operator::Clear);
+                fill(&clear);
+                cr.set_operator(gtk::cairo::Operator::Over);
             }
         }
     }
 
+    /// Shows the areas of the visible views, and makes the WebView transparent while there is one.
     fn apply_visibility(s: &mut Surface) {
         use webkit2gtk::WebViewExt;
-        let area_visible = s.area.as_ref().is_some_and(|a| a.is_visible());
-        if surface_visible(&s.rect) {
-            if !s.active {
-                if let Some(wv) = s.webview.as_ref() {
-                    wv.set_background_color(&transparent_bg());
-                }
-                if let Some(area) = s.area.as_ref() {
-                    area.show();
-                }
-                s.active = true;
+        for view in s.views.views.values() {
+            if let Some(screen) = &view.screen {
+                screen.show(surface_visible(&view.rect));
             }
-        } else if s.active || area_visible {
+        }
+        if let Some(spare) = &s.views.spare {
+            spare.show(false);
+        }
+        let active = s.views.any_visible();
+        if active != s.active {
             if let Some(wv) = s.webview.as_ref() {
-                wv.set_background_color(&opaque_bg());
+                wv.set_background_color(&if active { transparent_bg() } else { opaque_bg() });
             }
-            // Keep the area visible until `on_realize` has created the GL/mpv render context, so
-            // `native_player_available()` reports true even before the first stream opens.
-            if let Some(area) = s.area.as_ref().filter(|a| a.is_realized()) {
-                area.hide();
-            }
-            s.active = false;
+            s.active = active;
         }
     }
 
@@ -448,26 +611,19 @@ mod imp {
         static SURFACE: RefCell<Option<Surface>> = const { RefCell::new(None) };
     }
 
-    /// The mpv core, created with the render context and kept until the GLArea goes away (the window closes).
-    static CORE: Mutex<Option<Arc<MpvSession>>> = Mutex::new(None);
     /// A render context exists.
     static READY: AtomicBool = AtomicBool::new(false);
-    /// A redraw is scheduled and not yet run, so mpv's per-frame updates don't pile up idle sources.
-    static REDRAW_PENDING: AtomicBool = AtomicBool::new(false);
     static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
-    fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-        m.lock().unwrap_or_else(|e| e.into_inner())
+    /// `f` on the surface; `None` when there is none. It must not realize or remove a widget: the handlers borrow the
+    /// surface too.
+    fn with_surface<T>(f: impl FnOnce(&mut Surface) -> T) -> Option<T> {
+        SURFACE.with(|s| s.borrow_mut().as_mut().map(f))
     }
 
     /// Whether mpv can draw here: the render context was created.
     pub fn render_ready() -> bool {
         READY.load(Ordering::SeqCst)
-    }
-
-    /// The mpv core, `None` until the surface has created it.
-    fn core() -> Option<Arc<MpvSession>> {
-        lock(&CORE).clone()
     }
 
     /// Runs `f` on the GTK main thread and waits for it (inline when already there).
@@ -491,42 +647,87 @@ mod imp {
         glib::MainContext::default().invoke(f);
     }
 
-    /// The page's box for `player`; the video moves there when it is the drawn one. Main thread only (see [`on_main`]).
+    /// The page's box for `player`. Nothing happens when it has closed. Main thread only (see [`on_main`]).
     pub fn set_rect(player: PlayerId, rect: CssRect) {
-        update_rects(|rects| rects.set(player, rect));
+        change_view(player, |view| view.rect = rect);
     }
 
-    /// Draws `player` from now on: it has the core. Main thread only.
+    /// How `player`'s picture fills its box; mpv has to be told too. Main thread only.
+    pub fn set_fit(player: PlayerId, fit: Fit) {
+        change_view(player, |view| view.fit = fit);
+    }
+
+    /// The fit last set for `player`. Main thread only.
+    pub fn fit(player: PlayerId) -> Fit {
+        with_surface(|s| s.views.views.get(&player).map(|view| view.fit)).flatten().unwrap_or_default()
+    }
+
+    fn change_view(player: PlayerId, change: impl FnOnce(&mut View<Screen>)) {
+        with_surface(|s| {
+            if let Some(view) = s.views.entry(player) {
+                change(view);
+                refresh(s, player);
+            }
+        });
+    }
+
+    /// `player` opened and has the spare core: it is drawn in its box from now on. Main thread only.
     pub fn draw(player: PlayerId) {
-        update_rects(|rects| rects.draw(player));
+        with_surface(|s| s.views.open(player));
+        subsurface::hand_over(SPARE, player);
+        with_surface(|s| refresh(s, player));
     }
 
-    /// `player` closed: its rect goes, and the video hides unless another player's box shows. Main thread only.
+    /// `player` stopped: its core is the spare now (`keep`), or is destroyed here. Its box stays, until `forget`. Main thread
+    /// only, with no lock held.
+    pub fn retire(player: PlayerId, keep: bool) {
+        let Some(left_over) = with_surface(|s| s.views.close(player, keep)) else { return };
+        if keep {
+            subsurface::hand_over(player, SPARE);
+            subsurface::place(SPARE, None, (0, 0), geometry::Geometry::default());
+        } else {
+            // The render thread frees its render context while the core is still alive.
+            subsurface::stop(player);
+        }
+        if let Some(mut screen) = left_over {
+            free(&mut screen);
+            if let (Some(area), Some(overlay)) = (screen.area, with_surface(|s| s.overlay.clone())) {
+                overlay.remove(&area);
+            }
+        }
+        with_surface(|s| refresh(s, player));
+    }
+
+    /// `player` closed: its box goes. Main thread only.
     pub fn forget(player: PlayerId) {
-        update_rects(|rects| rects.forget(player));
+        with_surface(|s| {
+            s.views.forget(player);
+            refresh(s, player);
+        });
     }
 
     /// Every player closed. Main thread only.
     pub fn forget_all() {
-        update_rects(|rects| *rects = PlayerRects::default());
+        with_surface(|s| {
+            s.views.forget_all();
+            restack(s);
+            apply_visibility(s);
+            s.holder.queue_draw();
+        });
     }
 
-    /// Changes the rects, then places the video at the current one and redraws when visible; hides the GLArea and restores
-    /// an opaque WebView when hidden.
-    fn update_rects(change: impl FnOnce(&mut PlayerRects)) {
-        SURFACE.with(|s| {
-            if let Some(s) = s.borrow_mut().as_mut() {
-                change(&mut s.rects);
-                s.rect = s.rects.current();
-                if subsurface::active() {
-                    place_subsurface(s);
-                } else {
-                    place_area(s);
-                }
-                apply_visibility(s);
-                queue_area_render(s);
-            }
-        });
+    /// After a change to `player`'s view: puts its video where it belongs and redraws it when visible.
+    fn refresh(s: &mut Surface, player: PlayerId) {
+        if subsurface::active() {
+            place_subsurface(s, player);
+        } else if let Some(view) = s.views.views.get_mut(&player) {
+            place_area(view);
+        }
+        restack(s);
+        apply_visibility(s);
+        if let Some(view) = s.views.views.get(&player) {
+            queue_area_render(view);
+        }
     }
 
     fn fail(message: String) {
@@ -560,8 +761,8 @@ mod imp {
             Err(e) => return fail(format!("no window box: {e}")),
         };
         // The overlay's main child is an always-visible box that sizes it and paints what the page leaves transparent
-        // (`draw_holder`): black bars beside a narrower picture on the GL area backend, the hole the subsurface shows
-        // through on the other. The GL area, when there is one, is the lowest overlay child (`add_area`).
+        // (`draw_holder`): black bars beside a narrower picture on the GL area backend, the holes the subsurfaces show
+        // through on the other. The GL areas, when there are any, are the lowest overlay children (`add_area`).
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         holder.connect_draw(|holder, cr| {
             draw_holder(holder, cr);
@@ -583,17 +784,12 @@ mod imp {
         }
         SURFACE.with(|s| {
             *s.borrow_mut() = Some(Surface {
-                area: None,
                 overlay: overlay.clone(),
                 holder: holder.clone(),
-                hole: None,
-                placed: None,
                 webview: None,
-                rects: PlayerRects::default(),
-                rect: CssRect::default(),
+                views: Views::default(),
+                stacked: Vec::new(),
                 active: false,
-                gl: None,
-                render: None,
             })
         });
         if backend() == Backend::GlArea {
@@ -785,16 +981,21 @@ mod imp {
         });
     }
 
-    /// Builds the GL area as the overlay's lowest child, under the WebView, placed at the player's box by
-    /// `place_area`. Showing it (now, if the window is up) realizes it, which creates the render context. Main
-    /// thread, with no borrow of the surface held.
+    /// Builds a GL area as the overlay's lowest child, under the WebView, for the next player (`place_area` puts it at its
+    /// box). Showing it (now, if the window is up) realizes it, which creates the core with its render context. Main thread,
+    /// with no borrow of the surface held and no spare screen.
     fn add_area() {
         let area = gtk::GLArea::new();
         area.set_auto_render(false);
         area.set_has_alpha(true);
         // Connected before anything is shown: showing realizes the area, and realize must create the render context.
         area.connect_realize(on_realize);
-        area.connect_unrealize(|_| release_now());
+        area.connect_unrealize(|area| {
+            // Not when `retire` removes it: then it is no screen's any more.
+            if with_surface(|s| s.views.find(|screen| screen.area.as_ref() == Some(area)).is_some()) == Some(true) {
+                release_now();
+            }
+        });
         area.connect_render(|area, _| {
             render(area);
             glib::Propagation::Stop
@@ -810,12 +1011,9 @@ mod imp {
         area.set_valign(gtk::Align::Start);
         // Realized (and its GL context made) at once, even though no rect has placed it yet.
         area.set_size_request(1, 1);
-        let Some(overlay) = SURFACE.with(|s| {
-            let mut s = s.borrow_mut();
-            let s = s.as_mut()?;
-            s.area = Some(area.clone());
-            s.placed = None;
-            Some(s.overlay.clone())
+        let Some(overlay) = with_surface(|s| {
+            s.views.spare = Some(Screen { area: Some(area.clone()), ..Screen::default() });
+            s.overlay.clone()
         }) else {
             return;
         };
@@ -823,62 +1021,59 @@ mod imp {
         overlay.set_overlay_pass_through(&area, true);
         overlay.reorder_overlay(&area, 0);
         area.show();
-        SURFACE.with(|s| {
-            if let Ok(mut s) = s.try_borrow_mut() {
-                if let Some(s) = s.as_mut() {
-                    place_area(s);
-                    s.active = false;
-                    apply_visibility(s);
-                }
-            }
+        // Showing it does not while the window is hidden to the tray.
+        if overlay.is_realized() && !area.is_realized() {
+            area.realize();
+        }
+        with_surface(|s| {
+            // Its place among the other areas is not the one it has when it gets a player.
+            s.stacked.clear();
+            apply_visibility(s);
         });
     }
 
-    /// Subsurface backend: the window is up, so its `wl_surface` exists. Creates the subsurface and the core (so the
+    /// Subsurface backend: the window is up, so its `wl_surface` exists. Creates a subsurface and the core (so the
     /// player reports itself available before the first stream), or falls back to the GL area.
     fn on_holder_realize(holder: &gtk::Box) {
         if backend() != Backend::Subsurface {
             return;
         }
-        let prepared = holder
-            .toplevel()
-            .and_then(|t| t.downcast::<gtk::Window>().ok())
-            .ok_or_else(|| "no toplevel window".to_string())
-            .and_then(|top| {
-                subsurface::prepare(&top, || {
-                    SURFACE.with(|s| {
-                        if let Ok(mut s) = s.try_borrow_mut() {
-                            if let Some(s) = s.as_mut().filter(|_| subsurface::active()) {
-                                place_subsurface(s);
-                            }
-                        }
-                    });
-                })
-            });
+        let prepared = prepare_subsurface(holder);
         // Not inside the realize signal: adding or starting things while the overlay realizes.
-        glib::idle_add_local_once(move || match prepared {
-            Ok(()) => {
-                let _ = ensure_core();
-            }
-            Err(e) => {
+        glib::idle_add_local_once(move || {
+            if let Err(e) = prepared {
                 fall_back(&e);
-                add_area();
+            }
+            let _ = ensure_core();
+        });
+    }
+
+    /// A subsurface for the next core, under `holder`'s window. With no borrow of the surface held.
+    fn prepare_subsurface(holder: &gtk::Box) -> Result<(), String> {
+        let top = holder.toplevel().and_then(|t| t.downcast::<gtk::Window>().ok()).ok_or("no toplevel window")?;
+        subsurface::prepare(SPARE, &top, place_all_subsurfaces)
+    }
+
+    /// A render thread stopped (render thread). After a failure the run goes on with the GL area.
+    fn on_render_exit(result: Result<(), String>) {
+        let Err(e) = result else { return };
+        glib::MainContext::default().invoke(move || {
+            // When several stop, the first one has closed every player already.
+            if backend() == Backend::Subsurface {
+                give_up_subsurfaces(&e);
             }
         });
     }
 
-    /// The render thread stopped (render thread). After a failure the run goes on with the GL area: stop mpv, free
-    /// the core, tell the page, and build the area so the next stream plays there.
-    fn on_render_exit(result: Result<(), String>) {
-        let Err(e) = result else { return };
-        glib::MainContext::default().invoke(move || {
-            log::error!("native player: the subsurface renderer stopped: {e}");
-            fall_back(&e);
-            let players = player::stop_all();
-            release_now();
-            player::emit_fatal(&players, &format!("The video renderer stopped: {e}"));
-            add_area();
-        });
+    /// The subsurface renderer failed: stops every player, frees the cores, tells the page, and builds an area so the next
+    /// stream plays there. Main thread, with no lock held.
+    fn give_up_subsurfaces(e: &str) {
+        log::error!("native player: the subsurface renderer stopped: {e}");
+        fall_back(e);
+        let players = player::stop_all();
+        release_now();
+        player::emit_fatal(&players, &format!("The video renderer stopped: {e}"));
+        add_area();
     }
 
     fn on_realize(area: &gtk::GLArea) {
@@ -891,9 +1086,9 @@ mod imp {
             Ok(gl) => gl,
             Err(e) => return fail(e),
         };
-        SURFACE.with(|s| {
-            if let Some(s) = s.borrow_mut().as_mut() {
-                s.gl = Some(gl);
+        with_surface(|s| {
+            if let Some((_, screen)) = s.views.find(|screen| screen.area.as_ref() == Some(area)) {
+                screen.gl = Some(gl);
             }
         });
         // Failures are reported (fatal event) inside.
@@ -911,79 +1106,84 @@ mod imp {
         });
     }
 
-    /// The mpv core with its render context, created on first use (at realize; again on open if that failed).
-    /// Main thread only. Failures after the surface is up emit `native-player://fatal`.
-    pub fn ensure_core() -> Result<Arc<MpvSession>, String> {
-        if let Some(core) = core() {
-            return Ok(core);
+    /// Makes sure there is a spare core with its render context for the next player (at startup; on an open while all are in
+    /// use, or again if that failed). Main thread only, with no lock held: it can realize a widget. Failures after the
+    /// surface is up emit `native-player://fatal`.
+    pub fn ensure_core() -> Result<(), String> {
+        if has_spare_core() {
+            return Ok(());
         }
         if subsurface::active() {
-            match create_subsurface_core() {
-                Ok(core) => return Ok(core),
-                Err(e) => {
-                    subsurface::stop();
-                    fall_back(&e);
-                    // Realizing the new area creates the core on it (`on_realize` → here again).
-                    add_area();
-                    if let Some(core) = core() {
-                        return Ok(core);
-                    }
-                }
+            let Err(e) = create_subsurface_core() else { return Ok(()) };
+            if with_surface(|s| s.views.stacking().is_empty()) == Some(false) {
+                // Others play on subsurfaces, and one window can't have both.
+                give_up_subsurfaces(&e);
+                return Err(e);
             }
+            subsurface::stop_all();
+            fall_back(&e);
         }
-        let area = SURFACE
-            .with(|s| {
-                s.borrow()
-                    .as_ref()
-                    .filter(|s| s.gl.is_some())
-                    .and_then(|s| s.area.clone())
-            })
-            .filter(|a| a.is_realized())
-            .ok_or("the video surface is not ready")?;
-        create_core(&area).inspect_err(|e| fail(e.clone()))
+        let spare_area = with_surface(|s| s.views.spare.as_ref().map(|screen| (screen.area.clone(), screen.gl.is_some())))
+            .ok_or("the video surface is not installed")?;
+        match spare_area {
+            None if backend() == Backend::GlArea => {
+                // Realizing the new area creates the core on it (`on_realize` → here again).
+                add_area();
+                if has_spare_core() {
+                    return Ok(());
+                }
+                Err("the video surface has no renderer".into())
+            }
+            Some((Some(area), true)) if area.is_realized() => create_core(&area).inspect_err(|e| fail(e.clone())),
+            _ => Err("the video surface is not ready".into()),
+        }
     }
 
-    /// The core with its render context on the subsurface's render thread (no GL context here).
-    fn create_subsurface_core() -> Result<Arc<MpvSession>, String> {
+    fn has_spare_core() -> bool {
+        with_surface(|s| s.views.spare.as_ref().is_some_and(|screen| screen.core.is_some())) == Some(true)
+    }
+
+    /// A spare core with its render context on its subsurface's render thread (no GL context here).
+    fn create_subsurface_core() -> Result<(), String> {
+        if !subsurface::prepared(SPARE) {
+            let holder = with_surface(|s| s.holder.clone()).ok_or("the video surface is not installed")?;
+            prepare_subsurface(&holder)?;
+        }
         let session = Arc::new(MpvSession::new(crate::browser::active_decode()).map_err(|e| format!("mpv: {e}"))?);
         protocol::register(&session)?;
-        subsurface::start_render(session.clone(), on_render_exit, |_| {
+        subsurface::start_render(SPARE, session.clone(), on_render_exit, |_| {
             glib::MainContext::default().invoke(queue_holder_draw);
         })?;
         player::add_spare(session.clone());
-        *lock(&CORE) = Some(session.clone());
+        with_surface(|s| s.views.spare = Some(Screen { core: Some(session), ..Screen::default() }));
         READY.store(true, Ordering::SeqCst);
         log::info!("native player: render context created on the subsurface's render thread");
-        Ok(session)
+        Ok(())
     }
 
-    fn create_core(area: &gtk::GLArea) -> Result<Arc<MpvSession>, String> {
+    /// The core of the spare screen, whose area this is.
+    fn create_core(area: &gtk::GLArea) -> Result<(), String> {
         let lib = ffi::libmpv().ok_or("libmpv is not available")?;
         let session =
             MpvSession::new(crate::browser::active_decode()).map_err(|e| format!("mpv: {e}"))?;
         // Dropping the session on these errors is fine: no render context exists yet.
         protocol::register(&session)?;
         area.make_current();
-        let ctx = create_render_context(lib, &session)?;
+        let redraw = Arc::new(Redraw { area: area.downgrade().into(), pending: AtomicBool::new(false) });
+        let ctx = create_render_context_with(lib, &session, on_update, Arc::as_ptr(&redraw) as *mut c_void)?;
         let session = Arc::new(session);
         player::add_spare(session.clone());
-        SURFACE.with(|s| {
-            if let Some(s) = s.borrow_mut().as_mut() {
-                s.render = Some(ctx);
+        with_surface(|s| {
+            if let Some(screen) = s.views.spare.as_mut() {
+                screen.render = Some(ctx);
+                screen.redraw = Some(redraw);
+                screen.core = Some(session);
             }
         });
-        *lock(&CORE) = Some(session.clone());
         READY.store(true, Ordering::SeqCst);
         log::info!("native player: render context created");
         area.queue_render();
-        Ok(session)
-    }
-
-    fn create_render_context(
-        lib: &Libmpv,
-        session: &MpvSession,
-    ) -> Result<*mut ffi::mpv_render_context, String> {
-        create_render_context_with(lib, session, on_update, std::ptr::null_mut())
+        Ok(())
     }
 
     /// mpv's OpenGL render context on the GL context current on this thread; mpv calls `update(update_ctx)` from its
@@ -1025,18 +1225,18 @@ mod imp {
             let msg = unsafe { CStr::from_ptr((lib.mpv_error_string)(rc)) }.to_string_lossy();
             return Err(format!("mpv render context: {msg}"));
         }
-        // SAFETY: a context we just created; the callback ignores its argument.
+        // SAFETY: a context we just created; `update_ctx` outlives it.
         unsafe {
             (lib.mpv_render_context_set_update_callback)(ctx, Some(update), update_ctx)
         };
         Ok(ctx)
     }
 
-    /// Consumes a video frame into a tiny 2×2 offscreen FBO while the GLArea is hidden (e.g. player scrolled off-screen
+    /// Consumes a video frame into a tiny 2×2 offscreen FBO while the screen's GLArea is hidden (e.g. player scrolled off-screen
     /// with audio still playing), so mpv never stalls waiting for a render call and GTK never invalidates the window.
-    fn drain_hidden_frame(s: &mut Surface) {
-        let Some(area) = s.area.as_ref().filter(|a| a.is_realized()) else { return };
-        let (Some(lib), Some(ctx), Some(gl)) = (ffi::libmpv(), s.render, s.gl.as_mut()) else {
+    fn drain_hidden_frame(screen: &mut Screen) {
+        let Some(area) = screen.area.as_ref().filter(|a| a.is_realized()) else { return };
+        let (Some(lib), Some(ctx), Some(gl)) = (ffi::libmpv(), screen.render, screen.gl.as_mut()) else {
             return;
         };
         area.make_current();
@@ -1075,20 +1275,27 @@ mod imp {
     }
 
     /// mpv has a new frame (any mpv thread, possibly inside a render call): schedule a redraw, nothing else.
-    unsafe extern "C" fn on_update(_: *mut c_void) {
-        if !REDRAW_PENDING.swap(true, Ordering::SeqCst) {
+    unsafe extern "C" fn on_update(ctx: *mut c_void) {
+        let redraw = ctx as *const Redraw;
+        // SAFETY: the `Redraw` its screen keeps until it has cleared this callback; the count taken here is given back by
+        // the `Arc` made of it.
+        let redraw = unsafe {
+            Arc::increment_strong_count(redraw);
+            Arc::from_raw(redraw)
+        };
+        if !redraw.pending.swap(true, Ordering::SeqCst) {
             // Always queued, never run inline: the render handler may be on the stack with the surface borrowed.
-            glib::idle_add_once(|| {
-                REDRAW_PENDING.store(false, Ordering::SeqCst);
+            glib::idle_add_once(move || {
+                redraw.pending.store(false, Ordering::SeqCst);
+                let Some(area) = redraw.area.upgrade() else { return };
+                if area.is_visible() {
+                    return area.queue_render();
+                }
                 SURFACE.with(|s| {
-                    if let Ok(mut s) = s.try_borrow_mut() {
-                        if let Some(s) = s.as_mut() {
-                            match s.area.as_ref() {
-                                Some(area) if area.is_visible() => area.queue_render(),
-                                Some(_) => drain_hidden_frame(s),
-                                None => {}
-                            }
-                        }
+                    let Ok(mut s) = s.try_borrow_mut() else { return };
+                    let screen = s.as_mut().and_then(|s| s.views.find(|screen| screen.area.as_ref() == Some(&area)));
+                    if let Some((_, screen)) = screen {
+                        drain_hidden_frame(screen);
                     }
                 });
             });
@@ -1100,22 +1307,23 @@ mod imp {
         SURFACE.with(|s| {
             let mut s = s.borrow_mut();
             let Some(s) = s.as_mut() else { return };
-            let Some(gl) = s.gl.as_mut() else { return };
+            let Some((page_rect, screen)) = s.views.find(|screen| screen.area.as_ref() == Some(area)) else { return };
+            let Some(gl) = screen.gl.as_mut() else { return };
             let scale = area.scale_factor().max(1);
             let (w, h) = (
                 area.allocated_width() * scale,
                 area.allocated_height() * scale,
             );
-            let screen = gl.bound_framebuffer();
+            let framebuffer = gl.bound_framebuffer();
             // In the area's own coordinates: it sits at `placed`, not at the window's origin.
-            let rect = match s.placed {
-                Some(b) => relative_to(&s.rect, &b),
+            let rect = match screen.placed {
+                Some(b) => relative_to(&page_rect, &b),
                 None => CssRect::default(),
             };
             let viewport = gl_viewport(&rect, f64::from(scale), h);
             let scissor = gl_scissor(&rect, f64::from(scale), h);
             let mut drawn = false;
-            if let (Some(lib), Some(ctx)) = (ffi::libmpv(), s.render) {
+            if let (Some(lib), Some(ctx)) = (ffi::libmpv(), screen.render) {
                 // SAFETY: our live render context, on the thread that created it.
                 unsafe { (lib.mpv_render_context_update)(ctx) };
                 // A hidden player still takes its frames (tiny target), so mpv's video output never waits on us.
@@ -1149,63 +1357,69 @@ mod imp {
             }
             let viewport = if drawn { viewport } else { (0, 0, 0, 0) };
             gl.present(
-                screen,
+                framebuffer,
                 w,
                 h,
                 viewport,
                 scissor,
-                (s.rect.radius * f64::from(scale)) as f32,
+                (page_rect.radius * f64::from(scale)) as f32,
             );
         });
     }
 
-    /// Stops playback and frees the render context, then the mpv core, before the process exits: left running, the core
+    /// Stops playback and frees the render contexts, then the mpv cores, before the process exits: left running, the core
     /// thread crashed the app while exit tore down the libraries under it (SIGSEGV in `core` on the updater's restart,
     /// 2026-12-18). Any thread; a no-op before the surface exists and on every call after the first.
     pub fn release() {
         let _ = on_main(release_now);
     }
 
-    /// The release itself (main thread): render context first, with its core still alive, then the core. Safe to repeat.
+    /// The release itself (main thread): the render contexts first, with their cores still alive, then the cores. Safe to
+    /// repeat.
     fn release_now() {
-        if !READY.swap(false, Ordering::SeqCst) && lock(&CORE).is_none() {
-            subsurface::stop();
-            return;
-        }
+        READY.store(false, Ordering::SeqCst);
         player::teardown();
-        // The render thread frees its render context while the core is still alive.
-        subsurface::stop();
-        let core = lock(&CORE).take();
-        let area = SURFACE.with(|s| s.try_borrow().ok().and_then(|s| s.as_ref().and_then(|s| s.area.clone())));
-        if let Some(area) = area.as_ref().filter(|a| a.is_realized()) {
+        // The render threads free their render contexts while the cores are still alive.
+        subsurface::stop_all();
+        let mut screens = with_surface(|s| {
+            s.stacked.clear();
+            s.views.take_screens()
+        })
+        .unwrap_or_default();
+        let released = screens.iter().any(|screen| screen.core.is_some());
+        for screen in &mut screens {
+            free(screen);
+        }
+        // One area stays the spare: a window realized again starts with it.
+        let area = screens.into_iter().find(|screen| screen.area.is_some());
+        with_surface(|s| s.views.spare = area);
+        if released {
+            log::info!("native player: video surface released");
+        }
+    }
+
+    /// Frees what draws the screen, with its core still alive, then the core. On the subsurface backend the render thread
+    /// must have stopped. Main thread, with no lock held.
+    fn free(screen: &mut Screen) {
+        if let Some(area) = screen.area.as_ref().filter(|a| a.is_realized()) {
             area.make_current();
         }
-        SURFACE.with(|s| {
-            let mut s = s.borrow_mut();
-            let Some(s) = s.as_mut() else { return };
-            if let (Some(ctx), Some(lib), Some(core)) =
-                (s.render.take(), ffi::libmpv(), core.as_ref())
-            {
-                let _ = core.with_raw(|_| {
-                    // SAFETY: our render context, freed once, with its core alive (read lock) and the context current.
-                    unsafe {
-                        (lib.mpv_render_context_set_update_callback)(
-                            ctx,
-                            None,
-                            std::ptr::null_mut(),
-                        );
-                        (lib.mpv_render_context_free)(ctx);
-                    }
-                });
-            }
-            if let Some(gl) = s.gl.take() {
-                gl.destroy();
-            }
-        });
-        if let Some(core) = core {
+        if let (Some(ctx), Some(lib), Some(core)) = (screen.render.take(), ffi::libmpv(), screen.core.as_ref()) {
+            let _ = core.with_raw(|_| {
+                // SAFETY: our render context, freed once, with its core alive (read lock) and the context current.
+                unsafe {
+                    (lib.mpv_render_context_set_update_callback)(ctx, None, std::ptr::null_mut());
+                    (lib.mpv_render_context_free)(ctx);
+                }
+            });
+        }
+        screen.redraw = None;
+        if let Some(gl) = screen.gl.take() {
+            gl.destroy();
+        }
+        if let Some(core) = screen.core.take() {
             core.shutdown();
         }
-        log::info!("native player: video surface released");
     }
 }
 
@@ -1222,6 +1436,7 @@ mod tests {
             radius: 12.0,
             visible,
             clip: None,
+            z: 0,
         }
     }
 
@@ -1403,11 +1618,21 @@ mod tests {
         let install = body_of(source, "fn install_now<");
         assert!(install.contains("holder.connect_unrealize(|_| release_now())"), "the holder's unrealize releases");
         assert!(install.contains("holder.connect_realize(on_holder_realize)"), "the holder's realize prepares");
-        assert!(body_of(source, "fn on_holder_realize(").contains("subsurface::prepare("));
-        let release = body_of(source, "fn release_now()");
-        let stop = release.find("subsurface::stop()").expect("release_now stops the subsurface");
-        let take = release.find("lock(&CORE).take()").expect("release_now takes the core");
-        assert!(stop < take, "the render thread frees its render context before the core goes");
+        assert!(body_of(source, "fn on_holder_realize(").contains("prepare_subsurface("));
+        for signature in ["fn release_now()", "pub fn retire("] {
+            let body = body_of(source, signature);
+            let stop = body.find("subsurface::stop").expect("stops the subsurface");
+            let free = body.find("free(").expect("frees the screen");
+            assert!(stop < free, "{signature}: the render thread frees its render context before the core goes");
+        }
+    }
+
+    #[test]
+    fn a_render_context_goes_before_its_core_source_scan() {
+        let body = body_of(include_str!("surface.rs"), "fn free(");
+        let context = body.find("mpv_render_context_free").expect("frees the render context");
+        let core = body.find("core.shutdown()").expect("destroys the core");
+        assert!(context < core);
     }
 
     #[test]
@@ -1416,12 +1641,16 @@ mod tests {
         let install = body_of(source, "fn install_now<");
         assert!(install.contains("if backend() == Backend::GlArea"), "install_now decides by the backend");
         assert_eq!(install.matches("add_area(").count(), 1, "install_now adds the area once, on the GL area backend");
-        assert!(body_of(source, "fn on_render_exit(").contains("add_area("));
+        assert!(body_of(source, "fn give_up_subsurfaces(").contains("add_area("));
     }
 
     #[test]
     fn render_failure_reports_fatal_and_falls_back_source_scan() {
-        let body = body_of(include_str!("surface.rs"), "fn on_render_exit(");
+        let source = include_str!("surface.rs");
+        let exit = body_of(source, "fn on_render_exit(");
+        assert!(exit.contains("backend() == Backend::Subsurface"), "a second renderer's failure finds the first one's fallback");
+        assert!(exit.contains("give_up_subsurfaces("));
+        let body = body_of(source, "fn give_up_subsurfaces(");
         let fall = body.find("fall_back(").expect("falls back");
         let close = body.find("player::stop_all()").expect("stops mpv");
         let fatal = body.find("player::emit_fatal(").expect("tells the page");
@@ -1429,38 +1658,96 @@ mod tests {
     }
 
     #[test]
-    fn the_player_opened_last_is_drawn() {
-        let (a, b) = (rect(0.0, 0.0, 640.0, 360.0, true), rect(700.0, 400.0, 320.0, 180.0, true));
-        let mut p = PlayerRects::default();
-        assert_eq!(p.current(), CssRect::default());
-        // The page places a player before it opens it.
-        p.set(1, a);
-        assert_eq!(p.current(), a);
-        p.draw(1);
-        // Another player's box waits until that player opens.
-        p.set(2, b);
-        assert_eq!(p.current(), a);
-        p.draw(2);
-        assert_eq!(p.current(), b);
-        // The older player hiding or closing late does not touch the drawn one.
-        p.set(1, CssRect::default());
-        p.forget(1);
-        assert_eq!(p.current(), b);
-        p.set(2, CssRect::default());
-        assert_eq!(p.current(), CssRect::default(), "a hidden player stays hidden");
-        p.forget(2);
-        assert_eq!(p.current(), CssRect::default());
+    fn floating_players_are_above_the_page_in_opening_order() {
+        assert_eq!(stacking(&[(5, 1), (7, 0), (9, 1), (2, 0)]), [7, 2, 5, 9]);
     }
 
     #[test]
-    fn a_waiting_player_shows_once_the_drawn_one_closes() {
-        let mut p = PlayerRects::default();
-        p.draw(1);
-        p.set(2, rect(0.0, 0.0, 640.0, 360.0, true));
-        p.set(3, CssRect::default());
-        assert!(!p.current().visible, "an open player without a rect is hidden");
-        p.forget(1);
-        assert!(p.current().visible);
+    fn zoom_and_fill_use_the_whole_box() {
+        assert_eq!(aspect_for(Fit::Fit, Some(1.5)), Some(1.5));
+        assert_eq!(aspect_for(Fit::Zoom, Some(1.5)), None);
+        assert_eq!(aspect_for(Fit::Fill, Some(1.5)), None);
+    }
+
+    #[test]
+    fn fit_and_z_come_from_the_page() {
+        let fit = |word: &str| serde_json::from_value::<Fit>(word.into()).ok();
+        assert_eq!([fit("fit"), fit("zoom"), fit("fill"), fit("Fit")], [Some(Fit::Fit), Some(Fit::Zoom), Some(Fit::Fill), None]);
+        let mut json = serde_json::json!({ "x": 0, "y": 0, "w": 1, "h": 1, "radius": 0, "visible": true });
+        assert_eq!(serde_json::from_value::<CssRect>(json.clone()).unwrap().z, 0);
+        json["z"] = 1.into();
+        assert_eq!(serde_json::from_value::<CssRect>(json).unwrap().z, 1);
+    }
+
+    /// Opens `player` with a new screen, as the surface does: made as the spare, then handed over.
+    fn open(v: &mut Views<&'static str>, player: PlayerId, screen: &'static str) {
+        assert!(v.spare.is_none());
+        v.spare = Some(screen);
+        v.open(player);
+        assert!(v.spare.is_none());
+    }
+
+    #[test]
+    fn a_late_rect_makes_no_view() {
+        let shown = rect(0.0, 0.0, 640.0, 360.0, true);
+        let mut v = Views::default();
+        open(&mut v, 1, "a");
+        v.entry(1).unwrap().rect = shown;
+        assert!(v.any_visible());
+        assert_eq!(v.close(1, true), None);
+        v.forget(1);
+        assert!(v.entry(1).is_none(), "the player closed");
+        assert!(v.views.is_empty() && !v.any_visible());
+        // One that closed before it ever opened, and what is no player.
+        v.entry(2).unwrap().rect = shown;
+        v.forget(2);
+        assert!(v.entry(2).is_none() && v.entry(0).is_none());
+        // A new page numbers its players from 1 again.
+        v.forget_all();
+        assert!(v.entry(1).is_some());
+    }
+
+    #[test]
+    fn a_player_placed_before_it_opens_waits_without_a_screen() {
+        let mut v = Views::default();
+        let waiting = v.entry(2).unwrap();
+        waiting.rect = rect(0.0, 0.0, 640.0, 360.0, true);
+        waiting.fit = Fit::Zoom;
+        assert!(v.any_visible(), "black waits there for the picture");
+        assert!(v.stacking().is_empty());
+        open(&mut v, 2, "a");
+        let view = &v.views[&2];
+        assert_eq!((view.screen, view.fit, view.rect.w), (Some("a"), Fit::Zoom, 640.0));
+        assert_eq!(v.stacking(), [2]);
+    }
+
+    #[test]
+    fn a_closed_players_screen_is_kept_once() {
+        let mut v = Views::default();
+        open(&mut v, 1, "a");
+        open(&mut v, 2, "b");
+        assert_eq!(v.close(1, true), None);
+        assert_eq!(v.close(2, false), Some("b"), "one too many: to be freed");
+        assert_eq!(v.spare, Some("a"));
+        v.open(3);
+        assert_eq!((v.views[&3].screen, v.spare), (Some("a"), None));
+        // A spare whose core could not be made is replaced, and must be freed too.
+        v.spare = Some("broken");
+        assert_eq!(v.close(3, true), Some("broken"));
+        assert_eq!(v.take_screens(), ["a"]);
+    }
+
+    #[test]
+    fn views_stack_by_z_then_by_when_they_opened() {
+        let mut v = Views::default();
+        for (player, screen) in [(4, "a"), (3, "b"), (6, "c")] {
+            open(&mut v, player, screen);
+        }
+        assert_eq!(v.stacking(), [4, 3, 6]);
+        v.entry(4).unwrap().rect.z = 1;
+        assert_eq!(v.stacking(), [3, 6, 4]);
+        v.entry(4).unwrap().rect.z = 0;
+        assert_eq!(v.stacking(), [4, 3, 6]);
     }
 
     #[test]

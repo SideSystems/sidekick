@@ -89,6 +89,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const session = useKickSession((s) => s.status);
   const lowLatency = useSettings((s) => s.lowLatency);
   const fitClass = useVideoFitClass();
+  const videoFit = useSettings((s) => s.videoFit);
 
   const containerRef = useRef<HTMLDivElement>(null);
   // The same box as state, for the video hole (it follows this element).
@@ -338,6 +339,10 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const mpvEngine = engine?.kind === "mpv" ? engine : null;
   // No <video> with mpv, so the enhancer works through mpv's own audio filters there.
   useNativeAudioEnhancer(engine instanceof MpvEngine ? engine : null);
+  // Nor anything for `fitClass` to size: mpv fits the picture itself.
+  useEffect(() => {
+    if (engine instanceof MpvEngine) engine.setFit(videoFit);
+  }, [engine, videoFit]);
   useEffect(() => {
     if (background) return;
     publishClock(video ? videoClock(video) : mpvEngine ? engineClock(mpvEngine) : null);

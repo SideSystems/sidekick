@@ -55,15 +55,16 @@ pub fn holder_clear(hole: Option<AreaBox>, presented_px: (i32, i32), scale: i32)
 }
 
 /// How the holder under the WebView paints.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum HolderPaint {
     /// The GL area backend: black behind the area, as before the subsurface.
     Black,
-    /// The subsurface backend: the window's background colour, cleared over `clear` where the video shows.
-    Opaque { clear: Option<AreaBox> },
+    /// The subsurface backend: the window's background colour, cleared over each of `clear` where the videos show. They may
+    /// overlap: what is cleared is all of them together.
+    Opaque { clear: Vec<AreaBox> },
 }
 
-pub fn holder_paint(backend_is_subsurface: bool, clear: Option<AreaBox>) -> HolderPaint {
+pub fn holder_paint(backend_is_subsurface: bool, clear: Vec<AreaBox>) -> HolderPaint {
     if backend_is_subsurface {
         HolderPaint::Opaque { clear }
     } else {
@@ -77,7 +78,7 @@ mod tests {
     use crate::native_player::surface::{AreaBox, CssClip, CssRect};
 
     fn rect(x: f64, y: f64, w: f64, h: f64, visible: bool) -> CssRect {
-        CssRect { x, y, w, h, radius: 12.0, visible, clip: None }
+        CssRect { x, y, w, h, radius: 12.0, visible, clip: None, z: 0 }
     }
 
     #[test]
@@ -124,9 +125,10 @@ mod tests {
 
     #[test]
     fn holder_paints_opaque_on_glarea_backend() {
-        let b = AreaBox { x: 1, y: 2, w: 3, h: 4 };
-        assert_eq!(holder_paint(false, Some(b)), HolderPaint::Black);
-        assert_eq!(holder_paint(true, Some(b)), HolderPaint::Opaque { clear: Some(b) });
-        assert_eq!(holder_paint(true, None), HolderPaint::Opaque { clear: None });
+        let (a, b) = (AreaBox { x: 1, y: 2, w: 30, h: 40 }, AreaBox { x: 20, y: 30, w: 50, h: 60 });
+        assert_eq!(holder_paint(false, vec![a, b]), HolderPaint::Black);
+        // Overlapping boxes: both are cleared, so the lower video shows around the upper one.
+        assert_eq!(holder_paint(true, vec![a, b]), HolderPaint::Opaque { clear: vec![a, b] });
+        assert_eq!(holder_paint(true, vec![]), HolderPaint::Opaque { clear: vec![] });
     }
 }

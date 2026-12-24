@@ -4,7 +4,7 @@
 //! is Linux-only".
 
 use super::players::PlayerId;
-use super::surface::CssRect;
+use super::surface::{CssRect, Fit};
 
 #[cfg(target_os = "linux")]
 pub use super::audio_filter::AudioShape;
@@ -17,8 +17,8 @@ use super::player as imp;
 #[cfg(not(target_os = "linux"))]
 use other as imp;
 
-/// Starts playing the live master playlist `url` a few seconds behind the live edge, replacing whatever played (another
-/// player too: only one can be drawn).
+/// Starts playing the live master playlist `url` a few seconds behind the live edge, replacing what `player` played. Other
+/// players play on.
 /// `preference`: a variant height, `None` for automatic. `audio_only_height`: audio-only mode (the lowest variant at
 /// least this tall). `recording_url`: the broadcast's recording, for seeks before the live window.
 #[tauri::command]
@@ -40,8 +40,8 @@ pub fn native_player_open(
     )
 }
 
-/// Plays finite media, a Kick recording's playlist, from the second `start_s`, replacing whatever played (another player
-/// too). Errors that come later are `native-player://failed`. `preference` as in `native_player_open`; `volume` and
+/// Plays finite media, a Kick recording's playlist, from the second `start_s`, replacing what `player` played.
+/// Errors that come later are `native-player://failed`. `preference` as in `native_player_open`; `volume` and
 /// `rate` as in `native_player_set`.
 #[tauri::command]
 pub fn native_player_open_file(
@@ -62,7 +62,7 @@ pub fn native_player_seek(player: PlayerId, seconds: f64) -> Result<(), String> 
     imp::seek(player, seconds)
 }
 
-/// Closes the player: playback and the loader stop. The core stays (idle) for the next player.
+/// Closes the player: playback and the loader stop. One core stays (idle) for the next player.
 #[tauri::command]
 pub fn native_player_close(player: PlayerId) -> Result<(), String> {
     imp::close(player)
@@ -74,14 +74,16 @@ pub fn native_player_close_all() -> Result<(), String> {
     imp::close_all()
 }
 
-/// Where the page's player box is (CSS px of the window); the video is drawn there. Sent before the open too.
+/// Where the page's player box is (CSS px of the window); the video is drawn there. Sent before the open too;
+/// after the close it does nothing.
 #[tauri::command]
 pub fn native_player_set_rect(player: PlayerId, rect: CssRect) -> Result<(), String> {
     imp::set_rect(player, rect)
 }
 
-/// Sets any of: pause, volume (mpv's scale, 0–100, as `volume` in the state event), mute and playback rate. Volume and
-/// mute are kept for the player's opens; pause and rate apply only while it is open.
+/// Sets any of: pause, volume (mpv's scale, 0–100, as `volume` in the state event), mute, playback rate and
+/// how the picture fills the box (`fit` at first). What is missing stays. Volume, mute and fit are kept for the player's
+/// opens; pause and rate apply only while it is open.
 #[tauri::command]
 pub fn native_player_set(
     player: PlayerId,
@@ -89,8 +91,9 @@ pub fn native_player_set(
     volume: Option<f64>,
     muted: Option<bool>,
     rate: Option<f64>,
+    fit: Option<Fit>,
 ) -> Result<(), String> {
-    imp::set(player, paused, volume, muted, rate)
+    imp::set(player, paused, volume, muted, rate, fit)
 }
 
 /// The sound enhancer's settings (`None`: off). Kept for the player's opens; applied at once if it plays.
@@ -130,7 +133,7 @@ pub fn native_player_set_recording(player: PlayerId, url: Option<String>) -> Res
 
 #[cfg(not(target_os = "linux"))]
 mod other {
-    use super::{CssRect, PlayerId};
+    use super::{CssRect, Fit, PlayerId};
 
     const LINUX_ONLY: &str = "native player is Linux-only";
 
@@ -173,6 +176,7 @@ mod other {
         _volume: Option<f64>,
         _muted: Option<bool>,
         _rate: Option<f64>,
+        _fit: Option<Fit>,
     ) -> Result<(), String> {
         Err(LINUX_ONLY.into())
     }

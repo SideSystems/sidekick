@@ -348,6 +348,11 @@ const GST_NO_NVDEC_DECODERS: &str = "nvh264dec:0,nvh265dec:0,nvh264sldec:0,nvh26
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const FREETYPE_SKIA_PROPERTIES: &str = "cff:no-stem-darkening=1 autofitter:no-stem-darkening=1";
 
+/// What GStreamer prints with detailed logging: errors and warnings, from the video parsers errors only. Those warn three
+/// times per frame about a harmless field in some Kick streams (thousands of lines in 10 s, 2026-12-25).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const GST_WARNINGS: &str = "2,codecparsers_h264:1,codecparsers_h265:1,h264parse:1,h265parse:1";
+
 /// The WebKitGTK and GStreamer counterparts of `args_for`: the environment the windows start with. `mode` is the decoding
 /// already in effect (see `effective_decode`). A variable the user set themselves is theirs and is left out, so a workaround
 /// they found keeps working.
@@ -377,7 +382,7 @@ fn linux_env_for(
     }
     if detailed {
         // Errors and warnings, which `stderr_log` puts in the log. A higher GStreamer level slows playback down.
-        env.push(("GST_DEBUG", "2".to_owned()));
+        env.push(("GST_DEBUG", GST_WARNINGS.to_owned()));
         env.push(("GST_DEBUG_NO_COLOR", "1".to_owned()));
         env.push(("LIBGL_DEBUG", "verbose".to_owned()));
     }
@@ -813,7 +818,7 @@ pub fn app_restart<R: Runtime>(app: AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        LINUX_ENV_NAMES,
+        GST_WARNINGS, LINUX_ENV_NAMES,
         args_for, effective_decode, has_choice_of_gpu, is_nvidia, linux_env_for, linux_env_plan, needs_dmabuf_workaround,
         needs_nvdec_workaround, nvidia_driver_major, parse_adapters, parse_pci_id, vendor_name, VideoDecode, BASE_DISABLED_FEATURES,
         BASE_FLAGS,
@@ -1020,9 +1025,13 @@ mod tests {
     #[test]
     fn detailed_logging_asks_the_libraries_for_warnings() {
         let env = linux_env_for(VideoDecode::Hardware, false, false, true, true, |_| false);
-        for expected in [("GST_DEBUG", "2"), ("GST_DEBUG_NO_COLOR", "1"), ("LIBGL_DEBUG", "verbose")] {
+        for expected in [("GST_DEBUG", GST_WARNINGS), ("GST_DEBUG_NO_COLOR", "1"), ("LIBGL_DEBUG", "verbose")] {
             assert!(env.iter().any(|(k, v)| (*k, v.as_str()) == expected), "{expected:?}");
             assert!(LINUX_ENV_NAMES.contains(&expected.0));
+        }
+        // Three warnings for every frame of some Kick streams.
+        for parser in ["codecparsers_h264", "h264parse"] {
+            assert!(GST_WARNINGS.split(',').any(|rule| rule == format!("{parser}:1")), "{parser}");
         }
         let own = linux_env_for(VideoDecode::Hardware, false, false, true, true, |n| n == "GST_DEBUG");
         assert!(!own.iter().any(|(k, _)| *k == "GST_DEBUG"));

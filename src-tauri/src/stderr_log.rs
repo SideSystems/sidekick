@@ -16,8 +16,9 @@ use regex::Regex;
 /// A line longer than this is read in pieces, so a program that never ends its line cannot fill the memory.
 const MAX_READ: u64 = 16 * 1024;
 const MAX_LINE_CHARS: usize = 2_000;
-const MAX_LINES: u32 = 200;
-const LINES_WINDOW: Duration = Duration::from_secs(10);
+/// Room for what a start and an error print, while a constant flood stays under about 5 MB an hour: the log keeps 10 MB.
+const MAX_LINES: u32 = 300;
+const LINES_WINDOW: Duration = Duration::from_secs(60);
 
 /// The real stderr while ours is redirected.
 static SAVED: OnceLock<OwnedFd> = OnceLock::new();

@@ -72,3 +72,13 @@ expected, not a failure.
 | Recording in mpv: the live mini player over it shows its own picture, and both keep playing | [ ] | [ ] |
 | Recording in mpv: reloading the window stops all sound | [ ] | [ ] |
 | Recording in mpv with `SIDEKICK_SUBSURFACE=0`: picture, controls and mini player as without it | [ ] | n/a |
+| Clips in mpv: a Kick clip, a Twitch clip, reels and the clip editor play, with no `<video>` in the page | [ ] | [ ] |
+| Clips in mpv: volume and mute in all four, with the audio enhancer on and off | [ ] | [ ] |
+| Clip over a live stream: the clip is on top, the stream dimmed behind it, and it goes on when the clip closes | [ ] | [ ] |
+| Clip in mpv: fullscreen; the end screen shows and "replay" starts it from 0 | [ ] | [ ] |
+| Reels in mpv: fast scrolling shows no picture of a reel already left and never plays two sounds | [ ] | [ ] |
+| Reels in mpv: 5 minutes of scrolling without steady memory growth | [ ] | [ ] |
+| Clip editor in mpv: the selection loops, and dragging either end while it plays moves the loop at once | [ ] | [ ] |
+| Clips in mpv: reloading the window stops all sound | [ ] | [ ] |
+| Clips in mpv with `SIDEKICK_SUBSURFACE=0`: as without it | [ ] | n/a |
+| Clips, reels and the clip editor with the engine on WebKit: play in a `<video>` | [ ] | [ ] |

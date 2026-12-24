@@ -92,8 +92,10 @@ export function elementGain(p: Platform, volume: number, muted: boolean): number
   return muted ? 0 : volume;
 }
 
-/** What the app last asked of `setMediaVolume`, by player. */
-const wantedVolumes = new WeakMap<Pick<HTMLMediaElement, "volume">, number>();
+type Sound = Pick<HTMLMediaElement, "volume" | "muted">;
+
+/** What the app last asked of `setMediaSound`, by player. */
+const wantedSounds = new WeakMap<Sound, Partial<Sound>>();
 
 /** One video's sound path: source → bass → treble → compressor → gain → volume → speakers. A video can only be wired once. */
 class Chain {
@@ -141,19 +143,19 @@ class Chain {
       .connect(this.gain)
       .connect(this.volume)
       .connect(this.context.destination);
-    this.video.addEventListener("volumechange", this.followVolume);
-    this.followVolume();
+    this.video.addEventListener("volumechange", this.followSound);
+    this.followSound();
   }
 
-  readonly followVolume = (): void => {
-    this.volume.gain.value = elementGain(platform, wantedVolumes.get(this.video) ?? this.video.volume, this.video.muted);
+  readonly followSound = (): void => {
+    this.volume.gain.value = elementGain(platform, wantedSounds.get(this.video)?.volume ?? this.video.volume, isMediaMuted(this.video));
   };
 
   /** Unplugs every node so the audio graph no longer roots the (removed) video and stops running its DSP. */
   disconnect(): void {
     if (!this.connected) return;
     this.connected = false;
-    this.video.removeEventListener("volumechange", this.followVolume);
+    this.video.removeEventListener("volumechange", this.followSound);
     for (const node of [this.source, this.bass, this.treble, this.compressor, this.gain, this.volume]) {
       try {
         node.disconnect();
@@ -212,17 +214,23 @@ export class SharedAudioLifecycle {
 }
 
 let shared: AudioContext | null = null;
-const chains = new WeakMap<Pick<HTMLMediaElement, "volume">, Chain>();
+const chains = new WeakMap<Sound, Chain>();
 const lifecycle = new SharedAudioLifecycle();
 
 /**
- * Sets a player's volume. For every `<video>` that may get a sound path, instead of its `volume`: WebKitGTK puts the volume of a wired
- * video back to what it was before, so the path must be told what is wanted and never ask the element.
+ * Sets a player's volume, its mute, or both. For every `<video>` that may get a sound path, instead of its own `volume` and `muted`:
+ * WebKitGTK puts those of a wired video back to what they were before, so the path must be told what is wanted.
  */
-export function setMediaVolume(media: Pick<HTMLMediaElement, "volume">, volume: number): void {
-  wantedVolumes.set(media, volume);
-  media.volume = volume;
-  chains.get(media)?.followVolume();
+export function setMediaSound(media: Sound, sound: Partial<Sound>): void {
+  wantedSounds.set(media, { ...wantedSounds.get(media), ...sound });
+  if (sound.volume !== undefined) media.volume = sound.volume;
+  if (sound.muted !== undefined) media.muted = sound.muted;
+  chains.get(media)?.followSound();
+}
+
+/** Whether the app muted this player; its element may say otherwise (see `setMediaSound`). */
+export function isMediaMuted(media: Sound): boolean {
+  return wantedSounds.get(media)?.muted ?? media.muted;
 }
 
 /** After a player unmounts, its video is let go if it really left the page (a handoff keeps it in the page). */

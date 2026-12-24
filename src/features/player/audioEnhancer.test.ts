@@ -7,8 +7,9 @@ import {
   audioValues,
   compressorFor,
   elementGain,
+  isMediaMuted,
   nativeAudioShape,
-  setMediaVolume,
+  setMediaSound,
 } from "./audioEnhancer";
 
 vi.mock("@/lib/platform", async (importOriginal) => ({ ...(await importOriginal<object>()), platform: "linux" }));
@@ -206,37 +207,70 @@ describe("the sound path's volume", () => {
     expect(listeners.size).toBe(1);
   });
 
-  it("is what the app asked for, also when the element goes back to what it had", () => {
+  /** A wired video in WebKitGTK: what is set holds for a moment, then goes back to what was set before it. */
+  function bouncingVideo() {
     const { video, change } = fakeVideo();
-    audioTap(video);
-    let last = 0.8;
-    for (const volume of [0.1, 0.5, 0.02, 1]) {
-      setMediaVolume(video, volume);
-      expect(heard()).toBe(volume);
-      // As WebKitGTK does with a wired video.
-      change({});
-      change({ volume: last });
-      expect(heard()).toBe(volume);
-      last = volume;
+    for (const key of ["volume", "muted"] as const) {
+      let value: number | boolean = video[key];
+      let before = value;
+      Object.defineProperty(video, key, {
+        get: () => value,
+        set: (next: number | boolean) => {
+          value = next;
+          change({});
+          value = before;
+          before = next;
+          change({});
+        },
+      });
     }
-    change({ muted: true });
-    expect(heard()).toBe(0);
-    change({ muted: false });
-    expect(heard()).toBe(1);
+    return video;
+  }
+
+  it("is what the app asked for, also when the element goes back to what it had", () => {
+    const video = bouncingVideo();
+    audioTap(video);
+    const set = (volume: number, muted: boolean) => {
+      setMediaSound(video, { volume, muted });
+      expect(heard()).toBe(muted ? 0 : volume);
+    };
+    for (const volume of [0.1, 0.5, 0.02, 1]) set(volume, false);
+    for (const muted of [true, false, true, false, false, true]) set(1, muted);
+    set(0.3, true);
+    for (const muted of [false, true, false]) set(0.3, muted);
   });
 
-  it("holds the wanted volume at once when the path is made or plugged in again", () => {
-    const { video, change } = fakeVideo();
-    setMediaVolume(video, 0.3);
-    expect(video.volume).toBe(0.3);
+  it("changes only what it is told", () => {
+    const video = bouncingVideo();
+    audioTap(video);
+    setMediaSound(video, { volume: 0.4, muted: false });
+    setMediaSound(video, { muted: true });
+    expect(heard()).toBe(0);
+    expect(isMediaMuted(video)).toBe(true);
+    setMediaSound(video, { volume: 0.6 });
+    expect(heard()).toBe(0);
+    setMediaSound(video, { muted: false });
+    expect(heard()).toBe(0.6);
+    expect(isMediaMuted(video)).toBe(false);
+  });
+
+  it("holds what is wanted at once when the path is made or plugged in again", () => {
+    const video = bouncingVideo();
+    setMediaSound(video, { volume: 0.3, muted: false });
     const tap = audioTap(video)!;
     expect(heard()).toBe(0.3);
 
     tap.release();
     vi.advanceTimersByTime(3_000);
-    setMediaVolume(video, 0.7);
-    change({ volume: 0.3 });
+    setMediaSound(video, { volume: 0.7, muted: true });
+    setMediaSound(video, { muted: false });
     audioTap(video);
     expect(heard()).toBe(0.7);
+  });
+
+  it("sets the element too, which is all other platforms have", () => {
+    const { video } = fakeVideo();
+    setMediaSound(video, { volume: 0.2, muted: true });
+    expect([video.volume, video.muted]).toEqual([0.2, true]);
   });
 });

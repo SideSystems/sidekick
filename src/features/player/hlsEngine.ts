@@ -1,6 +1,6 @@
 import Hls, { ErrorTypes, Events, type BufferAppendingData, type ErrorData, type HlsConfig, type HlsListeners, type Level } from "hls.js";
 import { platform, type Platform } from "@/lib/platform";
-import { setMediaVolume } from "./audioEnhancer";
+import { setMediaSound } from "./audioEnhancer";
 import { bufferAhead, linuxLiveHeadroom } from "./latencyReducer";
 import { EncoderAwareFragmentLoader } from "./fragmentLoader";
 import { LastFrameFixer } from "./frameDuration";
@@ -347,8 +347,7 @@ export class HlsEngine implements PlaybackEngine {
   }
 
   setVolume(volume: number, muted: boolean): void {
-    setMediaVolume(this.video, volume);
-    this.video.muted = muted;
+    setMediaSound(this.video, { volume, muted });
   }
 
   setRate(rate: number): void {

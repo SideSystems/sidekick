@@ -11,7 +11,7 @@ import { Play } from "@/components/animate-ui/icons/play";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
-import { setMediaVolume } from "./audioEnhancer";
+import { setMediaSound } from "./audioEnhancer";
 import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
@@ -160,9 +160,7 @@ export function VodPlayer({
   }, [media, speed]);
 
   useEffect(() => {
-    if (!media) return;
-    setMediaVolume(media, volume);
-    media.muted = muted || ducked || silenced;
+    if (media) setMediaSound(media, { volume, muted: muted || ducked || silenced });
   }, [media, volume, muted, ducked, silenced]);
 
   useEffect(() => {

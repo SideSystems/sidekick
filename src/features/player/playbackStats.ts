@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isMediaMuted, setMediaSound } from "./audioEnhancer";
 import type { ReplayClock } from "./replayClock";
 import type { StreamFlow } from "./streamFlow";
 
@@ -129,8 +130,8 @@ let mutedBeforeDuck: boolean | null = null;
 export function duckLiveAudio(): () => void {
   if (duckers++ === 0) {
     const video = usePlaybackStats.getState().video;
-    mutedBeforeDuck = video ? video.muted : null;
-    if (video) video.muted = true;
+    mutedBeforeDuck = video ? isMediaMuted(video) : null;
+    if (video) setMediaSound(video, { muted: true });
     usePlaybackStats.setState({ ducked: true });
   }
   let released = false;
@@ -139,7 +140,7 @@ export function duckLiveAudio(): () => void {
     released = true;
     if (--duckers > 0) return;
     const video = usePlaybackStats.getState().video;
-    if (video && mutedBeforeDuck !== null) video.muted = mutedBeforeDuck;
+    if (video && mutedBeforeDuck !== null) setMediaSound(video, { muted: mutedBeforeDuck });
     mutedBeforeDuck = null;
     usePlaybackStats.setState({ ducked: false });
   };

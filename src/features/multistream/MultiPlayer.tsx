@@ -12,7 +12,7 @@ import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStor
 import { HlsEngine, type Quality, type QualityPreference } from "@/features/player/hlsEngine";
 import type { PlaybackEngine } from "@/features/player/playbackEngine";
 import { adoptPlayer, destroySoon, keepEngine, markTilePlaying } from "@/features/player/playerHandoff";
-import { setMediaVolume, useAudioEnhancer } from "@/features/player/audioEnhancer";
+import { setMediaSound, useAudioEnhancer } from "@/features/player/audioEnhancer";
 import { bufferAhead, LatencyReducer, ranDry, shouldChaseLatency } from "@/features/player/latencyReducer";
 import { reducerModeFor } from "@/features/player/engineChoice";
 import { PlayheadWatchdog } from "@/features/player/playheadWatchdog";
@@ -131,7 +131,7 @@ export function MultiPlayer({
   const start = useCallback((target: HTMLVideoElement) => {
     target.play().catch(() => {
       // Sound was refused (no click yet): carry on without it rather than not at all.
-      target.muted = true;
+      setMediaSound(target, { muted: true });
       void target.play().catch(() => undefined);
     });
   }, []);
@@ -297,9 +297,7 @@ export function MultiPlayer({
   const ducked = usePlaybackStats((s) => s.ducked || s.silenced);
   const level = sound.muted || ducked ? 0 : sound.volume;
   useEffect(() => {
-    if (!video) return;
-    setMediaVolume(video, Math.min(1, level));
-    video.muted = level <= 0;
+    if (video) setMediaSound(video, { volume: Math.min(1, level), muted: level <= 0 });
   }, [video, level]);
 
   useEffect(() => {

@@ -51,7 +51,7 @@ import { useLiveRecording } from "@/features/channel/channelMediaQueries";
 import { useSettled } from "@/hooks/useSettled";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { steppedVolume } from "./volumeStep";
-import { useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
+import { setMediaSound, useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
 import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStore";
 import { t } from "@/i18n";
 import { useWatchActivity } from "@/features/wrapped/useWatchActivity";
@@ -159,7 +159,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       target.play().catch((error: unknown) => {
         // Autoplay with sound was blocked: start muted and offer to unmute.
         if (error instanceof DOMException && error.name === "NotAllowedError") {
-          target.muted = true;
+          setMediaSound(target, { muted: true });
           setAutoplayMuted(true);
           void target.play().catch(() => undefined);
         }

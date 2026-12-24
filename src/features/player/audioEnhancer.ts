@@ -92,6 +92,9 @@ export function elementGain(p: Platform, volume: number, muted: boolean): number
   return muted ? 0 : volume;
 }
 
+/** What the app last asked of `setMediaVolume`, by player. */
+const wantedVolumes = new WeakMap<Pick<HTMLMediaElement, "volume">, number>();
+
 /** One video's sound path: source → bass → treble → compressor → gain → volume → speakers. A video can only be wired once. */
 class Chain {
   private readonly source: MediaElementAudioSourceNode;
@@ -142,8 +145,8 @@ class Chain {
     this.followVolume();
   }
 
-  private readonly followVolume = (): void => {
-    this.volume.gain.value = elementGain(platform, this.video.volume, this.video.muted);
+  readonly followVolume = (): void => {
+    this.volume.gain.value = elementGain(platform, wantedVolumes.get(this.video) ?? this.video.volume, this.video.muted);
   };
 
   /** Unplugs every node so the audio graph no longer roots the (removed) video and stops running its DSP. */
@@ -209,8 +212,18 @@ export class SharedAudioLifecycle {
 }
 
 let shared: AudioContext | null = null;
-const chains = new WeakMap<HTMLVideoElement, Chain>();
+const chains = new WeakMap<Pick<HTMLMediaElement, "volume">, Chain>();
 const lifecycle = new SharedAudioLifecycle();
+
+/**
+ * Sets a player's volume. For every `<video>` that may get a sound path, instead of its `volume`: WebKitGTK puts the volume of a wired
+ * video back to what it was before, so the path must be told what is wanted and never ask the element.
+ */
+export function setMediaVolume(media: Pick<HTMLMediaElement, "volume">, volume: number): void {
+  wantedVolumes.set(media, volume);
+  media.volume = volume;
+  chains.get(media)?.followVolume();
+}
 
 /** After a player unmounts, its video is let go if it really left the page (a handoff keeps it in the page). */
 const RELEASE_CHECK_MS = 3_000;

@@ -12,7 +12,7 @@ import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStor
 import { HlsEngine, type Quality, type QualityPreference } from "@/features/player/hlsEngine";
 import type { PlaybackEngine } from "@/features/player/playbackEngine";
 import { adoptPlayer, destroySoon, keepEngine, markTilePlaying } from "@/features/player/playerHandoff";
-import { useAudioEnhancer } from "@/features/player/audioEnhancer";
+import { setMediaVolume, useAudioEnhancer } from "@/features/player/audioEnhancer";
 import { bufferAhead, LatencyReducer, ranDry, shouldChaseLatency } from "@/features/player/latencyReducer";
 import { reducerModeFor } from "@/features/player/engineChoice";
 import { PlayheadWatchdog } from "@/features/player/playheadWatchdog";
@@ -298,7 +298,7 @@ export function MultiPlayer({
   const level = sound.muted || ducked ? 0 : sound.volume;
   useEffect(() => {
     if (!video) return;
-    video.volume = Math.min(1, level);
+    setMediaVolume(video, Math.min(1, level));
     video.muted = level <= 0;
   }, [video, level]);
 

@@ -41,10 +41,10 @@ export function fallbackStart(media: Pick<MediaPlayer, "currentTime" | "readySta
   return media.readyState === 0 ? startAt : media.currentTime;
 }
 
-/** Where to open a recording again that was to start at `startAt`. While it opens, a `<video>` says 0 instead of that. */
+/** Where to open a recording again that was to start at `startAt`. Until it has data there, a `<video>` says 0 instead of that. */
 export function lastSpot(media: Pick<MediaPlayer, "currentTime" | "readyState"> | null, startAt: number): number {
   if (!media) return startAt;
-  return media.readyState >= 1 ? media.currentTime : media.currentTime || startAt;
+  return media.currentTime || (media.readyState >= 2 ? 0 : startAt);
 }
 
 /** The picture of a recording or a clip: played by mpv where it can be, else by hls.js in a `<video>`. */

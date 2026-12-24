@@ -44,6 +44,8 @@ describe("lastSpot", () => {
     // A <video> says 0 then, mpv its start or the target.
     expect(lastSpot({ readyState: 0, currentTime: 0 }, 40)).toBe(40);
     expect(lastSpot({ readyState: 0, currentTime: 300 }, 40)).toBe(300);
+    // hls.js seeks to its start only with the first data, after the length is known.
+    expect(lastSpot({ readyState: 1, currentTime: 0 }, 40)).toBe(40);
     expect(lastSpot(null, 40)).toBe(40);
   });
 });

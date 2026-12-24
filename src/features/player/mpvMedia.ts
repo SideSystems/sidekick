@@ -19,8 +19,8 @@ export interface MpvMediaOptions {
   onFatal(): void;
 }
 
-/** `HTMLMediaElement`'s HAVE_METADATA and HAVE_ENOUGH_DATA. */
-const HAVE_METADATA = 1;
+/** `HTMLMediaElement`'s HAVE_CURRENT_DATA and HAVE_ENOUGH_DATA. */
+const HAVE_CURRENT_DATA = 2;
 const HAVE_ENOUGH_DATA = 4;
 
 /** A seek has arrived once the frame on screen is this close to its target. */
@@ -315,7 +315,8 @@ export class MpvMedia implements MediaPlayer {
 
   get readyState(): number {
     if (Number.isNaN(this.length)) return 0;
-    return this.ready ? HAVE_ENOUGH_DATA : HAVE_METADATA;
+    // Never only HAVE_METADATA: the time is never a stand-in, also when it is 0 (see `lastSpot`).
+    return this.ready ? HAVE_ENOUGH_DATA : HAVE_CURRENT_DATA;
   }
 
   get buffered(): MediaPlayer["buffered"] {

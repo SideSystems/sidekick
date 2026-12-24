@@ -255,8 +255,8 @@ export const part5: Readonly<Record<string, string>> = {
   "Video engine": "Jádro přehrávače",
   "Native (mpv)": "Nativní (mpv)",
   WebKit: "WebKit",
-  "Native plays live Kick streams through mpv: catching up to live without flicker. Applies to the next stream.":
-    "Nativní přehrává živé streamy z Kicku přes mpv: dohání živé vysílání bez blikání. Platí od dalšího streamu.",
+  "Native plays Kick streams and recordings through mpv: catching up to live without flicker. Applies to the next one you open.":
+    "Nativní přehrává streamy a záznamy z Kicku přes mpv: dohání živé vysílání bez blikání. Platí od dalšího otevřeného.",
   "Video file": "Soubor videa",
   "Video size": "Velikost videa",
   "Video size: {v1}": "Velikost videa: {v1}",

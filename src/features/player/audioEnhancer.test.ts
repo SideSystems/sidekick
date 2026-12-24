@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_PRESETS,
   NO_CHANGE,
@@ -8,6 +8,7 @@ import {
   compressorFor,
   elementGain,
   nativeAudioShape,
+  setMediaVolume,
 } from "./audioEnhancer";
 
 vi.mock("@/lib/platform", async (importOriginal) => ({ ...(await importOriginal<object>()), platform: "linux" }));
@@ -122,62 +123,76 @@ it("applies the element's volume itself only where WebKitGTK ignores it", () => 
   expect(elementGain("windows", 0.36, true)).toBe(1);
 });
 
-it("keeps the sound path's volume on the element's for as long as the path is plugged in", () => {
-  vi.useFakeTimers();
+describe("the sound path's volume", () => {
   const gains: Array<{ gain: { value: number } }> = [];
-  const node = () => ({
-    connect: (next: unknown) => next,
-    disconnect: () => undefined,
-    frequency: { value: 0 },
-    knee: { value: 0 },
-    attack: { value: 0 },
-    release: { value: 0 },
-    gain: { value: 1, setTargetAtTime: () => undefined },
-    threshold: { setTargetAtTime: () => undefined },
-    ratio: { setTargetAtTime: () => undefined },
+  /** The last chain's volume node: the last one it makes. */
+  const heard = () => gains[gains.length - 1]!.gain.value;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const node = () => ({
+      connect: (next: unknown) => next,
+      disconnect: () => undefined,
+      frequency: { value: 0 },
+      knee: { value: 0 },
+      attack: { value: 0 },
+      release: { value: 0 },
+      gain: { value: 1, setTargetAtTime: () => undefined },
+      threshold: { setTargetAtTime: () => undefined },
+      ratio: { setTargetAtTime: () => undefined },
+    });
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        state = "running";
+        currentTime = 0;
+        destination = {};
+        createMediaElementSource = node;
+        createBiquadFilter = node;
+        createDynamicsCompressor = node;
+        resume = async () => undefined;
+        suspend = async () => undefined;
+        createGain() {
+          const made = node();
+          gains.push(made);
+          return made;
+        }
+      },
+    );
   });
-  vi.stubGlobal(
-    "AudioContext",
-    class {
-      state = "running";
-      currentTime = 0;
-      destination = {};
-      createMediaElementSource = node;
-      createBiquadFilter = node;
-      createDynamicsCompressor = node;
-      resume = async () => undefined;
-      suspend = async () => undefined;
-      createGain() {
-        const made = node();
-        gains.push(made);
-        return made;
-      }
-    },
-  );
-  const listeners = new Set<() => void>();
-  const video = {
-    volume: 0.5,
-    muted: false,
-    paused: true,
-    isConnected: false,
-    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-  };
-  const change = (volume: number, muted: boolean) => {
-    Object.assign(video, { volume, muted });
-    listeners.forEach((listener) => listener());
-  };
-  try {
-    const element = video as unknown as HTMLVideoElement;
-    const tap = audioTap(element)!;
-    const volume = gains[gains.length - 1]!;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  function fakeVideo() {
+    const listeners = new Set<() => void>();
+    const fields = {
+      volume: 0.5,
+      muted: false,
+      paused: true,
+      isConnected: false,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    };
+    /** Sets the element past the app, and says so. */
+    const change = (values: { volume?: number; muted?: boolean }) => {
+      Object.assign(fields, values);
+      listeners.forEach((listener) => listener());
+    };
+    return { video: fields as unknown as HTMLVideoElement, listeners, change };
+  }
+
+  it("follows the element for as long as the path is plugged in", () => {
+    const { video, listeners, change } = fakeVideo();
+    const tap = audioTap(video)!;
     // A tap listens before the volume, so a muted player is still heard by song recognition.
-    expect(tap.output).not.toBe(volume);
-    expect(volume.gain.value).toBe(0.5);
-    change(0.2, false);
-    expect(volume.gain.value).toBe(0.2);
-    change(0.2, true);
-    expect(volume.gain.value).toBe(0);
+    expect(tap.output).not.toBe(gains[gains.length - 1]);
+    expect(heard()).toBe(0.5);
+    change({ volume: 0.2 });
+    expect(heard()).toBe(0.2);
+    change({ muted: true });
+    expect(heard()).toBe(0);
 
     tap.release();
     vi.advanceTimersByTime(3_000);
@@ -185,12 +200,43 @@ it("keeps the sound path's volume on the element's for as long as the path is pl
 
     // Changed while unplugged: plugging back in picks it up.
     Object.assign(video, { volume: 0.8, muted: false });
-    audioTap(element);
-    audioTap(element);
-    expect(volume.gain.value).toBe(0.8);
+    audioTap(video);
+    audioTap(video);
+    expect(heard()).toBe(0.8);
     expect(listeners.size).toBe(1);
-  } finally {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  }
+  });
+
+  it("is what the app asked for, also when the element goes back to what it had", () => {
+    const { video, change } = fakeVideo();
+    audioTap(video);
+    let last = 0.8;
+    for (const volume of [0.1, 0.5, 0.02, 1]) {
+      setMediaVolume(video, volume);
+      expect(heard()).toBe(volume);
+      // As WebKitGTK does with a wired video.
+      change({});
+      change({ volume: last });
+      expect(heard()).toBe(volume);
+      last = volume;
+    }
+    change({ muted: true });
+    expect(heard()).toBe(0);
+    change({ muted: false });
+    expect(heard()).toBe(1);
+  });
+
+  it("holds the wanted volume at once when the path is made or plugged in again", () => {
+    const { video, change } = fakeVideo();
+    setMediaVolume(video, 0.3);
+    expect(video.volume).toBe(0.3);
+    const tap = audioTap(video)!;
+    expect(heard()).toBe(0.3);
+
+    tap.release();
+    vi.advanceTimersByTime(3_000);
+    setMediaVolume(video, 0.7);
+    change({ volume: 0.3 });
+    audioTap(video);
+    expect(heard()).toBe(0.7);
+  });
 });

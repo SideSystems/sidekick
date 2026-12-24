@@ -67,7 +67,7 @@ const SettingsSchema = z.object({
   /** Preferred rendition height, or "auto" for adaptive bitrate. */
   quality: z.union([z.literal("auto"), z.number().int().positive()]),
   lowLatency: z.boolean(),
-  /** Linux: what plays live Kick streams in the main player, mpv (native) or WebKit's <video>. Applies on the next stream load. */
+  /** Linux: what plays Kick's live streams (in the main player) and recordings, mpv (native) or WebKit's <video>. Applies on the next load. */
   videoEngine: z.enum(["native", "webkit"]),
   /** Soft glow behind the video, sampled from its colours. */
   ambient: z.boolean(),

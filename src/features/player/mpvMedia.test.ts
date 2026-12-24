@@ -330,6 +330,17 @@ describe("MpvMedia playback", () => {
     expect(events).toEqual(["waiting", "canplay", "playing"]);
   });
 
+  it("has a spot to trust from then on, also on the way back to 0", async () => {
+    const { media, report } = await playing(300);
+    media.currentTime = 0;
+    expect(media.currentTime).toBe(0);
+    expect(media.readyState).toBe(2);
+    report({ timePos: 0 });
+    expect(media.readyState).toBe(4);
+    report({ timePos: 0, pausedForCache: true });
+    expect(media.readyState).toBe(2);
+  });
+
   it("says nothing of the gap while the quality changes", async () => {
     const { media, events, report, sent, onLevel } = await playing(50);
     media.setPreference(480);

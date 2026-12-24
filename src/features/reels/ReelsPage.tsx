@@ -580,7 +580,7 @@ function ReelAction({
 
 /** The clip's player: plays (from the start) while its reel is the one in view, with the reels' sound. Click pauses. */
 function ReelVideo({ reel, kind, active, own }: { reel: Reel; kind: FeedKind; active: boolean; own: OwnVolume }) {
-  const src = useClipSource(reel.clip);
+  const { src } = useClipSource(reel.clip);
   const video = useRef<HTMLVideoElement>(null);
   const progress = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);

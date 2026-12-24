@@ -11,7 +11,7 @@ import type { MediaPlayer } from "./mediaPlayer";
 import { MpvMedia, type VideoFit } from "./mpvMedia";
 import type { Quality, QualityPreference } from "./playbackEngine";
 import { VIDEO_FIT_CLASS } from "./PlayerControls";
-import { useVideoHole } from "./videoHole";
+import { useVideoHole, type HoleLevel } from "./videoHole";
 
 export interface MediaViewProps {
   src: string;
@@ -26,6 +26,8 @@ export interface MediaViewProps {
   box?: HTMLElement | null;
   /** Whether it plays as soon as it is open (the default); read when `src` is opened. */
   autoplay?: boolean;
+  /** Where the player lies: in the page (0) unless told otherwise. */
+  level?: HoleLevel;
   loop?: LoopRange;
   /** How the picture fills the box; the "Video size" setting when missing. */
   fit?: VideoFit;
@@ -57,7 +59,7 @@ export function lastSpot(media: Pick<MediaPlayer, "currentTime" | "readyState"> 
 
 /** The picture of a recording or a clip: played by mpv where it can be, else by hls.js in a `<video>`. */
 export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaViewHandle> }) {
-  const { src, native, box, loop = null, shown = true, onClick, onDoubleClick } = props;
+  const { src, native, box, level = 0, loop = null, shown = true, onClick, onDoubleClick } = props;
   // Read when something is opened or happens: a change of these alone reopens nothing.
   const latest = useRef(props);
   latest.current = props;
@@ -155,7 +157,7 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
     mpv?.setLoop(part ?? (loop === "all" ? loop : null));
     if (hlsVideo && part) return keepInLoop(hlsVideo, part);
   }, [mpv, hlsVideo, loop === "all", startS, endS]);
-  useVideoHole(box ?? slot, mpv && shown ? { player: mpv.player, radius: 0, z: 0 } : null);
+  useVideoHole(box ?? slot, mpv && shown ? { player: mpv.player, radius: 0, z: level } : null);
 
   // mpv draws the picture under the page, behind this box.
   if (kind !== "hls") return <div ref={setSlot} onClick={onClick} onDoubleClick={onDoubleClick} className="size-full" />;

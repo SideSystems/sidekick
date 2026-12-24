@@ -30,6 +30,7 @@ import { TimelinePreview } from "./TimelinePreview";
 import type { Storyboard } from "@/kick/unofficial/channelMedia";
 import { PlayerHelp } from "@/features/bigpicture/BigPictureHelp";
 import { ShazamMenu } from "./ShazamMenu";
+import type { HoleLevel } from "./videoHole";
 import { steppedVolume } from "./volumeStep";
 import {
   AudioEnhancerToggle,
@@ -55,6 +56,7 @@ export function VodPlayer({
   top,
   onMedia,
   native = false,
+  level,
   onRetry,
   resumeKey,
   leftLive = 0,
@@ -83,8 +85,10 @@ export function VodPlayer({
   top?: ReactNode;
   /** What plays, null while nothing does. */
   onMedia?(media: MediaPlayer | null): void;
-  /** mpv may play it, where there is one (Kick's recordings). */
+  /** mpv may play it, where there is one (Kick's recordings, clips). */
   native?: boolean;
+  /** Where it lies, for mpv's picture: in the page unless told otherwise. */
+  level?: HoleLevel;
   /** Looks up a fresh address before "Try again" opens the player once more; it arrives as `src`. */
   onRetry?(): Promise<unknown>;
   /** Remembers where the viewer stopped under this key and starts from there next time (recordings, not clips). */
@@ -281,6 +285,7 @@ export function VodPlayer({
           startAt={start}
           native={native && !withoutMpv}
           box={container}
+          level={level}
           onMedia={(next, element) => {
             // Broken, and another player takes its place: that one may break too before it gets anywhere.
             if (!next) goOn();

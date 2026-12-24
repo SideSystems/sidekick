@@ -13,10 +13,9 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread::JoinHandle;
 
-use regex::Regex;
 use serde::Serialize;
 
 use super::ffi::{self, libmpv, mpv_event_end_file, mpv_event_log_message, mpv_event_property, mpv_event_start_file, mpv_handle, Libmpv};
@@ -144,17 +143,11 @@ unsafe fn read_all(lib: &Libmpv, handle: *mut mpv_handle, state: &mut MpvState) 
     }
 }
 
-static URL_QUERY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b((?:https?|sidekick-hls)://[^\s?#"'<>]*)[?#][^\s"'<>]*"#)
-        .expect("valid regex")
-});
-
 /// An mpv log line made safe to keep: query strings and fragments of http(s) and `sidekick-hls` URLs dropped
 /// (scheme, host and path stay, which is what diagnosing needs; Kick's tokens live in the query), then the
 /// app's usual credential masking.
 pub fn redact_mpv_line(line: &str) -> String {
-    let line = URL_QUERY.replace_all(line, "${1}");
-    crate::diagnostics::redact(&line)
+    crate::diagnostics::redact(&crate::diagnostics::redact_urls(line))
 }
 
 /// How much mpv tells us. "info" rather than "warn": the hwdec choice and the stream/demuxer opening are logged at info,

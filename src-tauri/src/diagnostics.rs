@@ -31,6 +31,16 @@ static SECRET_FIELD: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid regex")
 });
 
+static URL_QUERY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\b((?:https?|sidekick-hls)://[^\s?#"'<>]*)[?#][^\s"'<>]*"#).expect("valid regex")
+});
+
+/// Drops the query and fragment of http(s) and `sidekick-hls` URLs, where Kick's tokens are. Scheme, host and path stay.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn redact_urls(text: &str) -> String {
+    URL_QUERY.replace_all(text, "${1}").into_owned()
+}
+
 /// Masks credentials in free text: bearer tokens, `key=value` pairs, JSON fields and headers.
 pub fn redact(text: &str) -> String {
     let text = BEARER.replace_all(text, "${1}[redacted]");

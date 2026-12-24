@@ -33,6 +33,8 @@ mod secrets;
 mod service_status;
 mod shazam;
 mod partners;
+#[cfg(target_os = "linux")]
+mod stderr_log;
 mod system_info;
 mod telemetry;
 mod twitch;
@@ -426,6 +428,12 @@ pub fn run() {
         })
         .setup(|app| {
             detailed_log::init(app.handle());
+            #[cfg(target_os = "linux")]
+            if detailed_log::at_start() {
+                if let Err(e) = stderr_log::start() {
+                    log::warn!("could not record stderr: {e}");
+                }
+            }
             // Decides the video backend here, on the main thread: the first main window may be built on another one.
             #[cfg(target_os = "linux")]
             let _ = native_player::backend::wants_transparent_window();
@@ -620,6 +628,8 @@ pub fn run() {
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
                 native_player::shutdown();
+                #[cfg(target_os = "linux")]
+                stderr_log::stop();
             }
         });
 }

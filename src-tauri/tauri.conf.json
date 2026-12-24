@@ -39,7 +39,7 @@
         "object-src": "'none'",
         "base-uri": "'none'",
         "form-action": "'none'",
-        "media-src": "'self' blob: https://kappalol.com https://*.kappalol.com",
+        "media-src": "'self' blob: https://d1ndex63qxojbr.cloudfront.net https://kappalol.com https://*.kappalol.com",
         "worker-src": "'self' blob:"
       },
       "devCsp": {
@@ -53,7 +53,7 @@
         "object-src": "'none'",
         "base-uri": "'none'",
         "form-action": "'none'",
-        "media-src": "'self' blob: https://kappalol.com https://*.kappalol.com",
+        "media-src": "'self' blob: https://d1ndex63qxojbr.cloudfront.net https://kappalol.com https://*.kappalol.com",
         "worker-src": "'self' blob:"
       }
     }

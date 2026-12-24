@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { useKickSession } from "@/features/auth/kickSession";
 import { useSession } from "@/features/auth/session";
 import { describeError } from "@/kick/errors";
+import type { Platform } from "@/lib/channelKey";
 import { logInfo } from "@/lib/logger";
 import { getMutedUsers, muteUser, unmuteUser, type MutedUser } from "@/kick/unofficial/silencedUsers";
 
@@ -57,8 +58,10 @@ export async function muteAccount(user: MutedUser): Promise<void> {
   }
 }
 
-/** Mutes a chatter from the keyboard; false when that cannot be done (no website session, or it is the viewer themselves). */
-export function muteChatter(user: MutedUser): boolean {
+/** Mutes a chatter from the keyboard; false when that cannot be done (not a Kick account, no website session, or it is the viewer themselves). */
+export function muteChatter(user: MutedUser, platform: Platform): boolean {
+  // The list is Kick's: a Twitch user's id there is somebody else.
+  if (platform !== "kick") return false;
   if (useKickSession.getState().status !== "connected") return false;
   if (useSession.getState().user?.name?.toLowerCase() === user.username.toLowerCase()) return false;
   void muteAccount(user).catch((error: unknown) => logInfo(`mute failed: ${describeError(error)}`));

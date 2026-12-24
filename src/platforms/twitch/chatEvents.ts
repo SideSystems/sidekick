@@ -11,7 +11,7 @@ export interface EventContext {
   badge(key: string): ChatBadge | null;
 }
 
-function emoteUrl(id: string): string {
+export function emoteUrl(id: string): string {
   return `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`;
 }
 

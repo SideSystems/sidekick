@@ -25,7 +25,7 @@ interface TwitchChat {
 /** The open Twitch chats by channel key, for the message box (it sends through the chat's own connection). */
 const useOpenChats = create<{ chats: Record<string, TwitchChat> }>(() => ({ chats: {} }));
 
-function badgeOf(badges: ReadonlyMap<string, Badge>, key: string): ChatBadge | null {
+export function badgeOf(badges: ReadonlyMap<string, Badge>, key: string): ChatBadge | null {
   const badge = badges.get(key);
   return badge ? { name: badge.title, imageUrl: badge.url } : null;
 }

@@ -112,7 +112,7 @@ export function UserCard({
         : getChannelUser(slug, username),
     staleTime: 60_000,
   });
-  const decor = useChatterDecor(user.data?.id ?? -1);
+  const decor = useChatterDecor(user.data?.id ?? -1, twitch ? "twitch" : "kick");
   const moderation = useModeration(slug);
   const channelId = useWebChannel(slug).data?.channelId ?? null;
   const lower = username.toLowerCase();

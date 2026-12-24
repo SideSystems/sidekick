@@ -32,7 +32,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "
 /**
  * A past broadcast: the player sized like the live view, details under it,
  * and the channel's other recordings on the right where chat would be. `slug` is a channel key: a Twitch recording plays here too,
- * without chat replay and clipping (shortcut: Twitch's chat replay is its own GQL, add it if asked).
+ * without clipping.
  */
 export function VideoPage({ slug, id }: { slug: string; id: string }) {
   const videos = useChannelVideos(slug);
@@ -41,7 +41,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
   const session = useKickSession((s) => s.status);
   const [now] = useState(Date.now);
   const [media, setMedia] = useState<MediaPlayer | null>(null);
-  const [tab, setTab] = useState<"chat" | "videos">(kick ? "chat" : "videos");
+  const [tab, setTab] = useState<"chat" | "videos">("chat");
   const theater = useUi((s) => (s.theater || s.immersive) && !s.bigPicture);
   const { style: chatStyle, dragging, grip, below } = useChatResize({ theater, infoRow: 132 });
   // Theatre hides the top bar, so the side header is the window's handle and carries its buttons (not in fullscreen).
@@ -192,7 +192,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
             className={cn("flex items-center justify-between gap-2 px-3", framelessControls ? "h-12 shrink-0" : "pt-3 pb-2")}
           >
             <div role="tablist" className="flex gap-1">
-              {(kick ? (["chat", "videos"] as const) : (["videos"] as const)).map((id) => (
+              {(["chat", "videos"] as const).map((id) => (
                 <button
                   key={id}
                   type="button"
@@ -217,8 +217,8 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
               )}
             </div>
           </div>
-          {tab === "chat" && kick && (
-            <VodChat slug={slug} userId={identity?.userId ?? null} startedAt={video?.startedAt ?? null} media={media} />
+          {tab === "chat" && (
+            <VodChat slug={slug} userId={identity?.userId ?? null} videoId={id} startedAt={video?.startedAt ?? null} media={media} />
           )}
           <ul className={cn("min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2", tab === "chat" ? "hidden" : "flex")}>
             {videos.data

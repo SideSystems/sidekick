@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { paintToStyle, parseBadge, rgba } from "./sevenTvCosmetics";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchSevenTvCosmetics, paintToStyle, parseBadge, rgba } from "./sevenTvCosmetics";
 
 describe("7TV cosmetics", () => {
   it("unpacks RGBA ints", () => {
@@ -35,5 +35,24 @@ describe("7TV cosmetics", () => {
       tooltip: "7TV Subscriber",
     });
     expect(parseBadge({ id: "b", tooltip: "x", host: { url: "//evil.example/b" } })).toBeNull();
+  });
+});
+
+describe("fetchSevenTvCosmetics", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("looks the same id up on the platform it belongs to", async () => {
+    const item = (alias: string) => ({ personalEmoteSet: { emotes: { items: [{ alias, emote: { id: "e1" } }] } } });
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json({ data: { users: { u0: item("kickOne"), u1: item("twitchOne") } } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const found = await fetchSevenTvCosmetics(["42", "twitch:42", "twitch:x"]);
+    const { query } = JSON.parse(fetch.mock.calls[0]![1].body as string) as { query: string };
+    expect(query).toContain('u0: userByConnection(platform: KICK, platformId: "42")');
+    expect(query).toContain('u1: userByConnection(platform: TWITCH, platformId: "42")');
+    expect(query).not.toContain("u2:");
+    expect(found.get("42")?.personal[0]?.name).toBe("kickOne");
+    expect(found.get("twitch:42")?.personal[0]?.name).toBe("twitchOne");
   });
 });

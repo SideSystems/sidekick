@@ -230,11 +230,37 @@ fn a_stopped_players_core_is_silent_and_goes_to_the_next_player() {
     std::fs::remove_file(file).ok();
 }
 
+/// The CDN may refuse the segments of a part Twitch muted. `SIDEKICK_TEST_MUTED_AT`: the second it starts at.
+#[test]
+#[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
+fn plays_through_a_muted_part_of_a_real_recording() {
+    let raw = std::env::var("SIDEKICK_TEST_RECORDING").expect("SIDEKICK_TEST_RECORDING");
+    let at: f64 = std::env::var("SIDEKICK_TEST_MUTED_AT").expect("SIDEKICK_TEST_MUTED_AT").parse().unwrap();
+    let url = file_source::allowed_file_url(&raw).expect("a recording");
+    let variants = tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
+
+    record_events();
+    let core = silent_core();
+    lock(&PLAYERS).take(918, || Ok(core.clone())).unwrap();
+    attach(&core, 918);
+    let id = file_session(918, None);
+    lock(&PLAYBACK).insert(918, Playback::File(FilePlayback { id, start_s: at - 8.0, ..file_playback(&raw, None) }));
+    file_found(918, id, Ok(variants));
+    let time = || sent(918, STATE).last().and_then(|s| s["timePos"].as_f64()).unwrap_or(0.0);
+    let t = Instant::now();
+    wait_for(50, &|| time() > at + 12.0 || !sent(918, FAILED).is_empty());
+    eprintln!("at {} s after {:?}, failed: {}", time() - at, t.elapsed(), !sent(918, FAILED).is_empty());
+
+    stop_player(918).unwrap();
+    lock(&PLAYERS).clear_window(0);
+    core.shutdown();
+}
+
 #[test]
 #[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
 fn opens_a_real_recording() {
     let raw = std::env::var("SIDEKICK_TEST_RECORDING").expect("SIDEKICK_TEST_RECORDING");
-    let url = file_source::allowed_file_url(&raw).expect("a Kick recording");
+    let url = file_source::allowed_file_url(&raw).expect("a recording");
     let variants = tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
     eprintln!("variants: {:?}", variants.iter().map(|v| &v.name).collect::<Vec<_>>());
     assert!(variants.len() > 1);

@@ -1,4 +1,4 @@
-//! Finite media (Kick recordings, Kick and Twitch clips), which mpv opens by itself: it needs no loader, only the address of one variant.
+//! Finite media (recordings and clips from Kick and Twitch), which mpv opens by itself: it needs no loader, only the address of one variant.
 //! Which addresses are allowed, which variant to take, what mpv has to be told before it loads one, and what a file's
 //! state means. `player/file.rs` puts it to work. URLs are never logged: they are signed.
 
@@ -26,10 +26,11 @@ const CA_FILES: [&str; 3] = [
 const KICK_CLIP_HOST: &str = "clips.kick.com";
 const TWITCH_CLIP_HOST: &str = "d1ndex63qxojbr.cloudfront.net";
 
-/// `raw` if it is a clip, or a Kick recording's playlist: the signed manifest, or one in the recordings' folder on Kick's
-/// CDN.
+/// `raw` if it is a clip, a Twitch recording's master playlist, or a Kick recording's playlist: the signed manifest, or one
+/// in the recordings' folder on Kick's CDN.
 pub fn allowed_file_url(raw: &str) -> Option<Url> {
-    if let Some(url) = Url::parse(raw).ok().filter(|url| crate::kick::is_signed_recording(url) || is_clip(url)) {
+    let known = |url: &Url| crate::kick::is_signed_recording(url) || is_clip(url) || crate::twitch::is_vod_master(url);
+    if let Some(url) = Url::parse(raw).ok().filter(known) {
         return Some(url);
     }
     // That one allows live playlists too.
@@ -106,7 +107,7 @@ pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str
         // whitelist below.
         ("demuxer", "lavf".into()),
         // No full guarantee: a redirect from https to http is followed all the same, and no option of mpv's stops that.
-        // Accepted, since only Kick's CDN could send one.
+        // Accepted, since only Kick's or Twitch's CDN could send one.
         ("demuxer-lavf-o", "protocol_whitelist=[https,tls,tcp,crypto]".into()),
     ];
     if let Some(path) = ca_file {
@@ -254,6 +255,18 @@ mod tests {
             "https://user@clips.kick.com/a/playlist.m3u8",
             "https://clips.kick.com/a/clip.exe",
             "https://other.cloudfront.net/nauth/x/index.mp4",
+        ] {
+            assert!(allowed_file_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn twitch_recordings_are_opened() {
+        assert!(allowed_file_url("https://usher.ttvnw.net/vod/2955846074.m3u8?sig=a&token=b").is_some());
+        for bad in [
+            "https://usher.ttvnw.net/vod/../x.m3u8",
+            "https://usher.ttvnw.net/api/channel/hls/x.m3u8",
+            "http://usher.ttvnw.net/vod/2955846074.m3u8?sig=a&token=b",
         ] {
             assert!(allowed_file_url(bad).is_none(), "{bad}");
         }

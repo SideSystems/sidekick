@@ -300,7 +300,7 @@ const VOD_HOST_SUFFIXES: [&str; 3] = [".cloudfront.net", ".ttvnw.net", ".twitch.
 static VOD_HOSTS: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 /// `https://usher.ttvnw.net/vod/<digits>.m3u8`.
-fn is_vod_master(url: &reqwest::Url) -> bool {
+pub(crate) fn is_vod_master(url: &reqwest::Url) -> bool {
     let id = url.path().strip_prefix("/vod/").and_then(|rest| rest.strip_suffix(".m3u8"));
     url.scheme() == "https" && url.host_str() == Some(USHER_HOST) && id.is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
 }

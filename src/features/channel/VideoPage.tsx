@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/cn";
 import { formatDuration, formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
+import type { MediaPlayer } from "@/features/player/mediaPlayer";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { openClipCreator } from "@/features/clips/clipEditorStore";
 import { useKickSession } from "@/features/auth/kickSession";
@@ -39,7 +40,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
   const kick = isKickKey(slug);
   const session = useKickSession((s) => s.status);
   const [now] = useState(Date.now);
-  const [playerVideo, setPlayerVideo] = useState<HTMLVideoElement | null>(null);
+  const [media, setMedia] = useState<MediaPlayer | null>(null);
   const [tab, setTab] = useState<"chat" | "videos">(kick ? "chat" : "videos");
   const theater = useUi((s) => (s.theater || s.immersive) && !s.bigPicture);
   const { style: chatStyle, dragging, grip, below } = useChatResize({ theater, infoRow: 132 });
@@ -100,7 +101,9 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
       <div className="relative min-h-0 min-w-0 flex-1 [--video-w:min(100cqw,calc((100cqh-var(--info-row))*16/9))] [container-type:size]">
         <div className={cn("absolute inset-0 [scrollbar-width:none]", theater ? "overflow-hidden" : "overflow-y-auto")}>
           <div className="flex flex-col items-center gap-4">
+            {/* On the way to the video: see-through while mpv draws under the page; its rounding is the video's (videoHole.ts). */}
             <div
+              data-hole-path
               onContextMenu={onContextMenu}
               className={cn(
                 "overflow-hidden bg-black",
@@ -119,7 +122,9 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
                   duckable
                   startAt={startAt}
                   title={video.title}
-                  onVideo={setPlayerVideo}
+                  onMedia={setMedia}
+                  native={kick}
+                  onRetry={source.refresh}
                   onClip={
                     kick && session === "connected" && video.startedAt !== null
                       ? (at, duration) =>
@@ -213,7 +218,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
             </div>
           </div>
           {tab === "chat" && kick && (
-            <VodChat slug={slug} userId={identity?.userId ?? null} startedAt={video?.startedAt ?? null} video={playerVideo} />
+            <VodChat slug={slug} userId={identity?.userId ?? null} startedAt={video?.startedAt ?? null} media={media} />
           )}
           <ul className={cn("min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2", tab === "chat" ? "hidden" : "flex")}>
             {videos.data

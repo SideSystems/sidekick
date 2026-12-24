@@ -1,4 +1,4 @@
-import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getClip,
   getChannelClips,
@@ -48,9 +48,16 @@ export function useChannelVideos(slug: string, enabled = true) {
   });
 }
 
+/** Asks again whatever is cached (a query's `refetch`), and is done when the page has the answer, not only the cache. */
+export async function askAgain(refetch: () => Promise<unknown>): Promise<void> {
+  await refetch();
+  await new Promise<void>((resolve) => notifyManager.schedule(resolve));
+}
+
 /**
  * Where a past broadcast plays from: the listed source, or one /playback lookup by its recording id. On Twitch (`slug` a Twitch key)
- * a fresh Usher master; `forbidden` says why Twitch won't play it (sub-only), "" when it doesn't say.
+ * a fresh Usher master; `forbidden` says why Twitch won't play it (sub-only), "" when it doesn't say. `refresh` looks a signed
+ * address up again, for when it ran out; the others stay as they are.
  */
 export function useVideoSource(video: ChannelVideo | undefined, slug: string) {
   const twitch = parseChannelKey(slug).platform === "twitch";
@@ -77,9 +84,17 @@ export function useVideoSource(video: ChannelVideo | undefined, slug: string) {
       error: twitchLookup.error,
       missing: !!answer && "forbidden" in answer,
       forbidden: answer && "forbidden" in answer ? answer.forbidden : null,
+      refresh: (): Promise<unknown> => Promise.resolve(),
     };
   }
-  return { src: video?.sourceUrl ?? lookup.data ?? null, error: lookup.error, missing: lookup.isSuccess && !lookup.data, forbidden: null };
+  return {
+    src: video?.sourceUrl ?? lookup.data ?? null,
+    // A failed refresh leaves the old address, and the player with its "Try again" on the page.
+    error: lookup.data ? null : lookup.error,
+    missing: lookup.isSuccess && !lookup.data,
+    forbidden: null,
+    refresh: (): Promise<unknown> => (recordingId === null ? Promise.resolve() : askAgain(lookup.refetch)),
+  };
 }
 
 /** Kick's seek previews of a recording; recordings listed without a web.kick.com id have none. */

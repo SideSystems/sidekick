@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { platform } from "@/lib/platform";
 import { useSettings } from "@/features/settings/settings";
 import { frontPlayerNode } from "@/features/player/miniPlayer";
+import { holeClipPath, shownHoles } from "@/features/player/videoHole";
 import { boltPath, type Point } from "./boltPath";
 
 /** Height of the title bar band (sidebar top and toolbar, both h-14). */
@@ -137,17 +138,19 @@ export function Bolts({ bolts }: { bolts: Bolt[] }) {
 }
 
 /**
- * The stream (the channel page's player or the mini player, wherever its node is) cut out of the lightning, so a bolt passes
- * behind it: a clip-path of the window with the player's box as a hole. Null when nothing plays.
+ * The stream (the channel page's player or the mini player, wherever its node is) and whatever else mpv plays, cut out of the
+ * lightning, so a bolt passes behind them: a clip-path of the window with the players' boxes as holes. Null when nothing plays.
  */
 function playerHole(): string | null {
+  const holes = shownHoles();
   const node = frontPlayerNode();
-  if (!node?.isConnected) return null;
-  const p = node.getBoundingClientRect();
-  if (p.width === 0) return null;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  return `path(evenodd, "M0 0H${w}V${h}H0Z M${p.left} ${p.top}H${p.right}V${p.bottom}H${p.left}Z")`;
+  if (node?.isConnected) {
+    const p = node.getBoundingClientRect();
+    const rect = { x: p.left, y: p.top, w: p.width, h: p.height };
+    holes.push({ rect, radius: 0, clip: rect });
+  }
+  const path = holeClipPath({ w: window.innerWidth, h: window.innerHeight }, holes);
+  return path === "none" ? null : path;
 }
 
 /** A bolt somewhere in the window: down through Home's sky when it is in view (40% of the time otherwise), else along the bar. */

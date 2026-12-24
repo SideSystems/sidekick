@@ -3,6 +3,7 @@ import type { MediaEvent, MediaPlayer } from "./mediaPlayer";
 import type { NativeAudioShape } from "./mpvEngine";
 import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
 import type { Quality, QualityPreference } from "./playbackEngine";
+import { END_MARGIN_SECONDS } from "./resumePosition";
 
 export type VideoFit = Settings["videoFit"];
 
@@ -220,6 +221,11 @@ export class MpvMedia implements MediaPlayer {
 
   private reachEnd(): void {
     if (this.atEnd || this.dead) return;
+    // mpv also calls it the end when the connection is lost for good. Playing on would start over and lose the spot.
+    if (this.time < this.length - END_MARGIN_SECONDS) {
+      this.fail();
+      return;
+    }
     this.atEnd = true;
     if (!this.isPaused) {
       this.isPaused = true;

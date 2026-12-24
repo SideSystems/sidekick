@@ -368,7 +368,7 @@ describe("MpvMedia playback", () => {
 
 describe("MpvMedia at the end", () => {
   it("fires ended for the event alone", async () => {
-    const { media, handle, events } = await playing();
+    const { media, handle, events } = await playing(999);
     handle.emit("ended");
     expect(events).toEqual(["pause", "ended"]);
     expect(media.paused).toBe(true);
@@ -394,6 +394,15 @@ describe("MpvMedia at the end", () => {
     expect(sent("set")).toEqual([{ paused: false }]);
     report(end);
     expect(events.filter((e) => e === "ended")).toHaveLength(2);
+  });
+
+  it("takes an end long before the end for a lost connection, and keeps the spot", async () => {
+    const { media, handle, events, report } = await playing(600);
+    report({ timePos: 601, eofReached: true, paused: true });
+    handle.emit("ended");
+    expect(events.filter((e) => e !== "progress")).toEqual(["timeupdate", "error"]);
+    await media.play();
+    expect(media.currentTime).toBe(601);
   });
 
   it("plays from the start again", async () => {

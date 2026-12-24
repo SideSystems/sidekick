@@ -19,6 +19,7 @@ import { useChannelVideos, useLiveRecording } from "./channelMediaQueries";
 import { PlayerTopBar } from "@/features/bigpicture/PlayerTopBar";
 import { resolveChannelIdentity } from "@/features/library/library";
 import { requestRewind } from "@/features/player/playbackStats";
+import type { MediaPlayer } from "@/features/player/mediaPlayer";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { t } from "@/i18n";
 import { countClip } from "@/features/wrapped/activity";
@@ -116,26 +117,26 @@ export type ClipEndTarget = { video: number; at: number | null } | { rewind: num
 export function ClipEnd({
   clip,
   channelSlug,
-  video,
+  media,
   onOpen,
 }: {
   clip: ChannelClip;
   channelSlug: string;
-  video: HTMLVideoElement | null;
+  media: MediaPlayer | null;
   onOpen(target: ClipEndTarget): void;
 }) {
   const [ended, setEnded] = useState(false);
   useEffect(() => {
-    if (!video) return;
+    if (!media) return;
     const onEnded = () => setEnded(true);
     const onPlay = () => setEnded(false);
-    video.addEventListener("ended", onEnded);
-    video.addEventListener("play", onPlay);
+    media.addEventListener("ended", onEnded);
+    media.addEventListener("play", onPlay);
     return () => {
-      video.removeEventListener("ended", onEnded);
-      video.removeEventListener("play", onPlay);
+      media.removeEventListener("ended", onEnded);
+      media.removeEventListener("play", onPlay);
     };
-  }, [video]);
+  }, [media]);
   const streamer = useIdentity(channelSlug);
   const streamerName = streamer?.name ?? clip.channel ?? channelSlug;
   const live = useLiveNow(channelSlug);
@@ -248,7 +249,7 @@ export function ClipEnd({
       )}
       <button
         type="button"
-        onClick={() => video && void video.play()}
+        onClick={() => media && void media.play()}
         className="clip-end-rise group flex items-center gap-2 rounded-full px-4 py-2 text-[0.8125rem] font-medium text-mist transition-colors duration-150 hover:bg-white/[0.06] hover:text-paper"
         style={{ animationDelay: past && live ? "380ms" : "300ms" }}
       >
@@ -288,7 +289,7 @@ export function ClipModal({
     if (channelSlug) countClip(channelSlug);
   }, [clip.id, channelSlug]);
 
-  const [playerVideo, setPlayerVideo] = useState<HTMLVideoElement | null>(null);
+  const [media, setMedia] = useState<MediaPlayer | null>(null);
   const [, navigate] = useLocation();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -348,7 +349,7 @@ export function ClipModal({
             <ClipEnd
               clip={clip}
               channelSlug={channelSlug}
-              video={playerVideo}
+              media={media}
               onOpen={(target) => {
                 onClose();
                 if (target && "rewind" in target) requestRewind(channelSlug, target.rewind);
@@ -362,7 +363,7 @@ export function ClipModal({
             <VodPlayer
               src={source}
               title={clip.title}
-              onVideo={setPlayerVideo}
+              onMedia={setMedia}
               ownSound
               top={
                 <PlayerTopBar

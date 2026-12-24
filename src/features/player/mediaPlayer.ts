@@ -30,5 +30,15 @@ export interface MediaPlayer {
   removeEventListener(type: MediaEvent, cb: () => void): void;
 }
 
+/**
+ * Moves by `step` seconds within the recording. While it opens, its length is unknown and only the start is a limit; a `<video>`
+ * says 0 then instead of where it is going to start, so there is nothing to step from.
+ */
+export function seekBy(media: MediaPlayer, step: number): void {
+  const { currentTime, duration } = media;
+  if (Number.isNaN(duration) && currentTime === 0) return;
+  media.currentTime = Math.max(0, Math.min(duration || Infinity, currentTime + step));
+}
+
 // Checked by the compiler only.
 void ((v: HTMLVideoElement): MediaPlayer => v);

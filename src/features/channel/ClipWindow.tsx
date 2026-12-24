@@ -10,6 +10,7 @@ import { Avatar } from "@/components/Avatar";
 import { openChannelInMainWindow } from "@/app/openInApp";
 import { startClipDownload, type ClipFormat } from "@/features/clips/ClipDownloadToast";
 import { resolveChannelIdentity } from "@/features/library/library";
+import type { MediaPlayer } from "@/features/player/mediaPlayer";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { describeError } from "@/kick/errors";
 import { clipQuery } from "./channelMediaQueries";
@@ -47,7 +48,7 @@ function useIdentity(slug: string | null) {
 export function ClipWindow({ id: first }: { id: string }) {
   const [id, setId] = useState(first);
   const [panel, setPanel] = useState(false);
-  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const [media, setMedia] = useState<MediaPlayer | null>(null);
   const clip = useQuery(clipQuery(id));
   const data = clip.data ?? null;
   const channelSlug = data ? clipChannelKey(data) : null;
@@ -82,7 +83,7 @@ export function ClipWindow({ id: first }: { id: string }) {
             key={id}
             clip={data}
             channelSlug={channelSlug}
-            video={video}
+            media={media}
             onOpen={(target) => void openChannelInMainWindow(channelSlug, target ?? undefined).then((opened) => opened && closeWindow())}
           />
         )}
@@ -91,7 +92,7 @@ export function ClipWindow({ id: first }: { id: string }) {
             key={id}
             src={data.sourceUrl}
             title={data.title}
-            onVideo={setVideo}
+            onMedia={setMedia}
             ownSound
             overlay={bar}
             aboveSeek={data.creator ? <CreatorPill name={data.creator} creatorKey={clipCreatorKey(data)} /> : undefined}

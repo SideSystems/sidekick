@@ -1,7 +1,8 @@
 const KEY = "vod-resume";
 const MAX_ENTRIES = 200;
 const MIN_SECONDS = 10;
-const END_MARGIN_SECONDS = 30;
+/** This close to the end a recording counts as watched. */
+export const END_MARGIN_SECONDS = 30;
 
 type Entries = Record<string, number>;
 

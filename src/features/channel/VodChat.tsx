@@ -9,6 +9,7 @@ import { useEmoteTooltip } from "@/features/emotes/EmoteImage";
 import { EmoteCatalogContext, useEmoteCatalog } from "@/features/emotes/useEmoteCatalog";
 import { useWebChannel } from "./useWebChannel";
 import { useVodChat } from "./useVodChat";
+import type { MediaPlayer } from "@/features/player/mediaPlayer";
 import { videoClock, type ReplayClock } from "@/features/player/replayClock";
 import type { SubscriberBadge } from "@/kick/subscriberBadges";
 import { t } from "@/i18n";
@@ -23,16 +24,17 @@ export function VodChat({
   slug,
   userId,
   startedAt,
-  video,
+  media,
 }: {
   slug: string;
   userId: number | null;
   startedAt: number | null;
-  video: HTMLVideoElement | null;
+  /** What plays the recording. */
+  media: MediaPlayer | null;
 }) {
   const web = useWebChannel(slug).data;
-  const wallAt = useMemo(() => (startedAt === null || !video ? null : () => startedAt + video.currentTime * 1000), [startedAt, video]);
-  const clock = useMemo(() => (video ? videoClock(video) : null), [video]);
+  const wallAt = useMemo(() => (startedAt === null || !media ? null : () => startedAt + media.currentTime * 1000), [startedAt, media]);
+  const clock = useMemo(() => (media ? videoClock(media) : null), [media]);
   const catalog = useEmoteCatalog(slug, userId);
 
   return (
@@ -65,7 +67,7 @@ export function ReplayChat({
   canMention?: boolean;
   channelId: number | undefined;
   wallAt: (() => number | null) | null;
-  /** What the replay follows: the recording's <video>, or the live player's engine clock. */
+  /** What the replay follows: the recording's player, or the live player's engine clock. */
   clock: ReplayClock | null;
   empty: string;
 }) {

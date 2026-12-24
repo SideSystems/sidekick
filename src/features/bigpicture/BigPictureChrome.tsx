@@ -202,7 +202,12 @@ function placeOf(el: Element | null): Place {
   if (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)) return el.closest('[data-bp-zone="chat"]') ? "typing" : "page";
   if (el.closest('[role="dialog"]')) return "dialog";
   if (el.closest('[data-bp-zone="chat"]')) return "chat";
-  if (el.closest("[data-player-controls], [data-player-top], [data-player-timeline]") || el.querySelector(":scope > video, video"))
+  // The player's own box holds no <video> when mpv plays in it.
+  if (
+    el.closest("[data-player-controls], [data-player-top], [data-player-timeline]") ||
+    el.matches("[data-bp-own-arrows]") ||
+    el.querySelector(":scope > video, video")
+  )
     return "player";
   if (el.closest('[aria-label="Spotlight"]')) return "hero";
   if (el.closest("main a[href], main [data-bp-round]")) return "tile";

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { useAudioEnhancer } from "./audioEnhancer";
 import { hotkeyPressed } from "@/app/hotkeys";
 import { useUi } from "@/app/ui";
 import { playerVerticalNav, seekSeconds } from "@/features/bigpicture/playerNav";
@@ -15,9 +14,13 @@ import { formatDuration } from "@/lib/format";
 import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
-import { resumePosition, savePosition } from "./resumePosition";
+import { resumePosition } from "./resumePosition";
+import { followResume } from "./resumeSaver";
+import { retryPlayback } from "./retryPlayback";
+import { keepScreenOn } from "./screenLock";
 import type { Quality, QualityPreference } from "./hlsEngine";
-import { loadHlsMedia } from "./hlsMedia";
+import { seekBy, type MediaPlayer } from "./mediaPlayer";
+import { MediaView, type MediaViewHandle } from "./MediaView";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { BigPictureSong } from "@/features/bigpicture/BigPictureSong";
 import { useNowPlayingDemo } from "@/features/integrations/nowPlayingDemo";
@@ -32,7 +35,6 @@ import {
   QualityMenu,
   SpeedMenu,
   TheaterToggle,
-  useVideoFitClass,
   VideoFitToggle,
   VolumeControl,
   type OwnVolume,
@@ -43,15 +45,16 @@ const CONTROLS_IDLE_MS = 2_500;
 const SEEK_STEP_S = 10;
 
 /**
- * Player for recordings and clips (HLS from Kick's VOD and clip hosts): seek
- * bar, time, quality, volume, picture in picture and fullscreen. Volume and
- * quality preference are shared with the live player.
+ * Player for recordings and clips (HLS from Kick's VOD and clip hosts), in mpv or a `<video>` (MediaView): seek bar, time,
+ * quality, volume, picture in picture and fullscreen. Volume and quality preference are shared with the live player.
  */
 export function VodPlayer({
   src,
   title,
   top,
-  onVideo,
+  onMedia,
+  native = false,
+  onRetry,
   resumeKey,
   leftLive = 0,
   startAt,
@@ -77,7 +80,12 @@ export function VodPlayer({
   src: string;
   title: string;
   top?: ReactNode;
-  onVideo?(video: HTMLVideoElement | null): void;
+  /** What plays, null while nothing does. */
+  onMedia?(media: MediaPlayer | null): void;
+  /** mpv may play it, where there is one (Kick's recordings). */
+  native?: boolean;
+  /** Looks up a fresh address before "Try again" opens the player once more; it arrives as `src`. */
+  onRetry?(): Promise<unknown>;
   /** Remembers where the viewer stopped under this key and starts from there next time (recordings, not clips). */
   resumeKey?: string;
   /** Seconds in where the viewer left the live stream: the start of a recording not opened before. Read once. */
@@ -96,12 +104,13 @@ export function VodPlayer({
   const ducked = usePlaybackStats((s) => s.ducked) && duckable;
   const silenced = usePlaybackStats((s) => s.silenced);
   const setSound = (v: number, m: boolean) => (ownSound ? setOwn({ volume: v, muted: m }) : updateSettings({ volume: v, muted: m }));
-  const fitClass = useVideoFitClass();
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const [media, setMedia] = useState<MediaPlayer | null>(null);
+  /** `media` when it is a `<video>`, for what only one can do; null with mpv. */
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
-  useEffect(() => onVideo?.(video), [video, onVideo]);
-  useAudioEnhancer(video);
-  const loaded = useRef<ReturnType<typeof loadHlsMedia> | null>(null);
+  const inMpv = media !== null && video === null;
+  useEffect(() => onMedia?.(media), [media, onMedia]);
+  const view = useRef<MediaViewHandle>(null);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [speed, setSpeed] = useState(1);
@@ -109,9 +118,20 @@ export function VodPlayer({
   const [waiting, setWaiting] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [leftLiveOnce] = useState(leftLive);
-  /** Where playback picked up, marked on the seek bar; 0 for none. */
-  const [resumedAt, setResumedAt] = useState(0);
+  /** A fresh address is on its way: nothing plays until then. */
+  const [retrying, setRetrying] = useState(false);
+  /** Where the source is opened. */
+  const [start, setStart] = useState(() => startAt ?? (resumeKey ? resumePosition(resumeKey, leftLive) : 0));
+  /** A recording opened again goes on where it was. A `<video>` says 0 until it has got there. */
+  const goOn = () => {
+    if (resumeKey) setStart(media?.currentTime || start);
+  };
+  const [openedSrc, setOpenedSrc] = useState(src);
+  if (src !== openedSrc) {
+    setOpenedSrc(src);
+    setFailed(false);
+    goOn();
+  }
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -123,90 +143,57 @@ export function VodPlayer({
   const osdId = useRef(0);
   const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  useEffect(() => {
-    if (!video) return;
-    setFailed(false);
-    const start = startAt ?? (resumeKey ? resumePosition(resumeKey, leftLiveOnce) : 0);
-    setResumedAt(startAt === undefined ? start : 0);
-    const media = loadHlsMedia(video, {
-      src,
-      startAt: start,
-      onQualities: setQualities,
-      onLevel: setPlayingLevel,
-      onFailed: () => setFailed(true),
-    });
-    loaded.current = media;
-    return () => {
-      media.destroy();
-      loaded.current = null;
-      setQualities([]);
-    };
-  }, [video, src, attempt, resumeKey, startAt, leftLiveOnce]);
-
-  // Saved every ~5 s while playing, and on pause and leaving. Not before the video has really started, so the saved spot is not overwritten by 0.
-  useEffect(() => {
-    if (!video || !resumeKey) return;
-    let last = 0;
-    const save = () => {
-      if (video.readyState >= 1 && video.currentTime > 0) savePosition(resumeKey, video.currentTime, video.duration);
-    };
-    const onTime = () => {
-      if (Date.now() - last < 5_000) return;
-      last = Date.now();
-      save();
-    };
-    video.addEventListener("timeupdate", onTime);
-    video.addEventListener("pause", save);
-    window.addEventListener("beforeunload", save);
-    return () => {
-      save();
-      video.removeEventListener("timeupdate", onTime);
-      video.removeEventListener("pause", save);
-      window.removeEventListener("beforeunload", save);
-    };
-  }, [video, resumeKey]);
+  useEffect(() => (media && resumeKey ? followResume(media, resumeKey) : undefined), [media, resumeKey]);
 
   // Re-applied after each (re)load of the source, which can reset the rate.
   useEffect(() => {
-    if (!video) return;
-    video.playbackRate = speed;
-    video.addEventListener("loadedmetadata", () => (video.playbackRate = speed), { once: true });
-  }, [video, speed, src, attempt]);
+    if (!media) return;
+    const apply = () => {
+      media.playbackRate = speed;
+    };
+    apply();
+    media.addEventListener("loadedmetadata", apply);
+    return () => media.removeEventListener("loadedmetadata", apply);
+  }, [media, speed]);
 
   useEffect(() => {
-    if (!video) return;
-    video.volume = volume;
-    video.muted = muted || ducked || silenced;
-  }, [video, volume, muted, ducked, silenced]);
+    if (!media) return;
+    media.volume = volume;
+    media.muted = muted || ducked || silenced;
+  }, [media, volume, muted, ducked, silenced]);
 
   useEffect(() => {
-    if (!video) return;
+    if (!media) return;
+    setPaused(media.paused);
+    setWaiting(media.readyState < 3);
     const onPlay = () => setPaused(false);
     const onPause = () => setPaused(true);
     const onWaiting = () => setWaiting(true);
     const onPlaying = () => setWaiting(false);
-    video.addEventListener("play", onPlay);
-    video.addEventListener("pause", onPause);
-    video.addEventListener("waiting", onWaiting);
-    video.addEventListener("playing", onPlaying);
-    video.addEventListener("canplay", onPlaying);
+    media.addEventListener("play", onPlay);
+    media.addEventListener("pause", onPause);
+    media.addEventListener("waiting", onWaiting);
+    media.addEventListener("playing", onPlaying);
+    media.addEventListener("canplay", onPlaying);
     return () => {
-      video.removeEventListener("play", onPlay);
-      video.removeEventListener("pause", onPause);
-      video.removeEventListener("waiting", onWaiting);
-      video.removeEventListener("playing", onPlaying);
-      video.removeEventListener("canplay", onPlaying);
+      media.removeEventListener("play", onPlay);
+      media.removeEventListener("pause", onPause);
+      media.removeEventListener("waiting", onWaiting);
+      media.removeEventListener("playing", onPlaying);
+      media.removeEventListener("canplay", onPlaying);
     };
-  }, [video]);
+  }, [media]);
+
+  useEffect(() => (inMpv && !paused && !failed ? keepScreenOn() : undefined), [inMpv, paused, failed]);
 
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === containerRef.current);
+    const onChange = () => setFullscreen(container !== null && document.fullscreenElement === container);
     document.addEventListener("fullscreenchange", onChange);
     return () => {
       document.removeEventListener("fullscreenchange", onChange);
-      clearTimeout(idleTimer.current);
     };
-  }, []);
+  }, [container]);
+  useEffect(() => () => clearTimeout(idleTimer.current), []);
 
   const wasFullscreen = useRef(false);
   useEffect(() => {
@@ -215,25 +202,33 @@ export function VodPlayer({
   }, [fullscreen]);
 
   const toggleFullscreen = () => {
-    const container = containerRef.current;
     if (container) void (fullscreen ? exitVideoFullscreen() : enterVideoFullscreen(container));
   };
   const togglePlay = () => {
-    if (!video) return;
-    if (video.paused) void video.play().catch(() => undefined);
-    else video.pause();
+    if (!media) return;
+    if (media.paused) void media.play().catch(() => undefined);
+    else media.pause();
+  };
+  const tryAgain = () => {
+    goOn();
+    setFailed(false);
+    setRetrying(true);
+    void retryPlayback(onRetry, () => {
+      setRetrying(false);
+      setAttempt((n) => n + 1);
+    });
   };
   const revealControls = () => {
     setControlsVisible(true);
     clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_IDLE_MS);
   };
-  const choose = (value: QualityPreference) => loaded.current?.setPreference(value);
+  const choose = (value: QualityPreference) => view.current?.setPreference(value);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (playerVerticalNav(event, containerRef.current)) return;
+    if (playerVerticalNav(event, container)) return;
     // Big Picture: Ctrl + arrows is volume (up, down) and time (left, right) wherever the focus is in the player.
-    if (bigPicture && video && !event.defaultPrevented && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+    if (bigPicture && media && !event.defaultPrevented && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
         const next = steppedVolume(muted ? 0 : volume, event.key === "ArrowUp" ? 1 : -1);
@@ -245,16 +240,14 @@ export function VodPlayer({
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         const seconds = seekSeconds(event, SEEK_STEP_S);
-        video.currentTime = Math.max(
-          0,
-          Math.min(video.duration || 0, video.currentTime + (event.key === "ArrowRight" ? seconds : -seconds)),
-        );
-        setOsd({ id: ++osdId.current, kind: "seek", seconds: event.key === "ArrowRight" ? seconds : -seconds });
+        const step = event.key === "ArrowRight" ? seconds : -seconds;
+        seekBy(media, step);
+        setOsd({ id: ++osdId.current, kind: "seek", seconds: step });
         revealControls();
         return;
       }
     }
-    if (!video || event.target !== event.currentTarget) return;
+    if (!media || event.target !== event.currentTarget) return;
     const hotkey = hotkeyPressed(event);
     if (event.key === " " || hotkey === "play") {
       event.preventDefault();
@@ -263,10 +256,10 @@ export function VodPlayer({
       event.preventDefault();
       const seconds = seekSeconds(event, SEEK_STEP_S);
       const step = event.key === "ArrowRight" ? seconds : -seconds;
-      video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + step));
+      seekBy(media, step);
       setOsd({ id: ++osdId.current, kind: "seek", seconds: step });
       // Big Picture: winding the time moves to the seek bar, which then stays on screen while you keep going.
-      if (bigPicture) containerRef.current?.querySelector<HTMLElement>("[data-player-timeline]")?.focus();
+      if (bigPicture) container?.querySelector<HTMLElement>("[data-player-timeline]")?.focus();
     } else if (hotkey === "mute") {
       setSound(volume, !muted);
       setOsd({ id: ++osdId.current, kind: "volume", volume, muted: !muted });
@@ -281,7 +274,9 @@ export function VodPlayer({
 
   return (
     <div
-      ref={containerRef}
+      ref={setContainer}
+      // Its black ground goes see-through while mpv draws under it (index.css); a <video> keeps it around the picture.
+      data-hole-path={inMpv ? "" : undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
       data-bp-own-arrows={bigPicture ? "" : undefined}
@@ -300,19 +295,44 @@ export function VodPlayer({
       className={cn("relative size-full overflow-hidden bg-black outline-none", !showControls && "cursor-none")}
       aria-label={title}
     >
-      <video ref={setVideo} playsInline onClick={togglePlay} onDoubleClick={toggleFullscreen} className={cn("size-full", fitClass)} />
+      {!retrying && (
+        <MediaView
+          key={attempt}
+          ref={view}
+          src={src}
+          startAt={start}
+          native={native}
+          box={container}
+          onMedia={(next, element) => {
+            // Broken, and another player takes its place: that one may break too before it gets anywhere.
+            if (!next) goOn();
+            setMedia(next);
+            setVideo(element);
+          }}
+          onQualities={setQualities}
+          onLevel={setPlayingLevel}
+          onFailed={() => setFailed(true)}
+          onClick={togglePlay}
+          onDoubleClick={toggleFullscreen}
+        />
+      )}
 
       {failed ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+        <div
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center gap-2 text-center",
+            // What mpv showed last, or nothing at all, would be behind the text.
+            inMpv && "bg-black",
+          )}
+        >
           <p className="text-[0.8125rem] font-semibold text-paper">{t("This video couldn't play")}</p>
           <p className="text-xs text-fog">{t("Kick may have removed it, or the connection dropped.")}</p>
-          <Button size="sm" className="mt-1" onClick={() => setAttempt((n) => n + 1)}>
+          <Button size="sm" className="mt-1" onClick={tryAgain}>
             {t("Try again")}
           </Button>
         </div>
       ) : (
-        waiting &&
-        !paused && (
+        (retrying || (waiting && !paused)) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="size-8 animate-spin rounded-full border-2 border-white/15 border-t-white/80" />
           </div>
@@ -358,7 +378,7 @@ export function VodPlayer({
         </div>
       )}
 
-      {video && !failed && (
+      {media && !failed && (
         <div
           data-player-controls
           className={cn(
@@ -367,7 +387,7 @@ export function VodPlayer({
           )}
         >
           {aboveSeek && <div className="mb-2.5 flex justify-end">{aboveSeek}</div>}
-          <SeekBar video={video} src={src} storyboard={storyboard} mark={resumedAt} />
+          <SeekBar media={media} src={src} storyboard={storyboard} mark={startAt === undefined ? start : 0} />
           <div className="mt-1.5 flex items-center gap-1">
             <button type="button" className={ICON_BUTTON} onClick={togglePlay} aria-label={paused ? t("Play") : t("Pause")}>
               {paused ? (
@@ -387,7 +407,7 @@ export function VodPlayer({
                   aria-label={label}
                   title={label}
                   onClick={() => {
-                    video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + step));
+                    seekBy(media, step);
                     setOsd({ id: ++osdId.current, kind: "seek", seconds: step });
                   }}
                 >
@@ -403,14 +423,14 @@ export function VodPlayer({
             })}
             <VolumeControl own={ownVolume} />
             <AudioEnhancerToggle />
-            <TimeLabel video={video} />
+            <TimeLabel media={media} />
             {bigPicture && demoSong && songPlace === "controls" && (
               <div data-bp-skip className="ml-3 flex min-w-0 shrink [&>*]:max-w-full">
                 <BigPictureSong slug="" compact />
               </div>
             )}
             <div className="flex-1" />
-            {bigPicture && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
             <SpeedMenu speed={speed} onChoose={setSpeed} onMenuOpenChange={setMenuOpen} />
             <QualityMenu qualities={qualities} playingLevel={playingLevel} onChoose={choose} onMenuOpenChange={setMenuOpen} />
             {onClip && (
@@ -420,18 +440,18 @@ export function VodPlayer({
                 aria-label={t("Create clip")}
                 title={t("Create clip")}
                 onClick={() => {
-                  video.pause();
-                  onClip(video.currentTime, video.duration || 0);
+                  media.pause();
+                  onClip(media.currentTime, media.duration || 0);
                 }}
               >
                 <Clapperboard animateOnHover animateOnTap className="size-[18px]" />
               </button>
             )}
-            {!bigPicture && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
             {bigPicture && <PlayerHelp buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} />}
             <VideoFitToggle />
             <TheaterToggle />
-            {document.pictureInPictureEnabled && (
+            {video && document.pictureInPictureEnabled && (
               <button
                 type="button"
                 className={ICON_BUTTON}
@@ -466,25 +486,25 @@ export function VodPlayer({
   );
 }
 
-/** Re-renders on the video's own clock (timeupdate, ~4×/s), not a timer. */
-function useMediaTime(video: HTMLVideoElement) {
+/** Re-renders on the player's own clock (timeupdate, ~4×/s), not a timer. */
+function useMediaTime(media: MediaPlayer) {
   const [, rerender] = useState(0);
   useEffect(() => {
     const update = () => rerender((n) => n + 1);
     const events = ["timeupdate", "durationchange", "progress", "seeking"] as const;
-    for (const e of events) video.addEventListener(e, update);
+    for (const e of events) media.addEventListener(e, update);
     return () => {
-      for (const e of events) video.removeEventListener(e, update);
+      for (const e of events) media.removeEventListener(e, update);
     };
-  }, [video]);
-  const duration = Number.isFinite(video.duration) ? video.duration : 0;
-  const { buffered } = video;
+  }, [media]);
+  const duration = Number.isFinite(media.duration) ? media.duration : 0;
+  const { buffered } = media;
   const bufferedEnd = buffered.length > 0 ? buffered.end(buffered.length - 1) : 0;
-  return { current: video.currentTime, duration, bufferedEnd };
+  return { current: media.currentTime, duration, bufferedEnd };
 }
 
-function TimeLabel({ video }: { video: HTMLVideoElement }) {
-  const { current, duration } = useMediaTime(video);
+function TimeLabel({ media }: { media: MediaPlayer }) {
+  const { current, duration } = useMediaTime(media);
   return (
     <span className="ml-2 font-mono text-xs text-paper/90 tabular">
       {formatDuration(current)} <span className="text-paper/50">/ {formatDuration(duration)}</span>
@@ -494,19 +514,19 @@ function TimeLabel({ video }: { video: HTMLVideoElement }) {
 
 /** Click or drag to seek; hovering shows the time under the pointer. */
 function SeekBar({
-  video,
+  media,
   src,
   storyboard,
   mark,
 }: {
-  video: HTMLVideoElement;
+  media: MediaPlayer;
   src: string;
   storyboard: Storyboard | null;
   /** Seconds where the viewer stopped last time; 0 for none. */
   mark: number;
 }) {
   const bigPicture = useUi((s) => s.bigPicture);
-  const { current, duration, bufferedEnd } = useMediaTime(video);
+  const { current, duration, bufferedEnd } = useMediaTime(media);
   const trackRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -533,7 +553,7 @@ function SeekBar({
     if (drag !== null) setDrag(ratio);
   };
   const onPointerUp = () => {
-    if (drag !== null && duration) video.currentTime = drag * duration;
+    if (drag !== null && duration) media.currentTime = drag * duration;
     setDrag(null);
   };
 
@@ -542,7 +562,7 @@ function SeekBar({
     event.preventDefault();
     const seconds = seekSeconds(event, SEEK_STEP_S);
     const step = event.key === "ArrowRight" ? seconds : -seconds;
-    video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + step));
+    seekBy(media, step);
     if (!warm) setWarm(true);
     setKeying(true);
     clearTimeout(keyTimer.current);

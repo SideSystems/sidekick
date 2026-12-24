@@ -8,6 +8,7 @@ import {
   nativeRect,
   openVideoHole,
   restackVideoHole,
+  shownHoles,
   subtractRect,
   syncVideoHole,
   type HoleShape,
@@ -319,6 +320,15 @@ describe("open holes", () => {
     for (const close of closers.splice(0)) close();
     releaseGround();
     vi.unstubAllGlobals();
+  });
+
+  it("tells where the open holes are, the floating one last", () => {
+    open(element(corner), 1, 1);
+    const close = open(element(page), 2, 0);
+    open(element({ x: -10_000, y: 0, w: 400, h: 225 }), 3, 0);
+    expect(shownHoles().map((hole) => hole.rect)).toEqual([page, corner]);
+    close();
+    expect(shownHoles().map((hole) => hole.rect)).toEqual([corner]);
   });
 
   it("goes from the page to the mini player and back with one message for each place", () => {

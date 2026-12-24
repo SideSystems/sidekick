@@ -397,6 +397,11 @@ export function syncVideoHole(): void {
   clipBoxes(open, viewport);
 }
 
+/** Where the open holes are on screen, bottom first. */
+export function shownHoles(): HoleShape[] {
+  return holes.bottomFirst().flatMap(({ element: hole }) => hole.shown ?? []);
+}
+
 /** Clips `element` around the holes while any is open, until the returned function is called. */
 export function clipUnderHole(element: HTMLElement): () => void {
   clipped.add(element);

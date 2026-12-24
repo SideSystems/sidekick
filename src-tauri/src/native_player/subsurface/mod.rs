@@ -29,7 +29,7 @@ mod imp {
     use super::wayland::Objects;
     use crate::native_player::mpv::MpvSession;
     use crate::native_player::players::PlayerId;
-    use crate::native_player::surface::AreaBox;
+    use crate::native_player::surface::rect::AreaBox;
 
     /// How long `start_render` waits for the render thread to have a render context.
     const START_TIMEOUT: Duration = Duration::from_secs(5);

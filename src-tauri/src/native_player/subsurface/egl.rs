@@ -9,10 +9,11 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::Proxy;
 
 use super::render_loop::{Geometry, Renderer, Shared};
-use crate::native_player::ffi::{self, mpv_opengl_fbo, mpv_render_param, Libmpv};
-use crate::native_player::gl::{self, Gl};
+use crate::native_player::ffi::{self, Libmpv};
+use crate::native_player::gl::Gl;
 use crate::native_player::mpv::MpvSession;
-use crate::native_player::surface::{gl_scissor, gl_viewport};
+use crate::native_player::surface::rect::{gl_scissor, gl_viewport};
+use crate::native_player::surface::{create_render_context_with, render_frame};
 
 type Egl = egl::DynamicInstance<egl::EGL1_4>;
 
@@ -74,7 +75,7 @@ impl EglRenderer {
         // Never block on frame callbacks: a hidden window stops them, and mpv must keep getting its frames drawn.
         let _ = egl.swap_interval(dpy, 0);
         let gl = Gl::new(false)?;
-        let render = crate::native_player::surface::create_render_context_with(
+        let render = create_render_context_with(
             lib,
             &session,
             on_update,
@@ -122,16 +123,9 @@ impl Renderer for EglRenderer {
         };
         let (tw, th) = (viewport.2.max(2), viewport.3.max(2));
         let fbo = gl.target(tw, th).ok_or("the offscreen framebuffer is incomplete")?;
-        let mut target = mpv_opengl_fbo { fbo, w: tw, h: th, internal_format: gl::GL_RGBA8 as i32 };
-        let mut flip: i32 = 1;
-        let mut params = [
-            mpv_render_param { type_: ffi::MPV_RENDER_PARAM_OPENGL_FBO, data: (&mut target as *mut mpv_opengl_fbo).cast() },
-            mpv_render_param { type_: ffi::MPV_RENDER_PARAM_FLIP_Y, data: (&mut flip as *mut i32).cast() },
-            mpv_render_param { type_: ffi::MPV_RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
-        ];
-        // SAFETY: our render context, current on this thread; the params outlive the call.
-        let rc = unsafe { (self.lib.mpv_render_context_render)(self.render, params.as_mut_ptr()) };
-        let viewport = if rc >= 0 { viewport } else { (0, 0, 0, 0) };
+        // SAFETY: our render context, current on this thread, and its framebuffer.
+        let drawn = unsafe { render_frame(self.lib, self.render, fbo, tw, th) };
+        let viewport = if drawn { viewport } else { (0, 0, 0, 0) };
         gl.present(0, self.size.0, self.size.1, viewport, scissor, (g.rel.radius * f64::from(scale)) as f32);
         // The buffer is `size` device px, a multiple of `scale` (the hidden 1×1 buffer goes with scale 1), so the
         // compositor never sees a buffer its scale doesn't divide. Committed by the swap below.

@@ -3,7 +3,7 @@
 
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
-use crate::native_player::surface::{area_box, relative_to, AreaBox, CssRect};
+use crate::native_player::surface::rect::{area_box, relative_to, AreaBox, CssRect};
 
 /// What the render thread draws: the subsurface's size in logical px, the player's rect relative to it, the scale.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -75,7 +75,7 @@ pub fn holder_paint(backend_is_subsurface: bool, clear: Vec<AreaBox>) -> HolderP
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_player::surface::{AreaBox, CssClip, CssRect};
+    use crate::native_player::surface::rect::{AreaBox, CssClip, CssRect};
 
     fn rect(x: f64, y: f64, w: f64, h: f64, visible: bool) -> CssRect {
         CssRect { x, y, w, h, radius: 12.0, visible, clip: None, z: 0 }

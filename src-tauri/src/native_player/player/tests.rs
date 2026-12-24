@@ -5,10 +5,11 @@ use std::time::Instant;
 
 use super::emit::{ENDED, FAILED, STATE};
 use super::events::{attach, file_failed};
-use super::file::{file_found, file_is_opening, file_of, file_session, FilePlayback};
+use super::file::{file_found, file_is_opening, file_of, file_session, repeat, FilePlayback};
 use super::fixtures::{file_playback, record_events, sent, silent_core, variant, wait_for, wav};
-use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, PLAYBACK, PLAYERS, SOUND};
+use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
 use super::*;
+use crate::native_player::loop_range::LoopRange;
 use crate::native_player::{ffi, file_source};
 
 #[test]
@@ -108,7 +109,8 @@ fn a_live_stream_gets_the_core_as_it_was_before_the_file() {
         live.iter().filter(|(name, _)| *name != "tls-verify").map(|(name, _)| (*name, core.get(name))).collect()
     };
     let fresh = values();
-    for (name, value) in file_source::file_properties(20.0, Some("/etc/ssl/ca-bundle.pem")) {
+    let looping = [("loop-file", "inf".into()), ("ab-loop-a", "1".into()), ("ab-loop-b", "2".into())];
+    for (name, value) in file_source::file_properties(20.0, Some("/etc/ssl/ca-bundle.pem")).into_iter().chain(looping) {
         core.set(name, &value).unwrap();
     }
     assert!(values().iter().zip(&fresh).all(|(file, fresh)| file != fresh), "{:?}", values());
@@ -314,6 +316,46 @@ fn a_closed_players_settings_and_events_do_not_reach_the_next_one() {
 }
 
 #[test]
+fn a_loop_starts_over_without_an_end() {
+    if ffi::libmpv().is_none() {
+        eprintln!("skipped: no system libmpv");
+        return;
+    }
+    const ID: PlayerId = 919;
+    record_events();
+    let core = silent_core();
+    attach(&core, ID);
+    let path = wav("loop", 3);
+    core.set("hr-seek", "yes").unwrap();
+    repeat(&core, &LoopRange::Part { start_s: 1.0, end_s: 2.0 }).unwrap();
+    core.load(path.to_str().unwrap(), file_session(ID, None)).unwrap();
+    // What the page takes over: not while mpv seeks. Without a picture the time runs a little behind mpv's own.
+    let times = |from: usize| -> Vec<f64> {
+        let states = sent(ID, STATE).split_off(from);
+        states.iter().filter(|s| s["seeking"] == false).filter_map(|s| s["timePos"].as_f64()).collect()
+    };
+    let lap = |from| times(from).windows(2).position(|w| w[1] < w[0] - 0.4);
+
+    wait_for(10, &|| lap(0).is_some());
+    let second_lap = times(0).split_off(lap(0).unwrap() + 1);
+    assert!(second_lap.iter().all(|t| (0.6..2.1).contains(t)), "{second_lap:?}");
+    let from = sent(ID, STATE).len();
+    repeat(&core, &LoopRange::All).unwrap();
+    wait_for(10, &|| lap(from).is_some());
+    assert!(times(from).iter().any(|t| *t > 2.1), "{:?}", times(from));
+    assert!(sent(ID, STATE).iter().all(|s| s["eofReached"] != true));
+    assert!(sent(ID, ENDED).is_empty());
+
+    repeat(&core, &LoopRange::None).unwrap();
+    core.command(&["seek", "2.5", "absolute"]).unwrap();
+    wait_for(10, &|| !sent(ID, ENDED).is_empty());
+
+    lock(&LIVE).remove(&ID);
+    core.shutdown();
+    std::fs::remove_file(path).ok();
+}
+
+#[test]
 #[ignore = "needs a system libmpv, the network and a clip's address in SIDEKICK_TEST_CLIP"]
 fn opens_a_real_clip() {
     const ID: PlayerId = 918;
@@ -355,6 +397,14 @@ fn opens_a_real_clip() {
     wait_for(10, &|| {
         time() > 0.2 && time() < 5.0 && last()["paused"] == false
     });
+    // A loop set while it plays.
+    let ends = sent(ID, ENDED).len();
+    set_loop(ID, LoopRange::Part { start_s: 1.0, end_s: 3.0 }).unwrap();
+    wait_for(10, &|| time() > 2.5);
+    wait_for(10, &|| (0.9..2.0).contains(&time()));
+    assert_eq!(sent(ID, ENDED).len(), ends);
+    assert!(set_loop(ID, LoopRange::Part { start_s: 3.0, end_s: 1.0 }).is_err());
+    lock(&LOOPS).remove(&ID);
     assert!(sent(ID, FAILED).is_empty());
 
     stop_player(ID).unwrap();

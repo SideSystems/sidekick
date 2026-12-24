@@ -9,6 +9,7 @@ use reqwest::Url;
 
 use super::hls::loader::{fetch_text, HLS_HTTP};
 use super::hls::playlist::{parse_master, PlaylistError, Variant};
+use super::loop_range::{loop_properties, LoopRange};
 use super::mpv::MpvState;
 
 /// Two stalls this close together: the variant is more than the connection can take.
@@ -110,9 +111,9 @@ pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str
 }
 
 /// What a live stream needs, as the core may have played a file before: each of [`file_properties`]' values as a new core
-/// has it (`mpv_options`, else mpv's default).
+/// has it (`mpv_options`, else mpv's default), and no loop.
 pub fn live_properties() -> Vec<(&'static str, String)> {
-    vec![
+    let mut list = vec![
         ("rebase-start-time", "no".into()),
         ("start", "none".into()),
         ("hr-seek", "default".into()),
@@ -122,7 +123,9 @@ pub fn live_properties() -> Vec<(&'static str, String)> {
         ("tls-ca-file", String::new()),
         ("demuxer", String::new()),
         ("demuxer-lavf-o", String::new()),
-    ]
+    ];
+    list.extend(loop_properties(&LoopRange::None));
+    list
 }
 
 /// Tells when a variant stalls too often.
@@ -175,7 +178,8 @@ impl FileWatch {
     }
 
     pub fn observe(&mut self, state: &MpvState, now: Instant) -> Option<FileNews> {
-        if state.seeking == Some(true) && self.settling.is_some() {
+        // Also a jump of mpv's own, back to the start of a loop.
+        if state.seeking == Some(true) {
             self.settling = Some(now);
         }
         let buffering = state.paused_for_cache == Some(true) && state.paused != Some(true);
@@ -309,7 +313,10 @@ mod tests {
             assert_eq!(value(&file, name).as_deref(), Some(of_file), "{name}");
             assert_eq!(value(&live, name).as_deref(), Some(of_live), "{name}");
         }
-        assert_eq!((file.len(), live.len()), (expected.len(), expected.len()), "a key this test does not know");
+        for (name, of_live) in loop_properties(&LoopRange::None) {
+            assert_eq!(value(&live, name), Some(of_live), "{name}");
+        }
+        assert_eq!((file.len(), live.len()), (expected.len(), expected.len() + 3), "a key this test does not know");
         assert_eq!(value(&file_properties(0.0, None), "tls-ca-file"), None);
     }
 
@@ -335,6 +342,20 @@ mod tests {
         assert_eq!(watch.observe(&waiting(false), at(32)), None);
         assert_eq!(watch.observe(&waiting(true), at(40)), Some(FileNews::TooSlow));
         assert_eq!(watch.observe(&waiting(false), at(41)), None);
+    }
+
+    #[test]
+    fn buffering_after_a_jump_back_to_a_loops_start_is_no_stall() {
+        let t = Instant::now();
+        let mut watch = FileWatch::new(t);
+        watch.observe(&waiting(true), t);
+        for second in [30, 60, 90] {
+            let at = t + Duration::from_secs(second);
+            // mpv jumps by itself: nothing said so.
+            let jump = MpvState { seeking: Some(true), ..waiting(false) };
+            assert_eq!(watch.observe(&jump, at), None);
+            assert_eq!(watch.observe(&waiting(true), at), None, "{second}");
+        }
     }
 
     #[test]

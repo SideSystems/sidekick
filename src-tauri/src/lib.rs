@@ -496,6 +496,7 @@ pub fn run() {
             native_player::commands::native_player_open,
             native_player::commands::native_player_open_file,
             native_player::commands::native_player_seek,
+            native_player::commands::native_player_set_loop,
             native_player::commands::native_player_close,
             native_player::commands::native_player_close_all,
             native_player::commands::native_player_set_rect,

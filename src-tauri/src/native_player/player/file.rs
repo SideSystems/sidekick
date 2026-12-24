@@ -6,10 +6,11 @@ use std::time::Instant;
 use reqwest::Url;
 
 use super::emit::{emit, qualities, Qualities, Whose, FAILED, QUALITIES};
-use super::state::{lock, playing_core, Playback, Playbacks, LIVE, NEXT_ID, PLAYBACK, SOUND};
+use super::state::{core_of, lock, playing_core, Playback, Playbacks, LIVE, LOOPS, NEXT_ID, PLAYBACK, SOUND};
 use super::{check_rate, check_volume, core_for, flag, prepare, stop};
 use crate::native_player::file_source::{self, FileWatch};
 use crate::native_player::hls::playlist::Variant;
+use crate::native_player::loop_range::{loop_properties, LoopRange};
 use crate::native_player::mpv::{MpvSession, MpvState};
 use crate::native_player::players::PlayerId;
 use crate::native_player::{https_url, surface};
@@ -176,6 +177,8 @@ pub fn open_file(
         core.command(&["stop"])?;
         // Pause and rate may still change while the playlist is on its way.
         prepare(&core, &sound, rate, surface::fit(player))?;
+        let range = lock(&LOOPS).get(&player).cloned().unwrap_or_default();
+        repeat(&core, &range)?;
         let file = FilePlayback {
             id: file_session(player, None),
             url: url.clone(),
@@ -214,6 +217,21 @@ pub fn seek(player: PlayerId, seconds: f64) -> Result<(), String> {
         watch.expect_buffering(Instant::now());
     }
     core.command(&["seek", &seconds.to_string(), "absolute"])
+}
+
+/// What finite media repeats from now on; kept for the player's opens.
+pub fn set_loop(player: PlayerId, range: LoopRange) -> Result<(), String> {
+    range.check()?;
+    lock(&LOOPS).insert(player, range.clone());
+    // A live stream repeats nothing, and without a core the open applies it.
+    if file_of(&mut lock(&PLAYBACK), player).is_none() {
+        return Ok(());
+    }
+    core_of(player).map_or(Ok(()), |core| repeat(&core, &range))
+}
+
+pub(super) fn repeat(core: &MpvSession, range: &LoopRange) -> Result<(), String> {
+    loop_properties(range).iter().try_for_each(|(name, value)| core.set(name, value))
 }
 
 /// A second of a recording; before its start is its start.

@@ -3,6 +3,7 @@
 //! command can't hit another player. On Linux they call into `player`; elsewhere they fail with "native player
 //! is Linux-only".
 
+use super::loop_range::LoopRange;
 use super::players::PlayerId;
 use super::surface::rect::{CssRect, Fit};
 
@@ -60,6 +61,12 @@ pub fn native_player_open_file(
 #[tauri::command]
 pub fn native_player_seek(player: PlayerId, seconds: f64) -> Result<(), String> {
     imp::seek(player, seconds)
+}
+
+/// What finite media repeats: nothing, all of it or a part. Kept for the player's opens; applied at once if it plays.
+#[tauri::command]
+pub fn native_player_set_loop(player: PlayerId, range: LoopRange) -> Result<(), String> {
+    imp::set_loop(player, range)
 }
 
 /// Closes the player: playback and the loader stop. One core stays (idle) for the next player.
@@ -133,7 +140,7 @@ pub fn native_player_set_recording(player: PlayerId, url: Option<String>) -> Res
 
 #[cfg(not(target_os = "linux"))]
 mod other {
-    use super::{CssRect, Fit, PlayerId};
+    use super::{CssRect, Fit, LoopRange, PlayerId};
 
     const LINUX_ONLY: &str = "native player is Linux-only";
 
@@ -159,6 +166,9 @@ mod other {
         Err(LINUX_ONLY.into())
     }
     pub fn seek(_player: PlayerId, _seconds: f64) -> Result<(), String> {
+        Err(LINUX_ONLY.into())
+    }
+    pub fn set_loop(_player: PlayerId, _range: LoopRange) -> Result<(), String> {
         Err(LINUX_ONLY.into())
     }
     pub fn close(_player: PlayerId) -> Result<(), String> {

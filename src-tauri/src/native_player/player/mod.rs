@@ -13,7 +13,7 @@
 //! does whatever loads a file into mpv. The rest only call mpv's thread-safe client API and the
 //! loader. mpv's callbacks (its event thread) and the loader's event task (Tauri's async runtime)
 //! share `Live` behind a mutex;
-//! commands take `PLAYBACK` before `LIVE`, the others take `LIVE` alone. `PLAYERS` and `SOUND` are
+//! commands take `PLAYBACK` before `LIVE`, the others take `LIVE` alone. `PLAYERS`, `SOUND` and `LOOPS` are
 //! only held for a lookup or a change, never while taking another lock, calling mpv or GTK, or making or destroying a core.
 //! URLs are never logged: they are signed.
 //!
@@ -36,13 +36,13 @@ use std::sync::Arc;
 
 pub use emit::{emit_fatal, set_emitter};
 pub use events::add_spare;
-pub use file::{open_file, seek};
+pub use file::{open_file, seek, set_loop};
 pub use state::open_players;
 pub use stream::{go_live, open, seek_wall, set_recording};
 
 use events::attach;
 use file::load_file;
-use state::{core_of, lock, playing_core, Playback, Playbacks, Sound, LIVE, PLAYBACK, PLAYERS, SOUND};
+use state::{core_of, lock, playing_core, Playback, Playbacks, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
 
 use super::mpv::MpvSession;
 use super::players::PlayerId;
@@ -182,6 +182,7 @@ fn check_rate(rate: f64) -> Result<(), String> {
 
 pub fn close(player: PlayerId) -> Result<(), String> {
     lock(&SOUND).remove(&player);
+    lock(&LOOPS).remove(&player);
     surface::on_main(move || {
         let stopped = stop_player(player);
         surface::forget(player);
@@ -193,6 +194,7 @@ pub fn close(player: PlayerId) -> Result<(), String> {
 
 pub fn close_all() -> Result<(), String> {
     lock(&SOUND).clear();
+    lock(&LOOPS).clear();
     surface::on_main(|| {
         stop_all();
         surface::forget_all();

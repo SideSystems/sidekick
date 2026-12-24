@@ -20,6 +20,8 @@ mod gl;
 #[cfg(target_os = "linux")]
 pub mod hls;
 
+pub mod loop_range;
+
 #[cfg(target_os = "linux")]
 pub mod mpv;
 

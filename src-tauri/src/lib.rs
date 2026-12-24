@@ -428,6 +428,8 @@ pub fn run() {
         })
         .setup(|app| {
             detailed_log::init(app.handle());
+            // First, so a report that starts with this run has everything below.
+            diagnostics::log_startup(app.handle());
             #[cfg(target_os = "linux")]
             if detailed_log::at_start() {
                 if let Err(e) = stderr_log::start() {
@@ -437,7 +439,6 @@ pub fn run() {
             // Decides the video backend here, on the main thread: the first main window may be built on another one.
             #[cfg(target_os = "linux")]
             let _ = native_player::backend::wants_transparent_window();
-            diagnostics::log_startup(app.handle());
             log::info!("native player: libmpv {}", if native_player::libmpv_loaded() { "available" } else { "unavailable" });
             browser::init(app.handle());
             diagnostics::log_system(app.handle());

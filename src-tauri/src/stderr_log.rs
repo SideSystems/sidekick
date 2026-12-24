@@ -7,6 +7,7 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::sync::mpsc::sync_channel;
 use std::sync::{LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -24,7 +25,7 @@ static SAVED: OnceLock<OwnedFd> = OnceLock::new();
 static ANSI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\x1b\[[0-9;]*[A-Za-z]").expect("valid regex"));
 
 /// At most `max` lines in any `window`: a decoder that complains about every frame must not push the history out of the
-/// log. It also ends the loop of the logger complaining to stderr that it cannot write.
+/// log.
 struct LineLimit {
     max: u32,
     window: Duration,
@@ -87,44 +88,57 @@ fn restore(saved: &OwnedFd, fd: RawFd) -> io::Result<()> {
     check(unsafe { libc::dup2(saved.as_raw_fd(), fd) }).map(|_| ())
 }
 
-/// Copies the pipe to the log and to the real stderr until every writer is gone. It must not stop earlier: a full pipe
-/// blocks its writers, WebKit included.
-fn forward(pipe: File, mut terminal: Option<File>) {
+/// Copies the pipe to `emit` and to the real stderr until every writer is gone. It must not stop earlier: a full pipe
+/// blocks its writers, WebKit included. So `emit` has its own thread: with a full disk the logger complains to stderr, and
+/// this thread waiting for the logger would wait for itself. What `emit` is too slow for is dropped and counted.
+fn forward(pipe: File, mut terminal: Option<File>, mut emit: impl FnMut(u32, &str) + Send + 'static) -> io::Result<()> {
+    let (lines, queue) = sync_channel::<(u32, String)>(MAX_LINES as usize);
+    std::thread::Builder::new().name("stderr-emit".into()).spawn(move || {
+        for (dropped, line) in queue {
+            emit(dropped, &line);
+        }
+    })?;
     let mut pipe = BufReader::new(pipe);
     let mut limit = LineLimit::new(MAX_LINES, LINES_WINDOW);
     let mut raw = Vec::new();
     loop {
         raw.clear();
-        match pipe.by_ref().take(MAX_READ).read_until(b'\n', &mut raw) {
-            Ok(0) => return,
-            Ok(_) => {}
-            Err(e) => {
-                log::warn!("stderr log: {e}");
-                return;
-            }
+        if pipe.by_ref().take(MAX_READ).read_until(b'\n', &mut raw)? == 0 {
+            return Ok(());
         }
         if let Some(terminal) = terminal.as_mut() {
             let _ = terminal.write_all(&raw);
         }
         let Some(line) = clean_line(&raw) else { continue };
         let Some(dropped) = limit.take(Instant::now()) else { continue };
-        if dropped > 0 {
-            log::warn!(target: "stderr", "{dropped} stderr lines dropped (too many at once)");
+        if lines.try_send((dropped, line)).is_err() {
+            limit.dropped += dropped + 1;
         }
-        log::info!(target: "stderr", "{line}");
     }
+}
+
+fn write_log(dropped: u32, line: &str) {
+    if dropped > 0 {
+        log::warn!(target: "stderr", "{dropped} stderr lines dropped (too many at once)");
+    }
+    log::info!(target: "stderr", "{line}");
 }
 
 /// Starts copying stderr into the log. Call before the first window, so WebKit's processes inherit it.
 pub fn start() -> io::Result<()> {
     let (saved, pipe) = redirect(libc::STDERR_FILENO)?;
     let terminal = saved.try_clone().ok().map(File::from);
-    let started = std::thread::Builder::new().name("stderr-log".into()).spawn(move || forward(pipe, terminal));
-    if let Err(e) = started {
-        restore(&saved, libc::STDERR_FILENO)?;
+    let _ = SAVED.set(saved);
+    let copy = move || {
+        if let Err(e) = forward(pipe, terminal, write_log) {
+            stop();
+            log::warn!("stopped recording stderr: {e}");
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("stderr-log".into()).spawn(copy) {
+        stop();
         return Err(e);
     }
-    let _ = SAVED.set(saved);
     Ok(())
 }
 
@@ -174,5 +188,27 @@ mod tests {
         let mut direct = String::new();
         file.read_to_string(&mut direct).unwrap();
         assert_eq!(direct, "direct\n");
+    }
+
+    /// With a full disk the logger prints its own error to stderr for every line, more than it was given.
+    #[test]
+    fn a_logger_that_complains_to_stderr_blocks_nobody() {
+        let (pipe, writer) = io::pipe().unwrap();
+        let mut complaints = writer.try_clone().unwrap();
+        let mut program = writer;
+        std::thread::spawn(move || {
+            let _ = forward(File::from(OwnedFd::from(pipe)), None, move |_, _| {
+                let _ = complaints.write_all("cannot write the log\n".repeat(1_000).as_bytes());
+            });
+        });
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for _ in 0..1_000 {
+                program.write_all(&[b'x'; 1_023]).unwrap();
+                program.write_all(b"\n").unwrap();
+            }
+            let _ = done.send(());
+        });
+        assert!(finished.recv_timeout(Duration::from_secs(5)).is_ok(), "writing to stderr blocked");
     }
 }

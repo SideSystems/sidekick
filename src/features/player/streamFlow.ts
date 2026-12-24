@@ -3,7 +3,8 @@
  *
  * The end of the buffer normally moves forward one second per second. When the streamer's upload (or the network) falters it
  * lags, then catches up in a burst. The buffer has to bridge the worst lag, so the latency target follows from it: near zero for
- * a steady stream, seconds for a shaky one. Measured on the buffer's end, so playback speed and skips don't disturb it.
+ * a steady stream, seconds for a shaky one. Measured on the newest video or sound that arrived, so playback speed,
+ * skips and holes in the picture don't disturb it.
  */
 
 import type { Settings } from "@/features/settings/settings";
@@ -52,7 +53,7 @@ export class StreamFlow {
 
   constructor(private readonly channel: string) {}
 
-  /** `end`: media time (s) of the newest buffered frame, or undefined while paused or rewound. */
+  /** `end`: media time (s) of the newest picture or sound that arrived, or undefined while paused or rewound. */
   measure(now: number, end: number | undefined): void {
     if (end === undefined || !Number.isFinite(end)) {
       this.restart();

@@ -252,11 +252,29 @@ export function shouldChaseLatency(enabled: boolean, isKick: boolean, _p: Platfo
   return enabled && isKick;
 }
 
-/** Seconds of media buffered ahead of the playhead; undefined if nothing is buffered. */
+/** A "waiting" with less than this left to play means the network fell behind (not a decoder hiccup). */
+const RAN_DRY_S = 0.5;
+
+/** Whether playback stopped because nothing newer arrived. Before a hole it stops too, but what lies behind it has arrived. */
+export function ranDry(arrivedEnd: number | undefined, playhead: number): boolean {
+  return arrivedEnd === undefined || arrivedEnd - playhead < RAN_DRY_S;
+}
+
+/** Holes up to this long don't stop playback: hls.js steps over them (its `maxBufferHole`). */
+const SMALL_HOLE_S = 0.1;
+/** On a buffer-empty stall the playhead often overshoots the buffer's end by ~10–20 ms. */
+const OVERSHOOT_S = 0.5;
+
+/** Seconds that can play without a break from the playhead on (a hole ends them); undefined if the playhead is outside what's buffered. */
 export function bufferAhead(video: HTMLVideoElement): number | undefined {
   const { buffered, currentTime } = video;
-  if (buffered.length === 0) return undefined;
-  const diff = buffered.end(buffered.length - 1) - currentTime;
-  // On a buffer-empty stall the playhead often overshoots buffered.end by ~10–20 ms; report 0 so it isn't misread as paused.
-  return diff < 0 && diff > -0.5 ? 0 : diff;
+  let end: number | undefined;
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) > Math.max(currentTime, end ?? 0) + SMALL_HOLE_S) break;
+    end = buffered.end(i);
+  }
+  if (end === undefined) return undefined;
+  const diff = end - currentTime;
+  // 0, so a playhead just past the end isn't misread as paused.
+  return diff >= 0 ? diff : diff > -OVERSHOOT_S ? 0 : undefined;
 }

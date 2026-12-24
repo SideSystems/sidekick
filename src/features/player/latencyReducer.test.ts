@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bufferAhead, LatencyReducer, shouldChaseLatency, targetPlaybackRate, type ReducerSettings } from "./latencyReducer";
+import { bufferAhead, LatencyReducer, ranDry, shouldChaseLatency, targetPlaybackRate, type ReducerSettings } from "./latencyReducer";
 
 const SETTINGS: ReducerSettings = { minRate: 1.05, maxRate: 1.1, minThreshold: 1, maxThreshold: 2 };
 const TICK_MS = 250;
@@ -122,6 +122,15 @@ describe("shouldChaseLatency", () => {
   });
 });
 
+describe("ranDry", () => {
+  it("is true only when nothing newer arrived, not before a hole", () => {
+    expect(ranDry(46.06, 46.05)).toBe(true);
+    expect(ranDry(undefined, 46.05)).toBe(true);
+    // Recorded on Kick: stopped in a hole while the sound and later video were there.
+    expect(ranDry(50.77, 48.79)).toBe(false);
+  });
+});
+
 describe("bufferAhead", () => {
   it("clamps tiny post-stall playhead overshoots to 0 instead of negative", () => {
     const fakeVideo = (currentTime: number, end: number) =>
@@ -131,6 +140,22 @@ describe("bufferAhead", () => {
       }) as unknown as HTMLVideoElement;
     expect(bufferAhead(fakeVideo(33.38, 33.37))).toBe(0);
     expect(bufferAhead(fakeVideo(31.5, 33.37))).toBeCloseTo(1.87);
+  });
+
+  it("counts only what can play without a break", () => {
+    const at = (currentTime: number, ...ranges: Array<[number, number]>) =>
+      bufferAhead({
+        currentTime,
+        buffered: { length: ranges.length, start: (i: number) => ranges[i]![0], end: (i: number) => ranges[i]![1] },
+      } as unknown as HTMLVideoElement);
+    // Recorded on Kick: the picture was missing from 46.06 to 50.05, and this read 4.9 s.
+    expect(at(45.5, [29.22, 46.06], [50.05, 50.4])).toBeCloseTo(0.56);
+    expect(at(48.4, [29.22, 46.06], [50.05, 50.4])).toBeUndefined();
+    expect(at(50.2, [29.22, 46.06], [50.05, 50.4])).toBeCloseTo(0.2);
+    // A hole hls.js steps over doesn't end it.
+    expect(at(45, [29, 46], [46.05, 48])).toBeCloseTo(3);
+    expect(at(0, [29, 46])).toBeUndefined();
+    expect(at(10)).toBeUndefined();
   });
 });
 

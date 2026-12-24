@@ -165,6 +165,7 @@ describe("MpvEngine", () => {
     expect(engine.paused).toBe(true);
     expect(engine.bufferAhead()).toBe(3);
     expect(engine.position).toBe(1_000_000);
+    expect(engine.arrivedEnd).toBe(1_003);
 
     emit("native-player://qualities", [{ level: 0, height: 1080, label: "1080p60" }]);
     expect(h.onQualities).toHaveBeenCalledWith([{ level: 0, height: 1080, label: "1080p60" }]);

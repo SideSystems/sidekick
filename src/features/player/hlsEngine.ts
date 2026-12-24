@@ -1,7 +1,8 @@
-import Hls, { ErrorTypes, Events, type ErrorData, type HlsConfig, type Level } from "hls.js";
+import Hls, { ErrorTypes, Events, type BufferAppendingData, type ErrorData, type HlsConfig, type HlsListeners, type Level } from "hls.js";
 import { platform, type Platform } from "@/lib/platform";
 import { bufferAhead, linuxLiveHeadroom } from "./latencyReducer";
 import { EncoderAwareFragmentLoader } from "./fragmentLoader";
+import { LastFrameFixer } from "./frameDuration";
 import { MasterViaIpcLoader } from "./manifestLoader";
 import { hasStitchedAd } from "./twitchAds";
 import { DvrPlaylistLoader, firstVariantUrl, parseSegments, positionForWall, type TimedSegment } from "./dvrPlaylist";
@@ -179,6 +180,38 @@ export function shouldHoldLastFrame(p: Platform = platform): boolean {
   return p !== "linux";
 }
 
+/** Playback starts with at least this much buffered, and at most `START_BEHIND_S` behind the newest frame. */
+const START_BUFFER_S = 1;
+const START_BEHIND_S = 1.75;
+/** Clear of the first frame: a seek exactly to it can land just before the buffer. */
+const START_PADDING_S = 0.1;
+
+/**
+ * Where to start a live stream that has just begun to load, or null if it already plays or too little has arrived. hls.js only
+ * moves the playhead to the video once the first segment is complete, and the newest one takes its whole length (up to ~4 s).
+ */
+export function liveStartTarget(currentTime: number, buffered: TimeRanges): number | null {
+  if (buffered.length === 0) return null;
+  const start = buffered.start(0);
+  const end = buffered.end(0);
+  if (currentTime >= start || end - start < START_BUFFER_S) return null;
+  return Math.max(start + START_PADDING_S, end - START_BEHIND_S);
+}
+
+/** hls.js for live streams, with the video it hands to the browser repaired first (see frameDuration.ts). */
+class LiveHls extends Hls {
+  private readonly lastFrame = new LastFrameFixer();
+
+  // Not an event listener: hls.js's own one, which appends the data, was there first.
+  override trigger<E extends keyof HlsListeners>(event: E, eventObject: Parameters<HlsListeners[E]>[1]): boolean {
+    if (event === Events.BUFFER_APPENDING) {
+      const { type, data } = eventObject as BufferAppendingData;
+      if (type === "video") this.lastFrame.fix(data);
+    }
+    return super.trigger(event, eventObject);
+  }
+}
+
 /** Highest level not above the preferred height; falls back to the lowest level. */
 export function pickLevel(qualities: readonly Quality[], preference: QualityPreference): number {
   if (preference === "auto" || qualities.length === 0) return -1;
@@ -234,6 +267,10 @@ export class HlsEngine implements PlaybackEngine {
   private liveLevelLoads = 0;
   /** Observed live HLS segment duration in seconds (e.g. ~2.0 s or ~4.17 s on Kick), or null before first playlist. */
   private segmentDurationS: number | null = null;
+  /** Media time (s) of the newest picture or sound appended since the last load. */
+  private newest: number | undefined;
+  /** The playhead was moved to the live stream's video since the last load. */
+  private startPlaced = false;
   /** Loading was stopped by `syncLoading` because playback is paused. */
   private loadingPaused = false;
   /** When playback was paused (`performance.now()`), or null while it plays. */
@@ -325,6 +362,10 @@ export class HlsEngine implements PlaybackEngine {
     return bufferAhead(this.video);
   }
 
+  get arrivedEnd(): number | undefined {
+    return this.newest;
+  }
+
   on(event: PlaybackEvent, cb: () => void): () => void {
     const names = event === "time" ? (["timeupdate", "seeking"] as const) : ([event] as const);
     for (const name of names) this.video.addEventListener(name, cb);
@@ -352,7 +393,7 @@ export class HlsEngine implements PlaybackEngine {
     this.segmentDurationS = null;
     this.pendingWallMs = targetWallMs;
     if (targetWallMs === null) this.seekTarget = null;
-    const hls = new Hls({
+    const hls = new LiveHls({
       pLoader: MasterViaIpcLoader,
       fLoader: EncoderAwareFragmentLoader,
       enableWorker: true,
@@ -435,10 +476,19 @@ export class HlsEngine implements PlaybackEngine {
 
   /**
    * Called a few times a second: learns the stream's delay at the live edge. Returns true when it moved the playhead
-   * (the startup trim), so the caller skips this tick's steering: its buffer reading predates the seek.
+   * (to the start of playback, or the startup trim), so the caller skips this tick's steering: its buffer reading predates the seek.
    */
   sample(): boolean {
     this.settleSeekTarget();
+    // Only with video appended as it arrives (Kick on Windows): elsewhere nothing is there before the segment is complete.
+    if (!this.startPlaced && this.hls?.config.progressive && this.currentMode === "live" && !this.timeshifted && !this.video.seeking) {
+      const target = liveStartTarget(this.video.currentTime, this.video.buffered);
+      if (target !== null) {
+        this.startPlaced = true;
+        this.video.currentTime = target;
+        return true;
+      }
+    }
     if (
       platform === "linux" &&
       this.lowLatency &&
@@ -659,6 +709,8 @@ export class HlsEngine implements PlaybackEngine {
 
   private attach(hls: Hls, url: string): void {
     this.hls = hls;
+    this.newest = undefined;
+    this.startPlaced = false;
     // A new hls.js instance loads with its own config; a pause carried over is taken up again on its first fragment.
     this.loadingPaused = false;
     this.pausedSince = null;
@@ -687,6 +739,10 @@ export class HlsEngine implements PlaybackEngine {
         const now = hasStitchedAd(data.details.dateRanges);
         if (now !== ad) this.handlers.onAd?.((ad = now));
       }
+    });
+    hls.on(Events.BUFFER_APPENDED, (_event, { timeRanges }) => {
+      const ends = Object.values(timeRanges).flatMap((r) => (r.length > 0 ? [r.end(r.length - 1)] : []));
+      if (ends.length > 0) this.newest = Math.max(...ends);
     });
     hls.on(Events.FRAG_BUFFERED, (_event, data) => {
       const d = data.frag?.duration;

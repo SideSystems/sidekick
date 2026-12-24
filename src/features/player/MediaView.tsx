@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
-import { isMainWindow } from "@/app/openInApp";
+import { mayHaveNativePlayers } from "@/app/openInApp";
 import { useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
 import { platform } from "@/lib/platform";
@@ -65,8 +65,8 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
   latest.current = props;
 
   // Which engine plays what mpv may open: read once (the setting applies to the next player); null while the backend is asked. Only
-  // the main window may have native players.
-  const mayBeNative = native && isMainWindow();
+  // a window with a surface for them may have native players.
+  const mayBeNative = native && mayHaveNativePlayers();
   const [choice, setChoice] = useState<EngineKind | null>(() =>
     engineKnownNow({ platform, isKick: true, setting: useSettings.getState().videoEngine }),
   );

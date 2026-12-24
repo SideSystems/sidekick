@@ -25,6 +25,12 @@ export function isMainWindow(): boolean {
   return windowLabel() === "main";
 }
 
+/** Whether this window has a surface for the native player's video (`native_player::install` in the backend). */
+export function mayHaveNativePlayers(): boolean {
+  const label = windowLabel();
+  return label === "main" || label === "clip" || label.startsWith("pip-");
+}
+
 /** The clip this window plays when it is the clip window (`?clip=<id>`), else null. */
 export function clipWindowId(): string | null {
   const id = new URLSearchParams(window.location.search).get("clip");

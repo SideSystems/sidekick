@@ -27,10 +27,10 @@ pub(super) fn attach(core: &MpvSession, player: PlayerId) {
     core.on_state(Box::new(move |state| on_state(player, state)));
 }
 
-/// The surface made a core: it waits for the next player.
-pub fn add_spare(core: Arc<MpvSession>) {
+/// The surface of the window in `slot` made a core: it waits for the next player there.
+pub fn add_spare(slot: u32, core: Arc<MpvSession>) {
     // Never a second one: the surface makes a core only when it has none. It keeps its own handle, so nothing is lost.
-    let _ = lock(&PLAYERS).add_spare(core);
+    let _ = lock(&PLAYERS).add_spare(slot, core);
 }
 
 fn on_state(player: PlayerId, state: &MpvState) {

@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::rect::{surface_visible, CssRect, Fit};
-use crate::native_player::owner::Owners;
-use crate::native_player::players::{PlayerId, SPARE};
+use crate::native_player::owner::{is_spare, slot_of};
+use crate::native_player::players::PlayerId;
 
 /// The order to stack `views` (`CssRect::z`, in the order they opened) in, bottom first.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -55,7 +55,7 @@ impl<S> Default for Views<S> {
 impl<S> Views<S> {
     /// The view of `player`, made if it has none yet; `None` when it has closed.
     pub(super) fn entry(&mut self, player: PlayerId) -> Option<&mut View<S>> {
-        if player == SPARE || self.closed.contains(&player) {
+        if is_spare(player) || self.closed.contains(&player) {
             return None;
         }
         Some(self.views.entry(player).or_default())
@@ -89,8 +89,8 @@ impl<S> Views<S> {
 
     /// Every player of the window in `slot` is gone, and its IDs start over.
     pub(super) fn forget_window(&mut self, slot: u32) {
-        self.views.retain(|&player, _| Owners::split(player).0 != slot);
-        self.closed.retain(|&player| Owners::split(player).0 != slot);
+        self.views.retain(|&player, _| slot_of(player) != slot);
+        self.closed.retain(|&player| slot_of(player) != slot);
     }
 
     /// The open players, bottom first.
@@ -121,6 +121,7 @@ impl<S> Views<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::native_player::owner::Owners;
 
     fn rect(x: f64, y: f64, w: f64, h: f64, visible: bool) -> CssRect {
         CssRect {

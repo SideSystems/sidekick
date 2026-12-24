@@ -52,13 +52,27 @@ impl Owners {
 
     /// The slot of `id`'s window and the page's own ID for it.
     pub fn split(id: PlayerId) -> (u32, u32) {
-        (id >> PAGE_BITS, id & PAGE_MASK)
+        (slot_of(id), id & PAGE_MASK)
     }
+}
+
+/// The slot of `id`'s window.
+pub fn slot_of(id: PlayerId) -> u32 {
+    id >> PAGE_BITS
+}
+
+/// The spare core of the window in `slot`, where a player's ID is asked for: 0 is no page's player.
+pub fn spare_of(slot: u32) -> PlayerId {
+    slot << PAGE_BITS
+}
+
+pub fn is_spare(id: PlayerId) -> bool {
+    id & PAGE_MASK == 0
 }
 
 /// Those of `ids` that belong to the window in `slot`.
 pub fn ids_of(ids: &[PlayerId], slot: u32) -> Vec<PlayerId> {
-    ids.iter().copied().filter(|&id| Owners::split(id).0 == slot).collect()
+    ids.iter().copied().filter(|&id| slot_of(id) == slot).collect()
 }
 
 static OWNERS: Mutex<Owners> = Mutex::new(Owners { others: Vec::new() });
@@ -104,6 +118,16 @@ mod tests {
         assert_eq!(Owners::global(1, 0x0100_0000), None);
         assert_eq!(Owners::global(0x100, 1), None);
         assert_eq!(Owners::global(255, 0xFF_FFFF), Some(u32::MAX));
+    }
+
+    /// Each window keeps a spare core of its own, on its own surface.
+    #[test]
+    fn a_windows_spare_is_its_and_no_player() {
+        for slot in [0, 1, 255] {
+            assert_eq!(Owners::split(spare_of(slot)), (slot, 0));
+            assert!(is_spare(spare_of(slot)) && !is_spare(Owners::global(slot, 1).unwrap()));
+        }
+        assert_eq!(spare_of(0), 0, "never a player's ID in the main window");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { isMainWindow } from "@/app/openInApp";
+import { mayHaveNativePlayers } from "@/app/openInApp";
 import { useSettings } from "@/features/settings/settings";
 import { platform } from "@/lib/platform";
 import { chooseEngine, engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, type EngineKind } from "./engineChoice";
@@ -22,8 +22,7 @@ export function useEngineKind(
   many = false,
   taken: EngineKind | null = null,
 ): { kind: EngineKind | null; giveUp(scope: "player" | "session"): void } {
-  // Native players belong to the main window.
-  const [mayBeNative] = useState(() => isKick && isMainWindow());
+  const [mayBeNative] = useState(() => isKick && mayHaveNativePlayers());
   const [kind, setKind] = useState<EngineKind | null>(
     () => taken ?? engineKnownNow({ platform, isKick: mayBeNative, setting: useSettings.getState().videoEngine, many }),
   );

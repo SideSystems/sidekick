@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gtk::prelude::*;
 
 use super::rect::{gl_scissor, gl_viewport, relative_to, CssRect};
-use super::state::{Redraw, Screen, SURFACE};
+use super::state::{try_with_surface, with_surface, Redraw, Screen};
 use crate::native_player::ffi::{self, mpv_opengl_fbo, mpv_opengl_init_params, mpv_render_param, Libmpv};
 use crate::native_player::gl;
 use crate::native_player::mpv::MpvSession;
@@ -123,10 +123,8 @@ pub(super) unsafe extern "C" fn on_update(ctx: *mut c_void) {
             if area.is_visible() {
                 return area.queue_render();
             }
-            SURFACE.with(|s| {
-                let Ok(mut s) = s.try_borrow_mut() else { return };
-                let screen = s.as_mut().and_then(|s| s.views.find(|screen| screen.area.as_ref() == Some(&area)));
-                if let Some((_, screen)) = screen {
+            try_with_surface(redraw.slot, |s| {
+                if let Some((_, screen)) = s.views.find(|screen| screen.area.as_ref() == Some(&area)) {
                     drain_hidden_frame(screen);
                 }
             });
@@ -134,11 +132,9 @@ pub(super) unsafe extern "C" fn on_update(ctx: *mut c_void) {
     }
 }
 
-pub(super) fn render(area: &gtk::GLArea) {
+pub(super) fn render(slot: u32, area: &gtk::GLArea) {
     AREA_RENDERS.fetch_add(1, Ordering::Relaxed);
-    SURFACE.with(|s| {
-        let mut s = s.borrow_mut();
-        let Some(s) = s.as_mut() else { return };
+    with_surface(slot, |s| {
         let Some((page_rect, screen)) = s.views.find(|screen| screen.area.as_ref() == Some(area)) else { return };
         let Some(gl) = screen.gl.as_mut() else { return };
         let scale = area.scale_factor().max(1);

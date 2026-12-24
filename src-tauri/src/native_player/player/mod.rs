@@ -45,7 +45,7 @@ use file::load_file;
 use state::{core_of, lock, playing_core, Playback, Playbacks, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
 
 use super::mpv::MpvSession;
-use super::owner::{ids_of, owners, Owners};
+use super::owner::{ids_of, owners, slot_of};
 use super::players::PlayerId;
 use super::surface::rect::{CssRect, Fit};
 use super::{audio_filter, protocol, surface};
@@ -65,15 +65,15 @@ fn stop(playbacks: &mut Playbacks, player: PlayerId) {
     }
 }
 
-/// Stops every player without touching mpv: the surface is about to destroy the cores.
-pub fn teardown() {
+/// Stops the players of the window in `slot` without touching mpv: their surface is about to destroy the cores.
+pub fn teardown(slot: u32) {
     let mut playbacks = lock(&PLAYBACK);
-    for player in playbacks.keys().copied().collect::<Vec<_>>() {
+    for player in ids_of(&playbacks.keys().copied().collect::<Vec<_>>(), slot) {
         stop(&mut playbacks, player);
     }
-    lock(&LIVE).clear();
+    lock(&LIVE).retain(|&player, _| slot_of(player) != slot);
     drop(playbacks);
-    lock(&PLAYERS).clear();
+    lock(&PLAYERS).clear_window(slot);
 }
 
 /// Closes `player` in the backend: its loader and mpv stop and its core becomes the spare, or is destroyed when there is
@@ -119,7 +119,7 @@ fn core_for(player: PlayerId) -> Result<Arc<MpvSession>, String> {
         return Ok(core);
     }
     // Before `PLAYERS` is locked: a new core becomes its spare.
-    surface::ensure_core()?;
+    surface::ensure_core(slot_of(player))?;
     let core = lock(&PLAYERS).take(player, || Err("the native player is not ready".into()))?;
     surface::draw(player);
     if let Some(live) = lock(&LIVE).get_mut(&player) {
@@ -202,9 +202,8 @@ pub fn close_all(label: &str) -> Result<(), String> {
     let Some(slot) = owners().known(label) else {
         return Ok(());
     };
-    let others = |player: &PlayerId| Owners::split(*player).0 != slot;
-    lock(&SOUND).retain(|player, _| others(player));
-    lock(&LOOPS).retain(|player, _| others(player));
+    lock(&SOUND).retain(|&player, _| slot_of(player) != slot);
+    lock(&LOOPS).retain(|&player, _| slot_of(player) != slot);
     surface::on_main(move || {
         stop_players(&ids_of(&open_players(), slot));
         surface::forget_window(slot);

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { isMainWindow } from "@/app/openInApp";
+import { mayHaveNativePlayers } from "@/app/openInApp";
 import { engineKnownNow } from "./engineChoice";
 import { fallbackStart, lastSpot, MediaView, type MediaViewProps } from "./MediaView";
 
 vi.mock("@/lib/platform", async (original) => ({ ...(await original<object>()), platform: "linux" }));
-vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), isMainWindow: vi.fn() }));
+vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), mayHaveNativePlayers: vi.fn() }));
 vi.mock("./engineChoice", async (original) => ({ ...(await original<object>()), engineKnownNow: vi.fn() }));
 
 const nothing = () => undefined;
@@ -24,7 +24,7 @@ const markup = (native: boolean, more: Partial<MediaViewProps> = {}) =>
   );
 
 beforeEach(() => {
-  vi.mocked(isMainWindow).mockReturnValue(true);
+  vi.mocked(mayHaveNativePlayers).mockReturnValue(true);
   vi.mocked(engineKnownNow).mockReturnValue("mpv");
 });
 
@@ -65,8 +65,8 @@ describe("MediaView", () => {
     expect(markup(true)).not.toContain("<video");
   });
 
-  it("leaves the native player to the main window", () => {
-    vi.mocked(isMainWindow).mockReturnValue(false);
+  it("leaves the native player to the windows that can show it", () => {
+    vi.mocked(mayHaveNativePlayers).mockReturnValue(false);
     expect(markup(true)).toContain("<video");
   });
 

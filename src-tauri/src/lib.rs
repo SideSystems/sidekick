@@ -294,7 +294,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     window_fit::fit_to_monitor(&_window, tauri::LogicalSize::new(config.width, config.height));
     browser::configure_webview(&_window);
     #[cfg(target_os = "linux")]
-    native_player::install(&_window);
+    native_player::install(&_window, false);
     #[cfg(windows)]
     {
         fullscreen_fix::install(&_window);

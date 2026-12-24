@@ -71,28 +71,31 @@ pub fn libmpv_loaded() -> bool {
 }
 
 /// Whether the native player can run here: libmpv loads, its client API is supported and mpv's render context
-/// exists under the WebView.
+/// exists under the window's WebView.
 #[tauri::command]
-pub fn native_player_available() -> bool {
+pub fn native_player_available(window: tauri::WebviewWindow) -> bool {
     #[cfg(target_os = "linux")]
     {
-        libmpv_loaded() && surface::render_ready()
+        let slot = owner::owners().known(window.label());
+        libmpv_loaded() && slot.is_some_and(surface::render_ready)
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = window;
         false
     }
 }
 
 /// Whether several native players can play beside each other (multistream tiles and stream windows).
 #[tauri::command]
-pub fn native_player_many() -> bool {
+pub fn native_player_many(window: tauri::WebviewWindow) -> bool {
     #[cfg(target_os = "linux")]
     {
-        native_player_available() && backend::shows_many(backend::backend())
+        native_player_available(window) && backend::shows_many(backend::backend())
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = window;
         false
     }
 }
@@ -131,7 +134,7 @@ mod tests {
     #[test]
     fn no_gl_area_without_graphics_acceleration() {
         let source = super::surface::SOURCE;
-        let body = source.split("fn add_area() {").nth(1).unwrap().split("\n}").next().unwrap();
+        let body = source.split("fn add_area(").nth(1).unwrap().split("\n}").next().unwrap();
         let guard = body.find("if !crate::browser::active_acceleration()").expect("add_area must check the setting");
         assert!(guard < body.find("gtk::GLArea::new()").unwrap(), "the check must come before the area is made");
         assert_eq!(source.matches("GLArea::new()").count(), 1, "every GL area must come from add_area");
@@ -142,7 +145,7 @@ mod tests {
     #[test]
     fn an_open_without_acceleration_or_renderer_is_fatal() {
         let source = super::surface::SOURCE;
-        let body = source.split("pub fn ensure_core()").nth(1).unwrap().split("\n}").next().unwrap();
+        let body = source.split("pub fn ensure_core(").nth(1).unwrap().split("\n}").next().unwrap();
         let arm = body.split("None if backend() == Backend::GlArea").nth(1).unwrap();
         let before_area = arm.split("add_area()").next().unwrap();
         assert!(before_area.contains("!crate::browser::active_acceleration()") && before_area.contains("fail("));

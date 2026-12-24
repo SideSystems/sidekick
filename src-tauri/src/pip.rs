@@ -54,7 +54,7 @@ pub async fn pip_open(app: AppHandle, slug: String) -> AppResult<()> {
         return Ok(());
     }
     let failed = |e: tauri::Error| AppError::invalid_request(format!("could not open the stream window: {e}"));
-    let window = WebviewWindowBuilder::new(&app, label(&slug), WebviewUrl::App(format!("index.html?pip={slug}").into()))
+    let builder = WebviewWindowBuilder::new(&app, label(&slug), WebviewUrl::App(format!("index.html?pip={slug}").into()))
         .title(format!("{slug} — SideKick"))
         .inner_size(480.0, 270.0)
         .min_inner_size(240.0, 135.0)
@@ -63,10 +63,15 @@ pub async fn pip_open(app: AppHandle, slug: String) -> AppResult<()> {
         .skip_taskbar(false)
         .background_color(tauri::webview::Color(0, 0, 0, 255))
         .theme(Some(tauri::Theme::Dark))
-        .additional_browser_args(&crate::browser::browser_args())
-        .build()
-        .map_err(failed)?;
+        .additional_browser_args(&crate::browser::browser_args());
+    // The video is drawn on a surface under the page (native_player::backend).
+    #[cfg(target_os = "linux")]
+    let builder = builder.transparent(crate::native_player::backend::wants_transparent_window());
+    let window = builder.build().map_err(failed)?;
     crate::browser::configure_webview(&window);
+    // Several can be out at once.
+    #[cfg(target_os = "linux")]
+    crate::native_player::install(&window, true);
     announce(&app, |slugs| {
         slugs.insert(slug);
     });

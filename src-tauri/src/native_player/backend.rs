@@ -99,7 +99,7 @@ mod imp {
         }
     }
 
-    /// Whether the main window must be transparent: the enable rule, whatever happened since. Main thread.
+    /// Whether the windows with players must be transparent: the enable rule, whatever happened since. Main thread.
     pub fn wants_transparent_window() -> bool {
         enabled()
     }

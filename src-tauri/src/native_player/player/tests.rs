@@ -226,7 +226,7 @@ fn a_stopped_players_core_is_silent_and_goes_to_the_next_player() {
     stop_player(923).unwrap();
     assert!(lock(&PLAYERS).ids().is_empty());
     assert_eq!((Arc::strong_count(&first), Arc::strong_count(&second)), (1, 2));
-    lock(&PLAYERS).clear();
+    lock(&PLAYERS).clear_window(0);
     std::fs::remove_file(file).ok();
 }
 
@@ -290,7 +290,7 @@ fn opens_a_real_recording() {
     assert!(sent(917, FAILED).is_empty() && sent(917, ENDED).is_empty());
 
     stop_player(917).unwrap();
-    lock(&PLAYERS).clear();
+    lock(&PLAYERS).clear_window(0);
     core.shutdown();
 }
 
@@ -425,6 +425,6 @@ fn opens_a_real_clip() {
     assert!(sent(ID, FAILED).is_empty());
 
     stop_player(ID).unwrap();
-    lock(&PLAYERS).clear();
+    lock(&PLAYERS).clear_window(0);
     core.shutdown();
 }

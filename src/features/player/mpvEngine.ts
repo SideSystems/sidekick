@@ -2,6 +2,7 @@ import { fetchMasterPlaylist } from "@/kick/unofficial/webChannel";
 import { endToEndLatency, serverClockOffset } from "./hlsEngine";
 import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
 import { openFailure } from "./useEngineKind";
+import type { HoleLevel } from "./videoHole";
 import type { Settings } from "@/features/settings/settings";
 import type { EngineHandlers, PlaybackEngine, PlaybackEvent, PlaybackMode, Quality, QualityPreference } from "./playbackEngine";
 
@@ -409,4 +410,12 @@ export class MpvEngine implements PlaybackEngine {
     this.send("go_live");
     this.send("set", { paused: false });
   }
+}
+
+/** The video hole (`useVideoHole`) of a live player: null without mpv, and in audio only mode, where mpv goes on drawing. */
+export function pictureHole(
+  engine: PlaybackEngine | null,
+  { audioOnly, z }: { audioOnly: boolean; z: HoleLevel },
+): { player: number; radius: number; z: HoleLevel } | null {
+  return engine instanceof MpvEngine && !audioOnly ? { player: engine.player, radius: 0, z } : null;
 }

@@ -10,7 +10,7 @@ import { useKickSession } from "@/features/auth/kickSession";
 import { useSettings } from "@/features/settings/settings";
 import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStore";
 import { HlsEngine, type Quality, type QualityPreference } from "@/features/player/hlsEngine";
-import { MpvEngine } from "@/features/player/mpvEngine";
+import { MpvEngine, pictureHole } from "@/features/player/mpvEngine";
 import type { EngineHandlers, PlaybackEngine } from "@/features/player/playbackEngine";
 import { useEngineKind } from "@/features/player/useEngineKind";
 import { useVideoHole } from "@/features/player/videoHole";
@@ -107,8 +107,6 @@ export function MultiPlayer({
   // One taken over goes on in its <video>.
   const engineKind = adopted ? "hls" : chosen.kind;
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
-  // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
-  useVideoHole(container, engine instanceof MpvEngine ? { player: engine.player, radius: 0, z: 0 } : null);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [paused, setPaused] = useState(true);
@@ -118,6 +116,8 @@ export function MultiPlayer({
   const { controlsVisible, revealControls, hideControls } = useIdleControls(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
+  useVideoHole(container, pictureHole(engine, { audioOnly, z: 0 }));
   const [ad, setAd] = useState(false);
   // A narrow tile, such as one in the strip beside the focus, gets the short set of controls.
   const [narrow, setNarrow] = useState(false);
@@ -320,7 +320,7 @@ export function MultiPlayer({
   return (
     <div
       ref={attachContainer}
-      data-hole-path={engineKind === "mpv" ? "" : undefined}
+      data-hole-path={engineKind === "mpv" && !audioOnly ? "" : undefined}
       onMouseMove={revealControls}
       onMouseLeave={hideControls}
       className={cn("absolute inset-0 overflow-hidden bg-black", !showControls && !offline && "cursor-none")}

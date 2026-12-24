@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { INITIAL_SNAPSHOT, MpvEngine, mpvSnapshot } from "./mpvEngine";
+import { INITIAL_SNAPSHOT, MpvEngine, mpvSnapshot, pictureHole } from "./mpvEngine";
 import type { NativeStatePayload } from "./nativePlayerHandle";
 import type { EngineHandlers } from "./playbackEngine";
 
@@ -219,5 +219,14 @@ describe("MpvEngine", () => {
     await vi.waitFor(() => expect(h.onRefused).toHaveBeenCalledTimes(1));
     expect(h.onNeedsNewSource).not.toHaveBeenCalled();
     expect(h.onFatal).not.toHaveBeenCalled();
+  });
+});
+
+describe("pictureHole", () => {
+  it("shows mpv's picture at its level, but none in audio only mode", () => {
+    const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
+    expect(pictureHole(engine, { audioOnly: false, z: 1 })).toEqual({ player: engine.player, radius: 0, z: 1 });
+    expect(pictureHole(engine, { audioOnly: true, z: 1 })).toBeNull();
+    expect(pictureHole(null, { audioOnly: false, z: 0 })).toBeNull();
   });
 });

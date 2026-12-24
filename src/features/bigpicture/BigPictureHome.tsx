@@ -5,7 +5,7 @@ import { Link } from "wouter";
 import { Avatar } from "@/components/Avatar";
 import { Play, Volume2, VolumeX } from "lucide-react";
 import { LivePill, Uptime } from "@/components/LiveSignal";
-import { StreamCardSkeleton, StreamCardView } from "@/components/StreamCardView";
+import { StreamCardSkeleton, StreamCardView } from "@/features/channel/StreamCardView";
 import { KEY_BASE, KEY_NEUTRAL, KEY_PRIMARY } from "@/components/buttonStyles";
 import { cn } from "@/lib/cn";
 import { formatViewers } from "@/lib/format";

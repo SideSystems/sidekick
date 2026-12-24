@@ -4,7 +4,7 @@ import type { ChatBadge } from "@/kick/types";
 import type { ChannelUser } from "@/kick/unofficial/channelUser";
 import { twitchGql } from "./gql";
 import type { LiveStream } from "@/kick/types";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { isTwitchLogin } from "@/lib/channelKey";
 import { getTwitchUsers } from "./live";
 

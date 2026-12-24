@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { useChannelIdentity } from "@/platforms/useChannelIdentity";
-import { useLiveNow } from "@/platforms/useLiveNow";
+import { useChannelIdentity } from "@/features/channel/useChannelIdentity";
+import { useLiveNow } from "@/features/channel/useLiveNow";
 import { KickMark, PlatformMark } from "@/components/PlatformMark";
 import { SocialIcon } from "@/components/SocialIcon";
 import { twitchKeyFromUrl, useTwitchChannel } from "@/platforms/twitch/channel";

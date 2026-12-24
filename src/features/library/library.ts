@@ -16,19 +16,11 @@ import { getUsers } from "@/kick/official/users";
 import { toKickError } from "@/kick/errors";
 import { getKickFollows, setKickFollow, type KickFollow } from "@/kick/unofficial/follows";
 import { markKickSessionExpired } from "@/features/auth/kickSession";
+import { ChannelIdentitySchema, type ChannelIdentity } from "@/lib/channelIdentity";
 import { keyOf, parseChannelKey } from "@/lib/channelKey";
 import { getTwitchUsers } from "@/platforms/twitch/live";
 
-const IdentitySchema = z.object({
-  slug: z.string(),
-  userId: z.number(),
-  name: z.string(),
-  avatarUrl: z.string().nullable(),
-  /** Absent on Kick channels (and on everything saved before other platforms). */
-  platform: z.enum(["kick", "twitch"]).optional(),
-});
-
-const FollowSchema = IdentitySchema.extend({
+const FollowSchema = ChannelIdentitySchema.extend({
   addedAt: z.number(),
   /** Set only when followed from this app — Kick doesn't report when a follow started. */
   followedAt: z.number().optional(),
@@ -36,7 +28,7 @@ const FollowSchema = IdentitySchema.extend({
 
 export const LibrarySchema = z.object({
   follows: z.array(FollowSchema),
-  recents: z.array(IdentitySchema.extend({ watchedAt: z.number() })),
+  recents: z.array(ChannelIdentitySchema.extend({ watchedAt: z.number() })),
   source: z.enum(["local", "kick"]).default("local"),
   /** The local list, kept while Kick is the source. */
   localFollows: z.array(FollowSchema).default([]),
@@ -46,7 +38,6 @@ export const LibrarySchema = z.object({
   twitchSynced: z.array(FollowSchema).default([]),
 });
 
-export type ChannelIdentity = z.infer<typeof IdentitySchema>;
 type Follow = z.infer<typeof FollowSchema>;
 type Library = z.infer<typeof LibrarySchema>;
 export type FollowSource = Library["source"];

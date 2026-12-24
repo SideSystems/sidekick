@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { channelHref, keyOf } from "@/lib/channelKey";
 import { Avatar } from "@/components/Avatar";
 import { Notice } from "@/components/Notice";
-import { StreamCardView } from "@/components/StreamCardView";
+import { StreamCardView } from "@/features/channel/StreamCardView";
 import { describeError } from "@/kick/errors";
 import type { LiveStream } from "@/kick/types";
 import { useAllFollows } from "@/features/library/library";

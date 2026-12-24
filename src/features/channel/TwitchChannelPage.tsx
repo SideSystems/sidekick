@@ -20,7 +20,7 @@ import { follow, followKeyOf, isSyncedTwitchFollow, recordWatch, unfollow, useAl
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { ChatPoppedOut } from "@/features/chat/ChatPoppedOut";
 import { useChatPopout } from "@/features/chat/chatPopout";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
 import { CHAT_BELOW_PAGE, useChatBelow, useChatResize } from "./chatResize";

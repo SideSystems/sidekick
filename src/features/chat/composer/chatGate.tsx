@@ -6,7 +6,8 @@ import { Heart } from "@/components/animate-ui/icons/heart";
 import { openExternal } from "@/lib/open";
 import { useNow } from "@/components/useNow";
 import { describeRules, followersLabel, followGate, type ChatRules, type FollowGate } from "@/kick/chatRules";
-import { follow, useLibrary, type ChannelIdentity } from "@/features/library/library";
+import { follow, useLibrary } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { t } from "@/i18n";
 
 /** "unknown": follows aren't synced with Kick, so we can't tell; Kick decides on send. */

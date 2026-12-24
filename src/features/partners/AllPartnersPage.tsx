@@ -3,7 +3,7 @@ import { Notice } from "@/components/Notice";
 import { Figure, FilterField, PageHeader, SectionTitle, Segmented } from "@/components/PageKit";
 import { Panel } from "@/components/Panel";
 import { SeeAll } from "@/components/SeeAll";
-import { StreamCardView } from "@/components/StreamCardView";
+import { StreamCardView } from "@/features/channel/StreamCardView";
 import { OfflineTile } from "@/features/following/OfflineTile";
 import { describeError } from "@/kick/errors";
 import { t } from "@/i18n";

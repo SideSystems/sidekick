@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { Settings } from "@/features/settings/settings";
 import { t } from "@/i18n";
 
 export type Platform = "windows" | "linux" | "macos" | "other";
@@ -49,12 +48,15 @@ export function osName(p: Platform = platform): string {
   return t("the system");
 }
 
+/** The choices of Settings → Notifications. */
+export type NotificationSound = "default" | "im" | "mail" | "reminder" | "sms" | "off";
+
 /**
  * The native notification sound for each choice in Settings → Notifications; `off` is null, which leaves the notification silent.
  * Windows takes the name of one of its own toast sounds, Linux the name of a freedesktop sound-theme event.
  */
-export function notificationSoundName(choice: Settings["notificationSound"], p: Platform = platform): string | null {
-  const sounds: Record<Settings["notificationSound"], string | null> =
+export function notificationSoundName(choice: NotificationSound, p: Platform = platform): string | null {
+  const sounds: Record<NotificationSound, string | null> =
     p === "linux"
       ? {
           default: "dialog-information",

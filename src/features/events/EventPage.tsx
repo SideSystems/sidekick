@@ -9,7 +9,7 @@ import { LivePill } from "@/components/LiveSignal";
 import { Notice, SectionLabel } from "@/components/Notice";
 import { Panel } from "@/components/Panel";
 import { Skeleton } from "@/components/Skeleton";
-import { StreamCardSkeleton, StreamCardView } from "@/components/StreamCardView";
+import { StreamCardSkeleton, StreamCardView } from "@/features/channel/StreamCardView";
 import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
 import { formatAgo, formatViewers } from "@/lib/format";

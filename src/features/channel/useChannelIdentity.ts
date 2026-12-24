@@ -1,7 +1,7 @@
 import { useChannel } from "@/features/channel/useChannel";
-import type { ChannelIdentity } from "@/features/library/library";
+import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { parseChannelKey } from "@/lib/channelKey";
-import { useTwitchChannel } from "./twitch/channel";
+import { useTwitchChannel } from "@/platforms/twitch/channel";
 
 /** Name, picture and user id of a channel on any platform (takes a channel key); null until known. */
 export function useChannelIdentity(key: string): ChannelIdentity | null {

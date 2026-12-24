@@ -33,6 +33,9 @@ pub const MPV_EVENT_SEEK: c_int = 20;
 pub const MPV_EVENT_PLAYBACK_RESTART: c_int = 21;
 pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
 
+/// `mpv_end_file_reason`: the file could not be opened or played.
+pub const MPV_END_FILE_REASON_ERROR: c_int = 4;
+
 pub const MPV_RENDER_PARAM_INVALID: c_int = 0;
 pub const MPV_RENDER_PARAM_API_TYPE: c_int = 1;
 pub const MPV_RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
@@ -76,6 +79,22 @@ pub struct mpv_event_log_message {
     pub level: *const c_char,
     pub text: *const c_char,
     pub log_level: c_int,
+}
+
+/// `playlist_entry_id` tells the files of one core apart.
+#[repr(C)]
+pub struct mpv_event_start_file {
+    pub playlist_entry_id: i64,
+}
+
+#[repr(C)]
+pub struct mpv_event_end_file {
+    pub reason: c_int,
+    /// An `mpv_error`, with `MPV_END_FILE_REASON_ERROR`.
+    pub error: c_int,
+    pub playlist_entry_id: i64,
+    pub playlist_insert_id: i64,
+    pub playlist_insert_num_entries: c_int,
 }
 
 #[repr(C)]
@@ -154,6 +173,7 @@ libmpv_symbols! {
     mpv_set_option_string: unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
     mpv_set_property_string: unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
     mpv_get_property_string: unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> *mut c_char,
+    mpv_get_property: unsafe extern "C" fn(*mut mpv_handle, *const c_char, c_int, *mut c_void) -> c_int,
     mpv_free: unsafe extern "C" fn(*mut c_void),
     mpv_command: unsafe extern "C" fn(*mut mpv_handle, *const *const c_char) -> c_int,
     mpv_observe_property: unsafe extern "C" fn(*mut mpv_handle, u64, *const c_char, c_int) -> c_int,
@@ -222,6 +242,8 @@ mod tests {
         assert_eq!(size_of::<mpv_event>(), 24); // int, int, uint64, pointer
         assert_eq!(size_of::<mpv_event_property>(), 24); // pointer, int (+4), pointer
         assert_eq!(size_of::<mpv_event_log_message>(), 32); // 3 pointers, int (+4)
+        assert_eq!(size_of::<mpv_event_start_file>(), 8); // int64
+        assert_eq!(size_of::<mpv_event_end_file>(), 32); // 2 ints, 2 int64s, int (+4)
         assert_eq!(size_of::<mpv_render_param>(), 16); // int (+4), pointer
         assert_eq!(size_of::<mpv_opengl_init_params>(), 16); // 2 pointers
         assert_eq!(size_of::<mpv_opengl_fbo>(), 16); // 4 ints

@@ -32,6 +32,8 @@ function state(over: Partial<NativeStatePayload> = {}): NativeStatePayload {
     frameDropCount: 0,
     idleActive: false,
     eofReached: false,
+    duration: null,
+    seeking: false,
     wallMs: 1_000_000,
     liveEdgeMs: 1_005_000,
     variant: 0,

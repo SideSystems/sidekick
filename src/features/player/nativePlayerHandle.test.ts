@@ -102,7 +102,8 @@ describe("NativePlayerHandle", () => {
     const handle = new Handle();
     await handle.ready;
     await handle.send("go_live");
-    expect(commands()).toEqual(["native_player_close_all", "native_player_go_live"]);
+    expect(commands().filter((command) => command !== "log_frontend")).toEqual(["native_player_close_all", "native_player_go_live"]);
+    expect(invoke).toHaveBeenCalledWith("log_frontend", { level: "warn", message: expect.stringContaining("no main loop") });
   });
 
   it("destroy lets go of the listeners and closes its player once", async () => {

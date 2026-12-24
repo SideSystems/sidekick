@@ -1,5 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { call } from "@/lib/ipc";
+import { logToFile } from "@/lib/logger";
 import type { Quality } from "./playbackEngine";
 
 /** `native-player://state`: mpv's observed properties (null while mpv doesn't know one) plus the loader's timeline. */
@@ -19,6 +20,10 @@ export interface NativeStatePayload {
   frameDropCount: number | null;
   idleActive: boolean | null;
   eofReached: boolean | null;
+  /** Seconds; null for a live stream while mpv has no estimate, and until a file is open. */
+  duration: number | null;
+  /** Also while a file starts playing. */
+  seeking: boolean | null;
   /** Wall clock (ms) of the frame on screen. */
   wallMs: number | null;
   /** Wall clock (ms) of the live playlist's end. */
@@ -34,6 +39,8 @@ export interface NativeEvents {
   qualities: { player: number; qualities: Quality[] };
   "needs-new-source": { player: number };
   ended: { player: number };
+  /** The recording could not be opened or played. */
+  failed: { player: number };
   /** The native player can't go on (no render context, the renderer stopped). */
   fatal: { player: number; message: string };
 }
@@ -44,7 +51,7 @@ let cleared: Promise<void> | null = null;
 
 /** IDs start over with every page load, so nothing may be sent or heard before the old players are gone. */
 function clearOldPlayers(): Promise<void> {
-  cleared ??= call<void>("native_player_close_all").catch(() => undefined);
+  cleared ??= call<void>("native_player_close_all").catch((error) => logToFile("warn", "native player: old players not closed:", error));
   return cleared;
 }
 

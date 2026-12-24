@@ -19,7 +19,7 @@ use std::thread::JoinHandle;
 use regex::Regex;
 use serde::Serialize;
 
-use super::ffi::{self, libmpv, mpv_event_log_message, mpv_event_property, mpv_handle, Libmpv};
+use super::ffi::{self, libmpv, mpv_event_end_file, mpv_event_log_message, mpv_event_property, mpv_event_start_file, mpv_handle, Libmpv};
 use crate::browser::VideoDecode;
 
 /// The options every session starts with, set before `mpv_initialize`.
@@ -60,14 +60,19 @@ pub struct MpvState {
     pub frame_drop_count: Option<i64>,
     pub idle_active: Option<bool>,
     pub eof_reached: Option<bool>,
+    pub duration: Option<f64>,
+    pub seeking: Option<bool>,
 }
 
 /// Receives the full state after every observed change, on the session's event thread. Keep it quick: mpv's event
 /// queue is drained by that thread.
 pub type StateCallback = Box<dyn Fn(&MpvState) + Send>;
 
+/// Receives the session a file was loaded for (see [`MpvSession::load`]), on the event thread like [`StateCallback`].
+pub type FileCallback = Box<dyn Fn(u64) + Send>;
+
 /// The observed properties, their typed formats and where they land; the index is the observation's reply id.
-const OBSERVED: [(&CStr, c_int); 13] = [
+const OBSERVED: [(&CStr, c_int); 15] = [
     (c"pause", ffi::MPV_FORMAT_FLAG),
     (c"paused-for-cache", ffi::MPV_FORMAT_FLAG),
     (c"time-pos", ffi::MPV_FORMAT_DOUBLE),
@@ -81,6 +86,8 @@ const OBSERVED: [(&CStr, c_int); 13] = [
     (c"frame-drop-count", ffi::MPV_FORMAT_INT64),
     (c"idle-active", ffi::MPV_FORMAT_FLAG),
     (c"eof-reached", ffi::MPV_FORMAT_FLAG),
+    (c"duration", ffi::MPV_FORMAT_DOUBLE),
+    (c"seeking", ffi::MPV_FORMAT_FLAG),
 ];
 
 /// Writes one property-change event into `state`. A format other than the requested one (mpv sends
@@ -115,7 +122,25 @@ unsafe fn apply_change(state: &mut MpvState, index: u64, prop: &mpv_event_proper
         10 => state.frame_drop_count = int(),
         11 => state.idle_active = flag(),
         12 => state.eof_reached = flag(),
+        13 => state.duration = double(),
+        14 => state.seeking = flag(),
         _ => {}
+    }
+}
+
+/// Reads every observed property as it is now. A file change can reach the event thread before the changes it brings,
+/// and `state` would still be the last file's.
+///
+/// # Safety
+/// `handle` must be alive.
+unsafe fn read_all(lib: &Libmpv, handle: *mut mpv_handle, state: &mut MpvState) {
+    for (index, (name, format)) in OBSERVED.iter().enumerate() {
+        // As large as any of the formats, and aligned for them.
+        let mut value = 0u64;
+        let data = &mut value as *mut u64 as *mut c_void;
+        let rc = (lib.mpv_get_property)(handle, name.as_ptr(), *format, data);
+        let format = if rc < 0 { ffi::MPV_FORMAT_NONE } else { *format };
+        apply_change(state, index as u64, &mpv_event_property { name: name.as_ptr(), format, data });
     }
 }
 
@@ -183,9 +208,39 @@ struct Handle(*mut mpv_handle);
 unsafe impl Send for Handle {}
 unsafe impl Sync for Handle {}
 
+/// The file of the last [`MpvSession::load`].
+#[derive(Default)]
+struct Loaded {
+    /// mpv's playlist entry ID; 0 before the first file.
+    entry: i64,
+    session: u64,
+}
+
 struct Shared {
     state: Mutex<MpvState>,
     callback: Mutex<Option<StateCallback>>,
+    /// Held during a whole `load`, so that the event thread never sees a file of which it can't tell the session.
+    loaded: Mutex<Loaded>,
+    on_loaded: Mutex<Option<FileCallback>>,
+    on_failed: Mutex<Option<FileCallback>>,
+}
+
+impl Shared {
+    /// Calls `callback` when playlist entry `entry` is still the file loaded last.
+    fn tell(&self, callback: &Mutex<Option<FileCallback>>, entry: i64) {
+        let session = {
+            let loaded = lock(&self.loaded);
+            if entry == 0 || loaded.entry != entry {
+                return;
+            }
+            loaded.session
+        };
+        if let Some(callback) = lock(callback).as_ref() {
+            if catch_unwind(AssertUnwindSafe(|| callback(session))).is_err() {
+                log::error!("mpv: file callback panicked");
+            }
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -262,6 +317,9 @@ impl MpvSession {
         let shared = Arc::new(Shared {
             state: Mutex::new(MpvState::default()),
             callback: Mutex::new(None),
+            loaded: Mutex::default(),
+            on_loaded: Mutex::new(None),
+            on_failed: Mutex::new(None),
         });
         let thread = {
             let (stop, shared) = (stop.clone(), shared.clone());
@@ -288,6 +346,17 @@ impl MpvSession {
         let mut slot = lock(&self.shared.callback);
         callback(&snapshot);
         *slot = Some(callback);
+    }
+
+    /// `callback` runs when mpv has opened the file loaded last: from here on it reports that one's state.
+    pub fn on_loaded(&self, callback: FileCallback) {
+        *lock(&self.shared.on_loaded) = Some(callback);
+    }
+
+    /// `callback` runs when the file loaded last could not be opened or played. Its end, a stop and another load are
+    /// no failures.
+    pub fn on_failed(&self, callback: FileCallback) {
+        *lock(&self.shared.on_failed) = Some(callback);
     }
 
     /// The current state, without waiting for a change.
@@ -330,9 +399,18 @@ impl MpvSession {
         })
     }
 
-    /// Replaces what is playing with `uri` (`loadfile <uri> replace`).
-    pub fn load(&self, uri: &str) -> Result<(), String> {
-        self.command(&["loadfile", uri])
+    /// Replaces what is playing with `uri` (`loadfile <uri> replace`). `session` is what [`Self::on_loaded`] and
+    /// [`Self::on_failed`] get for it; they are not called for a file that another one has replaced.
+    pub fn load(&self, uri: &str, session: u64) -> Result<(), String> {
+        // The event thread waits for this lock, but mpv never waits for the event thread.
+        let mut loaded = lock(&self.shared.loaded);
+        self.command(&["loadfile", uri])?;
+        let entry = self
+            .get("playlist/0/id")
+            .and_then(|id| id.parse().ok())
+            .ok_or("mpv did not take the file")?;
+        *loaded = Loaded { entry, session };
+        Ok(())
     }
 
     /// Sets a property from its string form.
@@ -426,6 +504,8 @@ impl Drop for MpvSession {
 }
 
 fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &Shared) {
+    // The playlist entry mpv is at; `MPV_EVENT_FILE_LOADED` doesn't name it.
+    let mut entry = 0;
     while !stop.load(Ordering::SeqCst) {
         // SAFETY: this thread is the handle's only event reader, and shutdown destroys it only after joining us
         // or, when it runs on this thread, after setting `stop`, which this check reads before every wait.
@@ -455,6 +535,25 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
                     if catch_unwind(AssertUnwindSafe(|| callback(&snapshot))).is_err() {
                         log::error!("mpv: state callback panicked");
                     }
+                }
+            }
+            ffi::MPV_EVENT_START_FILE if !event.data.is_null() => {
+                // SAFETY: a start-file event carries an mpv_event_start_file.
+                entry = unsafe { &*(event.data as *const mpv_event_start_file) }.playlist_entry_id;
+            }
+            ffi::MPV_EVENT_FILE_LOADED => {
+                let mut state = lock(&shared.state).clone();
+                // SAFETY: the handle is alive, as for mpv_wait_event above.
+                unsafe { read_all(lib, handle.0, &mut state) };
+                *lock(&shared.state) = state;
+                shared.tell(&shared.on_loaded, entry);
+            }
+            ffi::MPV_EVENT_END_FILE if !event.data.is_null() => {
+                // SAFETY: an end-file event carries an mpv_event_end_file.
+                let end = unsafe { &*(event.data as *const mpv_event_end_file) };
+                if end.reason == ffi::MPV_END_FILE_REASON_ERROR {
+                    log::warn!("mpv: file failed: {}", error_string(lib, end.error));
+                    shared.tell(&shared.on_failed, end.playlist_entry_id);
                 }
             }
             _ => {}

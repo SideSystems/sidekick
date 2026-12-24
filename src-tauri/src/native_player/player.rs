@@ -5,11 +5,14 @@
 //! The surface can draw one core only, so opening a player still stops the one that plays (`make_room`).
 //! Each open, seek and go-live starts a new loader session (`sidekick-hls://<id>`); events from an
 //! older session, or for a player that is not open, are dropped.
+//! Finite media (`open_file`) has no loader: mpv opens it itself (see `file_source.rs`). Each load has a session ID of
+//! its own all the same; a seek is mpv's.
 //!
 //! Threading: whatever opens or closes a player, and `set_rect`, runs on the GTK main thread (the
-//! core and its render context are created there; the rect must apply before the next frame). The
-//! rest only call mpv's thread-safe client API and the loader. mpv's state callback (its event
-//! thread) and the loader's event task (Tauri's async runtime) share [`Live`] behind a mutex;
+//! core and its render context are created there; the rect must apply before the next frame), and so
+//! does whatever loads a file into mpv. The rest only call mpv's thread-safe client API and the
+//! loader. mpv's callbacks (its event thread) and the loader's event task (Tauri's async runtime)
+//! share [`Live`] behind a mutex;
 //! commands take `PLAYBACK` before `LIVE`, the others take `LIVE` alone. `PLAYERS` and `SOUND` are
 //! only held for a lookup or a change, never while taking another lock or calling mpv or GTK.
 //! URLs are never logged: they are signed.
@@ -24,6 +27,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
+use super::file_source::{self, FileNews, FileWatch};
 use super::hls::abr::Preference;
 use super::hls::loader::{self, LoaderConfig, LoaderEvent, LoaderHandle, StartAt};
 use super::hls::playlist::Variant;
@@ -37,6 +41,8 @@ pub const STATE: &str = "native-player://state";
 pub const QUALITIES: &str = "native-player://qualities";
 pub const NEEDS_NEW_SOURCE: &str = "native-player://needs-new-source";
 pub const ENDED: &str = "native-player://ended";
+/// Finite media could not be opened or played.
+pub const FAILED: &str = "native-player://failed";
 pub const FATAL: &str = "native-player://fatal";
 
 /// State events at most this often, unless something discrete (pause, eof, idle, …) changed.
@@ -161,6 +167,7 @@ struct Discrete {
     paused: Option<bool>,
     paused_for_cache: Option<bool>,
     eof_reached: Option<bool>,
+    seeking: Option<bool>,
     idle_active: Option<bool>,
     mute: Option<bool>,
     volume: Option<f64>,
@@ -173,6 +180,7 @@ impl From<&MpvState> for Discrete {
             paused: s.paused,
             paused_for_cache: s.paused_for_cache,
             eof_reached: s.eof_reached,
+            seeking: s.seeking,
             idle_active: s.idle_active,
             mute: s.mute,
             volume: s.volume,
@@ -206,14 +214,16 @@ impl Throttle {
 
 // ---- shared state -------------------------------------------------------------------------------------------
 
-/// What the event paths share of one player: its current loader session and what that reported.
+/// What the event paths share of one player: its current session and what that reported.
 #[derive(Default)]
 struct Live {
-    /// The current loader session; 0 when nothing plays.
+    /// The current session, a loader's or a file's; 0 when nothing plays.
     id: u64,
-    /// The core may be one another player used, and mpv may still report that one's last file. Until this player's
-    /// stream is found.
+    /// mpv may still report another file: the last one of the player that had the core before, or the one this file
+    /// replaces. Until this player's stream is found, or mpv has opened its file.
     others_file: bool,
+    /// Set while the player has finite media.
+    file: Option<FileWatch>,
     timeline: Timeline,
     last_segment: Option<SegmentInfo>,
     live_edge_ms: Option<i64>,
@@ -228,6 +238,14 @@ impl Live {
             others_file: self.others_file,
             ..Live::default()
         };
+    }
+
+    /// What `state` means for the file, if a file plays and `state` is about it.
+    fn file_news(&mut self, state: &MpvState, now: Instant) -> Option<FileNews> {
+        if self.id == 0 || self.others_file {
+            return None;
+        }
+        self.file.as_mut()?.observe(state, now)
     }
 
     /// The state event for `state`, `None` when it is not due.
@@ -258,6 +276,29 @@ impl Live {
     }
 }
 
+/// What a player is told when mpv can't open or play its file.
+fn file_failed(player: PlayerId, id: u64) {
+    let current = lock(&LIVE).get(&player).is_some_and(|live| live.id == id && live.file.is_some());
+    // A live stream's loader reports its own errors.
+    if current {
+        emit(FAILED, Whose { player });
+    }
+}
+
+/// mpv has opened the file of session `id`: from here on it reports that one's state.
+fn file_loaded(player: PlayerId, id: u64) {
+    {
+        let mut all = lock(&LIVE);
+        let Some(live) = all.get_mut(&player).filter(|live| live.id == id) else {
+            return;
+        };
+        let Some(file) = live.file.as_mut() else { return };
+        file.expect_buffering(Instant::now());
+        live.others_file = false;
+    }
+    refresh_state(player);
+}
+
 /// `state` with only what belongs to the core, not to the file it plays.
 fn without_file(state: &MpvState) -> MpvState {
     MpvState {
@@ -279,10 +320,31 @@ struct Source {
     audio_only: Option<u32>,
 }
 
-struct Playback {
+enum Playback {
+    Live(LivePlayback),
+    File(FilePlayback),
+}
+
+struct LivePlayback {
     id: u64,
     loader: LoaderHandle,
     source: Source,
+}
+
+/// Finite media.
+struct FilePlayback {
+    /// The session: another one with every load.
+    id: u64,
+    url: Url,
+    /// `None` until they are known; then empty when `url` is a media playlist itself.
+    variants: Option<Vec<Variant>>,
+    /// The variant that plays, as an index into `variants`.
+    level: Option<usize>,
+    preference: Option<u32>,
+    /// Automatic quality takes no variant before this one: those stalled.
+    cap: Option<usize>,
+    /// The second last asked for, by the open or a seek.
+    start_s: f64,
 }
 
 /// The sound a player asked for. Kept for its opens: the page sends it before the first one, and a core that another
@@ -330,6 +392,8 @@ fn preference(height: Option<u32>) -> Preference {
 
 /// Routes `core`'s state to `player`'s `native-player://state`, and no longer to the player that had it before.
 fn attach(core: &MpvSession, player: PlayerId) {
+    core.on_loaded(Box::new(move |id| file_loaded(player, id)));
+    core.on_failed(Box::new(move |id| file_failed(player, id)));
     core.on_state(Box::new(move |state| on_state(player, state)));
 }
 
@@ -341,11 +405,20 @@ pub fn add_spare(core: Arc<MpvSession>) {
 
 fn on_state(player: PlayerId, state: &MpvState) {
     surface::set_picture_aspect(surface::picture_aspect(state.width, state.height));
-    let payload = lock(&LIVE)
-        .get_mut(&player)
-        .and_then(|live| live.payload(player, state, Instant::now()));
+    let now = Instant::now();
+    let (payload, news, id) = {
+        let mut all = lock(&LIVE);
+        let Some(live) = all.get_mut(&player) else { return };
+        (live.payload(player, state, now), live.file_news(state, now), live.id)
+    };
     if let Some(payload) = payload {
         emit(STATE, payload);
+    }
+    match news {
+        Some(FileNews::Ended) => emit(ENDED, Whose { player }),
+        // Not here: this is mpv's event thread, which the main thread may be waiting for.
+        Some(FileNews::TooSlow) => surface::on_main_later(move || step_down(player, id)),
+        None => {}
     }
 }
 
@@ -442,30 +515,149 @@ fn start(
     };
     spawn_events(player, id, rx);
     protocol::open_session(id, loader.queue.clone());
-    if let Err(e) = core.load(&protocol::uri(id)) {
+    if let Err(e) = core.load(&protocol::uri(id), id) {
         loader.stop();
         protocol::close_session(id);
         set_session(player, 0);
         return Err(e);
     }
-    playbacks.insert(player, Playback { id, loader, source });
+    playbacks.insert(player, Playback::Live(LivePlayback { id, loader, source }));
     Ok(())
 }
 
-/// `player`'s loader session is `id` now (0: none), with nothing reported yet.
+/// A new session for `player`'s file, to be loaded in variant `level`. mpv has the last file, or this one in another
+/// variant, until it has opened it.
+fn file_session(player: PlayerId, level: Option<usize>) -> u64 {
+    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    let now = Instant::now();
+    let mut all = lock(&LIVE);
+    let live = all.entry(player).or_default();
+    let mut file = live.file.take().unwrap_or_else(|| FileWatch::new(now));
+    file.reloaded(now);
+    live.reset(id);
+    live.file = Some(file);
+    live.others_file = true;
+    live.variant = level;
+    id
+}
+
+/// Whether mpv has yet to open `player`'s file.
+fn file_is_opening(player: PlayerId) -> bool {
+    lock(&LIVE).get(&player).is_some_and(|live| live.others_file)
+}
+
+/// Loads the variant `file` calls for, at the second and in the pause it is in. Main thread only.
+fn load_file(core: &MpvSession, player: PlayerId, file: &mut FilePlayback) -> Result<(), String> {
+    let is_on = |name| core.get(name).as_deref() == Some("yes");
+    // While it opens or seeks, mpv is not where it was last told to be.
+    let position = if file_is_opening(player) || is_on("seeking") { None } else { core.get("time-pos") };
+    // Not `core.state()`, which may be a moment behind the page's last command.
+    let state = MpvState {
+        paused: Some(is_on("pause")),
+        time_pos: position.and_then(|s| s.parse().ok()),
+        ..MpvState::default()
+    };
+    let (start_s, paused) = file_source::reload_plan(&state, file.start_s);
+    file.start_s = start_s;
+    let variants = file.variants.as_deref().unwrap_or_default();
+    file.level = file.pick();
+    let url = file.level.map_or(&file.url, |level| &variants[level].uri);
+    // The variants come from the playlist, on whatever host it names.
+    let url = super::https_url(url.as_str()).ok_or("the variant is not https")?;
+    for (name, value) in file_source::file_properties(start_s, file_source::ca_file()) {
+        core.set(name, &value)?;
+    }
+    core.set("pause", flag(paused))?;
+    file.id = file_session(player, file.level);
+    core.load(url.as_str(), file.id)
+}
+
+impl FilePlayback {
+    /// The variant to play; `None` when there are none to choose from.
+    fn pick(&self) -> Option<usize> {
+        let variants = self.variants.as_deref().filter(|v| !v.is_empty())?;
+        Some(file_source::pick_variant(variants, self.preference, self.cap))
+    }
+
+    /// Automatic quality leaves out the variant that plays, and those above it. False when there is nothing below.
+    fn step_down(&mut self) -> bool {
+        let (None, Some(variants), Some(level)) = (self.preference, &self.variants, self.level) else {
+            return false;
+        };
+        if level + 1 >= variants.len() {
+            return false;
+        }
+        self.cap = Some(level + 1);
+        true
+    }
+}
+
+/// The playlist of session `id` has arrived, or not. Main thread only: the player can't change between the steps.
+fn file_found(player: PlayerId, id: u64, found: Result<Vec<Variant>, String>) {
+    // Closed, or opened again, during the request.
+    if file_of(&mut lock(&PLAYBACK), player).is_none_or(|file| file.id != id) {
+        return;
+    }
+    let loaded = found.and_then(|variants| {
+        // Before the first state that names a variant.
+        emit(QUALITIES, Qualities { player, qualities: qualities(&variants) });
+        let core = playing_core(player)?;
+        let mut playbacks = lock(&PLAYBACK);
+        let file = file_of(&mut playbacks, player).ok_or("the recording was closed")?;
+        file.variants = Some(variants);
+        load_file(&core, player, file)
+    });
+    report_file(player, loaded);
+}
+
+/// The variant that plays in session `id` stalls too often. Main thread only.
+fn step_down(player: PlayerId, id: u64) {
+    let loaded = {
+        let mut playbacks = lock(&PLAYBACK);
+        let Some(file) = file_of(&mut playbacks, player).filter(|file| file.id == id) else {
+            return;
+        };
+        if !file.step_down() {
+            return;
+        }
+        log::info!("native player: the recording stalls; variant {:?} instead of {:?}", file.cap, file.level);
+        playing_core(player).and_then(|core| load_file(&core, player, file))
+    };
+    report_file(player, loaded);
+}
+
+/// Tells the page when a load it did not wait for failed.
+fn report_file(player: PlayerId, loaded: Result<(), String>) {
+    if let Err(e) = loaded {
+        log::warn!("native player: could not open the recording: {e}");
+        emit(FAILED, Whose { player });
+    }
+}
+
+fn file_of(playbacks: &mut Playbacks, player: PlayerId) -> Option<&mut FilePlayback> {
+    match playbacks.get_mut(&player)? {
+        Playback::File(file) => Some(file),
+        Playback::Live(_) => None,
+    }
+}
+
+/// `player`'s session is `id` now (0: none), with nothing reported yet.
 fn set_session(player: PlayerId, id: u64) {
     lock(&LIVE).entry(player).or_default().reset(id);
 }
 
-/// Stops `player`'s loader session, if any. The loader is always stopped: mpv may not close a stream it opened just
+/// Stops `player`'s session, if any. A loader is always stopped: mpv may not close a stream it opened just
 /// before being told to load another.
 fn stop(playbacks: &mut Playbacks, player: PlayerId) {
-    if let Some(old) = playbacks.remove(&player) {
+    let old = playbacks.remove(&player);
+    if let Some(Playback::Live(old)) = &old {
         old.loader.stop();
         protocol::close_session(old.id);
     }
     if let Some(live) = lock(&LIVE).get_mut(&player) {
         live.reset(0);
+        // Its time and length mean nothing to whatever comes next.
+        live.others_file |= matches!(old, Some(Playback::File(_)));
     }
 }
 
@@ -562,18 +754,17 @@ fn core_for(player: PlayerId) -> Result<Arc<MpvSession>, String> {
 }
 
 /// What an open sets besides `af`. All of these outlive a file in mpv, and a reused core has the last player's.
-fn open_properties(sound: &Sound) -> [(&'static str, String); 4] {
+fn open_properties(sound: &Sound, rate: f64) -> [(&'static str, String); 4] {
     [
-        // A new channel starts playing at normal speed.
         ("pause", flag(false).into()),
-        ("speed", "1".into()),
+        ("speed", rate.to_string()),
         ("volume", sound.volume.to_string()),
         ("mute", flag(sound.muted).into()),
     ]
 }
 
-fn prepare(core: &MpvSession, sound: &Sound) -> Result<(), String> {
-    for (name, value) in open_properties(sound) {
+fn prepare(core: &MpvSession, sound: &Sound, rate: f64) -> Result<(), String> {
+    for (name, value) in open_properties(sound, rate) {
         core.set(name, &value)?;
     }
     if let Err(e) = core.set("af", &sound.af) {
@@ -613,9 +804,109 @@ pub fn open(
         })?;
         surface::draw(player);
         let sound = lock(&SOUND).get(&player).cloned().unwrap_or_default();
-        prepare(&core, &sound)?;
+        // A new channel starts playing at normal speed.
+        prepare(&core, &sound, 1.0)?;
+        for (name, value) in file_source::live_properties() {
+            core.set(name, &value)?;
+        }
         start(&core, &mut lock(&PLAYBACK), player, source, StartAt::LiveEdge)
     })?
+}
+
+pub fn open_file(
+    player: PlayerId,
+    url: String,
+    start_s: f64,
+    preference: Option<u32>,
+    volume: f64,
+    muted: bool,
+    rate: f64,
+) -> Result<(), String> {
+    let url = file_source::allowed_file_url(&url).ok_or("invalid recording URL")?;
+    let start_s = second(start_s)?;
+    check_volume(volume)?;
+    check_rate(rate)?;
+    surface::on_main(move || {
+        let core = core_for(player).inspect_err(|_| {
+            lock(&LIVE).remove(&player);
+        })?;
+        surface::draw(player);
+        let sound = {
+            let mut sounds = lock(&SOUND);
+            let sound = sounds.entry(player).or_default();
+            sound.volume = volume;
+            sound.muted = muted;
+            sound.clone()
+        };
+        let mut playbacks = lock(&PLAYBACK);
+        stop(&mut playbacks, player);
+        // What played must not go on during the request.
+        core.command(&["stop"])?;
+        // Pause and rate may still change while the playlist is on its way.
+        prepare(&core, &sound, rate)?;
+        let file = FilePlayback {
+            id: file_session(player, None),
+            url: url.clone(),
+            variants: None,
+            level: None,
+            preference,
+            cap: None,
+            start_s,
+        };
+        let id = file.id;
+        playbacks.insert(player, Playback::File(file));
+        tauri::async_runtime::spawn(async move {
+            let found = file_source::fetch_variants(&url).await;
+            surface::on_main_later(move || file_found(player, id, found));
+        });
+        Ok(())
+    })?
+}
+
+/// Seeks finite media; a live stream has `seek_wall`.
+pub fn seek(player: PlayerId, seconds: f64) -> Result<(), String> {
+    let seconds = second(seconds)?;
+    let mut playbacks = lock(&PLAYBACK);
+    let file = file_of(&mut playbacks, player).ok_or("no recording is playing")?;
+    file.start_s = seconds;
+    if file.variants.is_none() {
+        // It opens there.
+        return Ok(());
+    }
+    let core = playing_core(player)?;
+    if file_is_opening(player) {
+        // mpv can't seek yet: it opens the file again, there.
+        return load_file(&core, player, file);
+    }
+    if let Some(watch) = lock(&LIVE).get_mut(&player).and_then(|live| live.file.as_mut()) {
+        watch.expect_buffering(Instant::now());
+    }
+    core.command(&["seek", &seconds.to_string(), "absolute"])
+}
+
+/// A second of a recording; before its start is its start.
+fn second(seconds: f64) -> Result<f64, String> {
+    if seconds.is_finite() {
+        Ok(seconds.max(0.0))
+    } else {
+        Err("not a second".into())
+    }
+}
+
+fn check_volume(volume: f64) -> Result<(), String> {
+    if (0.0..=100.0).contains(&volume) {
+        Ok(())
+    } else {
+        Err("volume must be between 0 and 100".into())
+    }
+}
+
+fn check_rate(rate: f64) -> Result<(), String> {
+    if (0.01..=100.0).contains(&rate) {
+        Ok(())
+    } else {
+        Err("rate must be between 0.01 and 100".into())
+    }
 }
 
 pub fn close(player: PlayerId) -> Result<(), String> {
@@ -650,12 +941,8 @@ pub fn set(
     muted: Option<bool>,
     rate: Option<f64>,
 ) -> Result<(), String> {
-    if volume.is_some_and(|v| !(0.0..=100.0).contains(&v)) {
-        return Err("volume must be between 0 and 100".into());
-    }
-    if rate.is_some_and(|r| !(0.01..=100.0).contains(&r)) {
-        return Err("rate must be between 0.01 and 100".into());
-    }
+    volume.map_or(Ok(()), check_volume)?;
+    rate.map_or(Ok(()), check_rate)?;
     if volume.is_some() || muted.is_some() {
         let mut sounds = lock(&SOUND);
         let sound = sounds.entry(player).or_default();
@@ -707,23 +994,33 @@ pub fn set_quality(
     audio_only: Option<u32>,
 ) -> Result<(), String> {
     let mut playbacks = lock(&PLAYBACK);
-    let playback = playbacks.get_mut(&player).ok_or("nothing is playing")?;
-    playback.source.preference = preference;
-    playback.source.audio_only = audio_only;
-    playback
-        .loader
-        .set_preference(self::preference(preference), audio_only);
-    Ok(())
+    match playbacks.get_mut(&player).ok_or("nothing is playing")? {
+        Playback::Live(live) => {
+            live.source.preference = preference;
+            live.source.audio_only = audio_only;
+            live.loader
+                .set_preference(self::preference(preference), audio_only);
+            Ok(())
+        }
+        // Recordings have no audio-only mode.
+        Playback::File(file) => {
+            file.preference = preference;
+            // Nothing to reload while the variants are on their way, or when it is the one that plays.
+            if file.pick() == file.level {
+                return Ok(());
+            }
+            load_file(&*playing_core(player)?, player, file)
+        }
+    }
 }
 
 fn restart(player: PlayerId, at: StartAt) -> Result<(), String> {
     let core = playing_core(player)?;
     let mut playbacks = lock(&PLAYBACK);
-    let source = playbacks
-        .get(&player)
-        .ok_or("nothing is playing")?
-        .source
-        .clone();
+    let Some(Playback::Live(live)) = playbacks.get(&player) else {
+        return Err("no live stream is playing".into());
+    };
+    let source = live.source.clone();
     start(&core, &mut playbacks, player, source, at)
 }
 
@@ -737,8 +1034,8 @@ pub fn go_live(player: PlayerId) -> Result<(), String> {
 
 pub fn set_recording(player: PlayerId, url: Option<String>) -> Result<(), String> {
     let url = parse_recording(url);
-    if let Some(playback) = lock(&PLAYBACK).get_mut(&player) {
-        playback.source.recording_url = url;
+    if let Some(Playback::Live(live)) = lock(&PLAYBACK).get_mut(&player) {
+        live.source.recording_url = url;
     }
     Ok(())
 }
@@ -839,10 +1136,15 @@ mod tests {
             throttle.due(&state, t0 + Duration::from_millis(140)),
             "idle goes out at once"
         );
+        state.seeking = Some(true);
+        assert!(
+            throttle.due(&state, t0 + Duration::from_millis(145)),
+            "a seek goes out at once"
+        );
         state.time_pos = Some(1.2);
         assert!(!throttle.due(&state, t0 + Duration::from_millis(300)));
         assert!(
-            throttle.due(&state, t0 + Duration::from_millis(390)),
+            throttle.due(&state, t0 + Duration::from_millis(395)),
             "250 ms after the last one"
         );
     }
@@ -988,31 +1290,226 @@ mod tests {
         close(912).unwrap();
     }
 
+    /// The events of the tests that use a real core.
+    static SENT: Mutex<Vec<(String, serde_json::Value)>> = Mutex::new(Vec::new());
+
+    fn record_events() {
+        let _ = EMIT.set(Box::new(|event, payload| lock(&SENT).push((event.into(), payload))));
+    }
+
+    fn sent(player: PlayerId, event: &str) -> Vec<serde_json::Value> {
+        let all = lock(&SENT);
+        all.iter().filter(|(e, p)| e == event && p["player"] == player).map(|(_, p)| p.clone()).collect()
+    }
+
+    fn wait_for(seconds: u64, what: &dyn Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(seconds);
+        while !what() {
+            assert!(Instant::now() < deadline, "timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A real core without outputs.
+    fn silent_core() -> Arc<MpvSession> {
+        let mut options = super::super::mpv::mpv_options(crate::browser::VideoDecode::Software);
+        options.retain(|(k, _)| *k != "vo");
+        options.extend([("vo", "null"), ("ao", "null")]);
+        Arc::new(MpvSession::with_options(&options).expect("mpv session"))
+    }
+
+    fn file_playback(url: &str, variants: Option<Vec<Variant>>) -> FilePlayback {
+        FilePlayback {
+            id: 0,
+            url: Url::parse(url).unwrap(),
+            variants,
+            level: None,
+            preference: None,
+            cap: None,
+            start_s: 0.0,
+        }
+    }
+
+    #[test]
+    fn stepping_down_leaves_out_the_variant_that_stalls() {
+        let list = vec![variant(1080, 60.0), variant(720, 60.0), variant(480, 30.0)];
+        let mut file = file_playback("https://example.com/m.m3u8", Some(list));
+        assert!(!file.step_down(), "nothing plays yet");
+        for level in [1, 2] {
+            file.level = file.pick();
+            assert!(file.step_down());
+            assert_eq!(file.pick(), Some(level));
+        }
+        file.level = file.pick();
+        assert!(!file.step_down(), "nothing below");
+        // The viewer's own choice stays.
+        file.preference = Some(1080);
+        file.level = file.pick();
+        assert_eq!(file.level, Some(0));
+        assert!(!file.step_down());
+    }
+
+    #[test]
+    fn requests_before_the_playlist_arrives_are_kept_and_a_closed_player_drops_it() {
+        let id = file_session(915, None);
+        let file = FilePlayback { id, ..file_playback("https://example.com/m.m3u8", None) };
+        lock(&PLAYBACK).insert(915, Playback::File(file));
+        seek(915, 61.5).unwrap();
+        set_quality(915, Some(720), None).unwrap();
+        {
+            let mut playbacks = lock(&PLAYBACK);
+            let file = file_of(&mut playbacks, 915).unwrap();
+            assert_eq!((file.start_s, file.preference, file.id), (61.5, Some(720), id));
+        }
+        assert!(seek_wall(915, 1).is_err() && go_live(915).is_err());
+        // An older request's playlist, then this one's after the close.
+        file_found(915, id - 1, Ok(vec![variant(720, 60.0)]));
+        assert!(file_of(&mut lock(&PLAYBACK), 915).unwrap().variants.is_none());
+        stop_player(915).unwrap();
+        file_found(915, id, Ok(vec![variant(720, 60.0)]));
+        assert!(!lock(&PLAYBACK).contains_key(&915) && !lock(&LIVE).contains_key(&915));
+        assert!(seek(915, 1.0).is_err());
+    }
+
+    /// A silent WAV file of `seconds`.
+    fn wav(name: &str, seconds: u32) -> std::path::PathBuf {
+        let rate = 8000u32;
+        let len = rate * seconds;
+        let mut data = b"RIFF".to_vec();
+        data.extend((36 + len).to_le_bytes());
+        data.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        data.extend(rate.to_le_bytes());
+        data.extend(rate.to_le_bytes());
+        data.extend(b"\x01\0\x08\0data");
+        data.extend(len.to_le_bytes());
+        data.resize(data.len() + len as usize, 0x80);
+        let path = std::env::temp_dir().join(format!("sidekick-{}-{name}.wav", std::process::id()));
+        std::fs::write(&path, data).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_file_ends_once_and_the_next_one_does_not_report_its_time() {
+        if super::super::ffi::libmpv().is_none() {
+            eprintln!("skipped: no system libmpv");
+            return;
+        }
+        record_events();
+        let core = silent_core();
+        attach(&core, 916);
+        let (first, second) = (wav("first", 2), wav("second", 50));
+        core.set("start", "1.5").unwrap();
+        core.load(first.to_str().unwrap(), file_session(916, None)).unwrap();
+        wait_for(5, &|| !sent(916, ENDED).is_empty());
+        assert_eq!(sent(916, STATE).last().unwrap()["eofReached"], true);
+
+        let before = sent(916, STATE).len();
+        core.set("start", "20").unwrap();
+        core.set("pause", "no").unwrap();
+        core.load(second.to_str().unwrap(), file_session(916, None)).unwrap();
+        let new_states = || sent(916, STATE).split_off(before);
+        wait_for(5, &|| new_states().iter().any(|s| s["timePos"].as_f64().is_some_and(|t| t > 20.2)));
+        for state in new_states() {
+            assert!(state["duration"].is_null() || state["duration"] == 50.0, "{state}");
+            assert!(state["timePos"].as_f64().is_none_or(|t| t >= 19.9), "{state}");
+            assert_ne!(state["eofReached"], true, "{state}");
+        }
+        assert_eq!(sent(916, ENDED).len(), 1);
+        assert_eq!(sent(916, FAILED).len(), 0);
+
+        // A file that can't be opened; an older one's failure is not this one's.
+        let missing = first.with_extension("missing");
+        core.load(missing.to_str().unwrap(), 1).unwrap();
+        core.load(second.to_str().unwrap(), file_session(916, None)).unwrap();
+        wait_for(5, &|| !file_is_opening(916));
+        assert_eq!(sent(916, FAILED).len(), 0);
+        core.load(missing.to_str().unwrap(), file_session(916, None)).unwrap();
+        wait_for(5, &|| !sent(916, FAILED).is_empty());
+        // For a live stream it means nothing here.
+        set_session(916, 1);
+        file_failed(916, 1);
+        assert_eq!(sent(916, FAILED).len(), 1);
+        core.shutdown();
+        lock(&LIVE).remove(&916);
+        for path in [first, second] {
+            std::fs::remove_file(path).ok();
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
+    fn opens_a_real_recording() {
+        let raw = std::env::var("SIDEKICK_TEST_RECORDING").expect("SIDEKICK_TEST_RECORDING");
+        let url = file_source::allowed_file_url(&raw).expect("a Kick recording");
+        let variants = tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
+        eprintln!("variants: {:?}", variants.iter().map(|v| &v.name).collect::<Vec<_>>());
+        assert!(variants.len() > 1);
+        let other = variants[1].height;
+
+        record_events();
+        let core = silent_core();
+        lock(&PLAYERS).take(917, || Ok(core.clone())).unwrap();
+        attach(&core, 917);
+        // As a live stream before it leaves the core.
+        for (name, value) in file_source::live_properties() {
+            core.set(name, &value).unwrap();
+        }
+        let id = file_session(917, None);
+        let file = FilePlayback { id, start_s: 3000.0, ..file_playback(&raw, None) };
+        lock(&PLAYBACK).insert(917, Playback::File(file));
+        let near = |at: f64| {
+            sent(917, STATE).last().is_some_and(|s| {
+                s["timePos"].as_f64().is_some_and(|t| t >= at - 10.0 && t < at + 20.0) && s["seeking"] == false
+            })
+        };
+        let took = |what: &str, since: Instant| eprintln!("{what}: {:?}", since.elapsed());
+
+        let t = Instant::now();
+        file_found(917, id, Ok(variants));
+        wait_for(15, &|| near(3000.0) && sent(917, STATE).last().unwrap()["duration"].as_f64().is_some_and(|d| d > 3000.0));
+        took("open at 3000 s", t);
+
+        let t = Instant::now();
+        seek(917, 60.0).unwrap();
+        wait_for(5, &|| near(60.0));
+        took("seek to 60 s", t);
+
+        // Another quality while paused: the same second, still paused.
+        set(917, Some(true), None, None, None).unwrap();
+        wait_for(5, &|| sent(917, STATE).last().unwrap()["paused"] == true);
+        let at = core.get("time-pos").unwrap().parse::<f64>().unwrap();
+        let t = Instant::now();
+        set_quality(917, Some(other), None).unwrap();
+        assert!(file_is_opening(917));
+        wait_for(15, &|| !file_is_opening(917) && near(60.0));
+        took("another quality", t);
+        let last = sent(917, STATE).pop().unwrap();
+        assert!((last["timePos"].as_f64().unwrap() - at).abs() < 0.5, "{at} -> {last}");
+        assert_eq!((&last["paused"], &last["variant"]), (&true.into(), &1.into()));
+
+        // Seeks while it opens: the last one counts.
+        set_quality(917, None, None).unwrap();
+        seek(917, 500.0).unwrap();
+        seek(917, 1200.0).unwrap();
+        wait_for(15, &|| !file_is_opening(917) && near(1200.0));
+        assert_eq!(core.get("pause").as_deref(), Some("yes"));
+        assert!(sent(917, FAILED).is_empty() && sent(917, ENDED).is_empty());
+
+        stop_player(917).unwrap();
+        lock(&PLAYERS).clear();
+        core.shutdown();
+    }
+
     #[test]
     fn a_closed_players_settings_and_events_do_not_reach_the_next_one() {
         if super::super::ffi::libmpv().is_none() {
             eprintln!("skipped: no system libmpv");
             return;
         }
-        static SENT: Mutex<Vec<(String, serde_json::Value)>> = Mutex::new(Vec::new());
-        let _ = EMIT.set(Box::new(|event, payload| lock(&SENT).push((event.into(), payload))));
-        let paused_states = |player: PlayerId| {
-            lock(&SENT)
-                .iter()
-                .filter(|(e, p)| e == STATE && p["player"] == player && p["paused"] == true)
-                .count()
-        };
-        let wait_for = |what: &dyn Fn() -> bool| {
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while !what() {
-                assert!(Instant::now() < deadline, "timed out");
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        };
-        let mut options = super::super::mpv::mpv_options(crate::browser::VideoDecode::Software);
-        options.retain(|(k, _)| *k != "vo");
-        options.extend([("vo", "null"), ("ao", "null")]);
-        let core = MpvSession::with_options(&options).expect("mpv session");
+        record_events();
+        let paused_states = |player| sent(player, STATE).iter().filter(|p| p["paused"] == true).count();
+        let wait_for = |what: &dyn Fn() -> bool| wait_for(5, what);
+        let core = silent_core();
 
         set_session(913, 13);
         attach(&core, 913);
@@ -1024,7 +1521,7 @@ mod tests {
         // 913 closes, 914 takes its core.
         lock(&LIVE).remove(&913);
         attach(&core, 914);
-        prepare(&core, &Sound::default()).unwrap();
+        prepare(&core, &Sound::default(), 1.0).unwrap();
         let get = |name| core.get(name).unwrap_or_default();
         assert_eq!(get("volume").parse::<f64>().unwrap(), 100.0);
         assert_eq!(get("speed").parse::<f64>().unwrap(), 1.0);

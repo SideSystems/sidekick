@@ -219,7 +219,7 @@ mod tests {
         session.on_state(Box::new(move |state| {
             let _ = tx.send(state.clone());
         }));
-        session.load("sidekick-hls://1").expect("loadfile");
+        session.load("sidekick-hls://1", 1).expect("loadfile");
 
         let loaded = Instant::now();
         let deadline = loaded + Duration::from_secs(10);
@@ -330,7 +330,7 @@ mod tests {
         // Never written to or closed: mpv's demuxer blocks in read_fn until cancel_fn aborts the queue.
         let queue = ByteQueue::new(1024);
         open_session(2, queue.clone());
-        session.load(&uri(2)).expect("loadfile");
+        session.load(&uri(2), 2).expect("loadfile");
         let deadline = Instant::now() + Duration::from_secs(5);
         while Arc::strong_count(&queue) == 1 {
             assert!(Instant::now() < deadline, "mpv never opened the stream");

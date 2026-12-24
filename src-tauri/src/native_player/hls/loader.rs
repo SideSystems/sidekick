@@ -219,7 +219,7 @@ fn https_redirects() -> reqwest::redirect::Policy {
     })
 }
 
-static HLS_HTTP: std::sync::LazyLock<Result<reqwest::Client, String>> = std::sync::LazyLock::new(|| {
+pub(in crate::native_player) static HLS_HTTP: std::sync::LazyLock<Result<reqwest::Client, String>> = std::sync::LazyLock::new(|| {
     reqwest::Client::builder()
         .user_agent(crate::kick::USER_AGENT)
         .connect_timeout(CONNECT_TIMEOUT)
@@ -266,7 +266,7 @@ pub fn start(
 }
 
 #[derive(Debug)]
-enum FetchError {
+pub(in crate::native_player) enum FetchError {
     Status(u16),
     Network(String),
     Stall,
@@ -309,7 +309,10 @@ async fn next_chunk(response: &mut reqwest::Response) -> Result<Option<Bytes>, F
 }
 
 /// A playlist's text and its final URL (the base for relative URIs).
-async fn fetch_text(client: &reqwest::Client, url: &Url) -> Result<(String, Url), FetchError> {
+pub(in crate::native_player) async fn fetch_text(
+    client: &reqwest::Client,
+    url: &Url,
+) -> Result<(String, Url), FetchError> {
     let mut response = send(client, url).await?;
     let base = response.url().clone();
     let mut body = Vec::new();

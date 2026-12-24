@@ -18,7 +18,7 @@ use serde::Deserialize;
 
 #[cfg(target_os = "linux")]
 pub use imp::{
-    create_render_context_with, draw, ensure_core, forget, forget_all, install, on_main, release, render_ready,
+    create_render_context_with, draw, ensure_core, forget, forget_all, install, on_main, on_main_later, release, render_ready,
     set_picture_aspect, set_rect,
 };
 
@@ -483,6 +483,12 @@ mod imp {
             let _ = tx.send(f());
         });
         rx.recv().map_err(|_| "the main loop is gone".to_string())
+    }
+
+    /// Runs `f` on the GTK main thread without waiting for it: for mpv's event thread, which the main thread may be
+    /// waiting for.
+    pub fn on_main_later(f: impl FnOnce() + Send + 'static) {
+        glib::MainContext::default().invoke(f);
     }
 
     /// The page's box for `player`; the video moves there when it is the drawn one. Main thread only (see [`on_main`]).

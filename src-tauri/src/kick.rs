@@ -1617,7 +1617,7 @@ const MAX_PLAYLIST_BYTES: usize = 512 * 1024;
 /// Recordings (the native player's DVR before the live window) play from the IVS recording folder
 /// on Kick's CDN: `https://stream.kick.com/<...>/media/hls/master.m3u8` and its variants
 /// (see `parsePlaybackSource` in channelMedia.ts).
-const RECORDING_HOST: &str = "stream.kick.com";
+pub(crate) const RECORDING_HOST: &str = "stream.kick.com";
 const RECORDING_PATH_PART: &str = "/media/hls/";
 
 /// Kick streams are served by AWS IVS. Variant playlists and segments allow
@@ -1640,9 +1640,9 @@ pub(crate) fn validate_playlist_url(raw: &str) -> AppResult<reqwest::Url> {
 }
 
 /// Kick's signed manifest of a recording. It allows CORS for some origins, but not for `tauri://localhost` (Linux, macOS).
-/// Not in [`validate_playlist_url`]: the native player shares that one, and must go without this manifest,
-/// whose variants are on a host it does not load from.
-fn is_signed_recording(url: &reqwest::Url) -> bool {
+/// Not in [`validate_playlist_url`]: the native player's live loader shares that one, and must go without this
+/// manifest, whose variants are on a host it does not load from.
+pub(crate) fn is_signed_recording(url: &reqwest::Url) -> bool {
     url.scheme() == "https"
         && url.host_str() == Some("web.kick.com")
         && url.port().is_none()

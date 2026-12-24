@@ -12,6 +12,9 @@ pub mod commands;
 pub mod ffi;
 
 #[cfg(target_os = "linux")]
+mod file_source;
+
+#[cfg(target_os = "linux")]
 mod gl;
 
 #[cfg(target_os = "linux")]

@@ -40,6 +40,28 @@ pub fn native_player_open(
     )
 }
 
+/// Plays finite media, a Kick recording's playlist, from the second `start_s`, replacing whatever played (another player
+/// too). Errors that come later are `native-player://failed`. `preference` as in `native_player_open`; `volume` and
+/// `rate` as in `native_player_set`.
+#[tauri::command]
+pub fn native_player_open_file(
+    player: PlayerId,
+    url: String,
+    start_s: f64,
+    preference: Option<u32>,
+    volume: f64,
+    muted: bool,
+    rate: f64,
+) -> Result<(), String> {
+    imp::open_file(player, url, start_s, preference, volume, muted, rate)
+}
+
+/// Goes to a second of finite media.
+#[tauri::command]
+pub fn native_player_seek(player: PlayerId, seconds: f64) -> Result<(), String> {
+    imp::seek(player, seconds)
+}
+
 /// Closes the player: playback and the loader stop. The core stays (idle) for the next player.
 #[tauri::command]
 pub fn native_player_close(player: PlayerId) -> Result<(), String> {
@@ -77,7 +99,8 @@ pub fn native_player_set_audio(player: PlayerId, audio: Option<AudioShape>) -> R
     imp::set_audio(player, audio)
 }
 
-/// Changes the quality preference (as in `native_player_open`); applies from the next segment.
+/// Changes the quality preference (as in `native_player_open`). A live stream changes from the next segment; finite media
+/// is loaded again at the same second (`audio_only_height` is for live only).
 #[tauri::command]
 pub fn native_player_set_quality(
     player: PlayerId,
@@ -119,6 +142,20 @@ mod other {
         _audio_only: Option<u32>,
         _recording_url: Option<String>,
     ) -> Result<(), String> {
+        Err(LINUX_ONLY.into())
+    }
+    pub fn open_file(
+        _player: PlayerId,
+        _url: String,
+        _start_s: f64,
+        _preference: Option<u32>,
+        _volume: f64,
+        _muted: bool,
+        _rate: f64,
+    ) -> Result<(), String> {
+        Err(LINUX_ONLY.into())
+    }
+    pub fn seek(_player: PlayerId, _seconds: f64) -> Result<(), String> {
         Err(LINUX_ONLY.into())
     }
     pub fn close(_player: PlayerId) -> Result<(), String> {

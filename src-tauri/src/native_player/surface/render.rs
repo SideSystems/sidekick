@@ -61,6 +61,32 @@ pub fn create_render_context_with(
     Ok(ctx)
 }
 
+/// Has mpv draw its current frame into `fbo`, `w` × `h` px, the picture's top row last as GL has it. False when it failed.
+///
+/// # Safety
+/// `ctx` is a live render context on the thread that draws with it, its GL context is current there, and `fbo` belongs to
+/// that one.
+pub unsafe fn render_frame(lib: &Libmpv, ctx: *mut ffi::mpv_render_context, fbo: c_int, w: c_int, h: c_int) -> bool {
+    let mut target = mpv_opengl_fbo { fbo, w, h, internal_format: gl::GL_RGBA8 as c_int };
+    let mut flip: c_int = 1;
+    let mut params = [
+        mpv_render_param {
+            type_: ffi::MPV_RENDER_PARAM_OPENGL_FBO,
+            data: (&mut target as *mut mpv_opengl_fbo).cast(),
+        },
+        mpv_render_param {
+            type_: ffi::MPV_RENDER_PARAM_FLIP_Y,
+            data: (&mut flip as *mut c_int).cast(),
+        },
+        mpv_render_param {
+            type_: ffi::MPV_RENDER_PARAM_INVALID,
+            data: std::ptr::null_mut(),
+        },
+    ];
+    // SAFETY: the caller's promise; the params outlive the call.
+    unsafe { (lib.mpv_render_context_render)(ctx, params.as_mut_ptr()) >= 0 }
+}
+
 /// Consumes a video frame into a tiny 2×2 offscreen FBO while the screen's GLArea is hidden (e.g. player scrolled off-screen
 /// with audio still playing), so mpv never stalls waiting for a render call and GTK never invalidates the window.
 fn drain_hidden_frame(screen: &mut Screen) {
@@ -75,31 +101,8 @@ fn drain_hidden_frame(screen: &mut Screen) {
         return;
     }
     if let Some(fbo) = gl.target(2, 2) {
-        let mut target = mpv_opengl_fbo {
-            fbo,
-            w: 2,
-            h: 2,
-            internal_format: gl::GL_RGBA8 as c_int,
-        };
-        let mut flip: c_int = 1;
-        let mut params = [
-            mpv_render_param {
-                type_: ffi::MPV_RENDER_PARAM_OPENGL_FBO,
-                data: (&mut target as *mut mpv_opengl_fbo).cast(),
-            },
-            mpv_render_param {
-                type_: ffi::MPV_RENDER_PARAM_FLIP_Y,
-                data: (&mut flip as *mut c_int).cast(),
-            },
-            mpv_render_param {
-                type_: ffi::MPV_RENDER_PARAM_INVALID,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        // SAFETY: as above; the params outlive the call and the context is current.
-        unsafe {
-            (lib.mpv_render_context_render)(ctx, params.as_mut_ptr());
-        }
+        // SAFETY: as above.
+        unsafe { render_frame(lib, ctx, fbo, 2, 2) };
     }
 }
 
@@ -158,30 +161,8 @@ pub(super) fn render(area: &gtk::GLArea) {
             // A hidden player still takes its frames (tiny target), so mpv's video output never waits on us.
             let (tw, th) = (viewport.2.max(2), viewport.3.max(2));
             if let Some(fbo) = gl.target(tw, th) {
-                let mut target = mpv_opengl_fbo {
-                    fbo,
-                    w: tw,
-                    h: th,
-                    internal_format: gl::GL_RGBA8 as c_int,
-                };
-                let mut flip: c_int = 1;
-                let mut params = [
-                    mpv_render_param {
-                        type_: ffi::MPV_RENDER_PARAM_OPENGL_FBO,
-                        data: (&mut target as *mut mpv_opengl_fbo).cast(),
-                    },
-                    mpv_render_param {
-                        type_: ffi::MPV_RENDER_PARAM_FLIP_Y,
-                        data: (&mut flip as *mut c_int).cast(),
-                    },
-                    mpv_render_param {
-                        type_: ffi::MPV_RENDER_PARAM_INVALID,
-                        data: std::ptr::null_mut(),
-                    },
-                ];
-                // SAFETY: as above; the params outlive the call and the GLArea's context is current.
-                let rc = unsafe { (lib.mpv_render_context_render)(ctx, params.as_mut_ptr()) };
-                drawn = rc >= 0;
+                // SAFETY: as above, with the GLArea's context current.
+                drawn = unsafe { render_frame(lib, ctx, fbo, tw, th) };
             }
         }
         let viewport = if drawn { viewport } else { (0, 0, 0, 0) };

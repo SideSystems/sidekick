@@ -82,3 +82,14 @@ expected, not a failure.
 | Clips in mpv: reloading the window stops all sound | [ ] | [ ] |
 | Clips in mpv with `SIDEKICK_SUBSURFACE=0`: as without it | [ ] | n/a |
 | Clips, reels and the clip editor with the engine on WebKit: play in a `<video>` | [ ] | [ ] |
+| Multistream in mpv: four Kick tiles play in every layout, with no `<video>` in the page; a Twitch tile plays beside them | [ ] | n/a |
+| Multistream in mpv: each tile's own volume, mute and quality, and the audio enhancer, change only that tile | [ ] | n/a |
+| Multistream in mpv: dragging, resizing and swapping tiles, the strip and back: each picture stays in its tile | [ ] | n/a |
+| Multistream in mpv: a playing stream dragged into a multistream goes on in its tile, with no gap in the sound | [ ] | n/a |
+| Multistream in mpv: a ninth stream at once plays through WebKit instead | [ ] | n/a |
+| Multistream in mpv: a channel that ends shows "is offline" on black, and plays again by itself when it is back | [ ] | n/a |
+| Multistream with `SIDEKICK_SUBSURFACE=0`, and on X11: tiles and stream windows play in a `<video>` | [ ] | [ ] |
+| Stream windows in mpv: two beside a playing main window; moved, resized, closed and opened again | [ ] | n/a |
+| Stream windows in mpv: reloading the main window does not stop them | [ ] | n/a |
+| Clip window in mpv: a clip from SideChat, then a second one in its place; it plays on while the main window is in the tray | [ ] | [ ] |
+| Panels in mpv: a stream in a panel behind is heard and not seen; its picture is there at once when the panel is back | [ ] | n/a |

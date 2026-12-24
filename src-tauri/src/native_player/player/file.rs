@@ -1,4 +1,4 @@
-//! Finite media (recordings): mpv opens it itself, in the variant picked here.
+//! Finite media (recordings, clips): mpv opens it itself, in the variant picked here.
 
 use std::sync::atomic::Ordering;
 use std::time::Instant;

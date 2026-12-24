@@ -312,3 +312,52 @@ fn a_closed_players_settings_and_events_do_not_reach_the_next_one() {
     assert_eq!(paused_states(913), before);
     lock(&LIVE).remove(&914);
 }
+
+#[test]
+#[ignore = "needs a system libmpv, the network and a clip's address in SIDEKICK_TEST_CLIP"]
+fn opens_a_real_clip() {
+    const ID: PlayerId = 918;
+    let raw = std::env::var("SIDEKICK_TEST_CLIP").expect("SIDEKICK_TEST_CLIP");
+    let url = file_source::allowed_file_url(&raw).expect("a clip");
+    let variants =
+        tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
+
+    record_events();
+    let core = silent_core();
+    lock(&PLAYERS).take(ID, || Ok(core.clone())).unwrap();
+    attach(&core, ID);
+    let id = file_session(ID, None);
+    let file = FilePlayback {
+        id,
+        start_s: 2.0,
+        ..file_playback(&raw, None)
+    };
+    lock(&PLAYBACK).insert(ID, Playback::File(file));
+    let last = || sent(ID, STATE).pop().unwrap_or_default();
+    let time = || last()["timePos"].as_f64().unwrap_or(-1.0);
+
+    let t = Instant::now();
+    file_found(ID, id, Ok(variants));
+    wait_for(10, &|| {
+        time() >= 1.5 && last()["duration"].as_f64().is_some_and(|d| d > 2.0)
+    });
+    eprintln!(
+        "open at 2 s: {:?}, {} s long",
+        t.elapsed(),
+        last()["duration"]
+    );
+
+    seek(ID, last()["duration"].as_f64().unwrap() - 1.0).unwrap();
+    wait_for(10, &|| !sent(ID, ENDED).is_empty());
+    // As the page's "replay" does.
+    seek(ID, 0.0).unwrap();
+    set(ID, Some(false), None, None, None, None).unwrap();
+    wait_for(10, &|| {
+        time() > 0.2 && time() < 5.0 && last()["paused"] == false
+    });
+    assert!(sent(ID, FAILED).is_empty());
+
+    stop_player(ID).unwrap();
+    lock(&PLAYERS).clear();
+    core.shutdown();
+}

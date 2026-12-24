@@ -1,4 +1,4 @@
-//! Finite media (Kick recordings), which mpv opens by itself: it needs no loader, only the address of one variant.
+//! Finite media (Kick recordings, Kick and Twitch clips), which mpv opens by itself: it needs no loader, only the address of one variant.
 //! Which addresses are allowed, which variant to take, what mpv has to be told before it loads one, and what a file's
 //! state means. `player/file.rs` puts it to work. URLs are never logged: they are signed.
 
@@ -22,9 +22,13 @@ const CA_FILES: [&str; 3] = [
     "/etc/ssl/ca-bundle.pem",
 ];
 
-/// `raw` if it is a Kick recording's playlist: the signed manifest, or one in the recordings' folder on Kick's CDN.
+const KICK_CLIP_HOST: &str = "clips.kick.com";
+const TWITCH_CLIP_HOST: &str = "d1ndex63qxojbr.cloudfront.net";
+
+/// `raw` if it is a clip, or a Kick recording's playlist: the signed manifest, or one in the recordings' folder on Kick's
+/// CDN.
 pub fn allowed_file_url(raw: &str) -> Option<Url> {
-    if let Some(url) = Url::parse(raw).ok().filter(crate::kick::is_signed_recording) {
+    if let Some(url) = Url::parse(raw).ok().filter(|url| crate::kick::is_signed_recording(url) || is_clip(url)) {
         return Some(url);
     }
     // That one allows live playlists too.
@@ -33,8 +37,26 @@ pub fn allowed_file_url(raw: &str) -> Option<Url> {
         .filter(|url| url.host_str() == Some(crate::kick::RECORDING_HOST))
 }
 
-/// The variants of the recording at `url`, best first; none when `url` is a media playlist, to be played as it is.
+fn is_clip(url: &Url) -> bool {
+    url.scheme() == "https"
+        && matches!(url.host_str(), Some(KICK_CLIP_HOST | TWITCH_CLIP_HOST))
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && (url.path().ends_with(".m3u8") || !has_variants(url))
+}
+
+/// Whether `url` is a playlist, which may name variants. An mp4 is played as it is.
+fn has_variants(url: &Url) -> bool {
+    !url.path().ends_with(".mp4")
+}
+
+/// The variants of the recording or clip at `url`, best first; none when `url` is to be played as it is: a media playlist,
+/// or an mp4.
 pub async fn fetch_variants(url: &Url) -> Result<Vec<Variant>, String> {
+    if !has_variants(url) {
+        return Ok(Vec::new());
+    }
     let client = HLS_HTTP.as_ref().map_err(Clone::clone)?;
     let (text, base) = fetch_text(client, url).await.map_err(|e| format!("playlist: {e:?}"))?;
     match parse_master(&text, &base) {
@@ -205,6 +227,39 @@ mod tests {
         ] {
             assert!(allowed_file_url(bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn clips_are_opened() {
+        for ok in [
+            "https://clips.kick.com/clips/a/clip_1/playlist.m3u8",
+            "https://d1ndex63qxojbr.cloudfront.net/nauth/x/landscape/h264/1080/index.mp4?sig=a&token=b",
+        ] {
+            assert!(allowed_file_url(ok).is_some(), "{ok}");
+        }
+        for bad in [
+            "http://clips.kick.com/a/playlist.m3u8",
+            "https://clips.kick.com:8443/a/playlist.m3u8",
+            "https://user@clips.kick.com/a/playlist.m3u8",
+            "https://clips.kick.com/a/clip.exe",
+            "https://other.cloudfront.net/nauth/x/index.mp4",
+        ] {
+            assert!(allowed_file_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_mp4_has_no_variants_to_ask_for() {
+        let url = |s| Url::parse(s).unwrap();
+        assert!(!has_variants(&url("https://clips.kick.com/a/clip.mp4?x=1")));
+        assert!(has_variants(&url("https://clips.kick.com/a/playlist.m3u8")));
+    }
+
+    #[test]
+    fn nothing_is_requested_for_an_mp4() {
+        // No such host: a request would fail.
+        let url = Url::parse("https://clip.invalid/index.mp4").unwrap();
+        assert!(tauri::async_runtime::block_on(fetch_variants(&url)).unwrap().is_empty());
     }
 
     #[test]

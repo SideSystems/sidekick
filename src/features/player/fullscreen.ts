@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUi } from "@/app/ui";
 import { useSettings } from "@/features/settings/settings";
+import { platform } from "@/lib/platform";
 
 /**
  * Player fullscreen = element fullscreen inside a fullscreen window. Doing both
@@ -32,6 +33,12 @@ export function leaveWindowFullscreen(): Promise<void> {
 }
 
 export async function enterVideoFullscreen(element: HTMLElement): Promise<void> {
+  if (platform === "macos") {
+    // WKWebView's element fullscreen support is not reliable on macOS. Native
+    // window fullscreen is the supported path here.
+    await getCurrentWindow().setFullscreen(true);
+    return;
+  }
   await getCurrentWindow().setFullscreen(true);
   await element.requestFullscreen().catch(() => undefined);
 }

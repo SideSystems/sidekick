@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, type RefCallback, type RefObject } from "react";
-import { call } from "@/lib/ipc";
 import { webviewZoom } from "@/app/appearance";
+import { sendToPlayer } from "./nativePlayerHandle";
 
 /**
  * The video hole (Linux, native player): mpv draws the picture under the transparent WebView, so the page must let it through
@@ -163,11 +163,13 @@ function onScreenBox(element: HTMLElement): Rect {
 }
 
 interface Hole {
+  /** The native player drawn there. */
+  player: number;
   element: HTMLElement;
   radius: number;
 }
 
-/** The open hole (one native player at a time). */
+/** The open hole (one at a time: the backend draws one native player). */
 let hole: Hole | null = null;
 /** Where the hole is now (the player's box and the part of it on screen); null while closed, empty or off screen. */
 let shown: { rect: Rect; radius: number; box: Rect } | null = null;
@@ -199,11 +201,11 @@ function applyClip(element: HTMLElement): void {
   setClip(element, clip === "none" ? "" : clip);
 }
 
-function send(rect: NativeRect): void {
-  const key = JSON.stringify(rect);
+function send(player: number, rect: NativeRect): void {
+  const key = JSON.stringify([player, rect]);
   if (key === lastSent) return;
   lastSent = key;
-  void call("native_player_set_rect", { rect }).catch(() => undefined);
+  void sendToPlayer(player, "set_rect", { rect }).catch(() => undefined);
 }
 
 const onLayoutChange = () => syncVideoHole();
@@ -222,7 +224,7 @@ function observeChain(element: HTMLElement): void {
 /** Measures the player and moves the holes and the native picture there. Call after moving it without a resize. */
 export function syncVideoHole(): void {
   if (!hole) return;
-  const { element } = hole;
+  const { element, player } = hole;
   if (!element.isConnected) {
     shown = null;
   } else {
@@ -233,7 +235,7 @@ export function syncVideoHole(): void {
     const onScreen = intersect(rect, onScreenBox(element));
     const native = nativeRect(rect, radius, onScreen, webviewZoom());
     shown = native.visible ? { rect, radius, box: onScreen } : null;
-    send(native);
+    send(player, native);
   }
   // Batch all layout reads before clip-path style writes to avoid forced synchronous reflow per layer.
   const updates: Array<[HTMLElement, string]> = [];
@@ -252,7 +254,7 @@ export function syncVideoHole(): void {
     updates.push([layer, clip === "none" ? "" : clip]);
   }
   for (const [layer, clip] of updates) setClip(layer, clip);
-  if (!shown) send(HIDDEN);
+  if (!shown) send(player, HIDDEN);
 }
 
 /** Clips `element` around the hole while one is open, until the returned function is called. */
@@ -293,9 +295,10 @@ function onScroll(event: Event): void {
   if (hole && (target === document || (target instanceof Node && target.contains(hole.element)))) syncVideoHole();
 }
 
-/** Opens the hole at `element` (see the module comment); the returned function closes it and hides the native picture. */
-export function openVideoHole(element: HTMLElement, radius: number): () => void {
-  hole = { element, radius };
+/** Opens the hole for `player` at `element` (see the module comment); the returned function closes it and hides its picture. */
+export function openVideoHole(element: HTMLElement, radius: number, player: number): () => void {
+  const opened: Hole = { element, radius, player };
+  hole = opened;
   document.documentElement.dataset.videoHole = "";
   window.addEventListener("resize", onLayoutChange);
   document.addEventListener("fullscreenchange", onLayoutChange);
@@ -305,7 +308,7 @@ export function openVideoHole(element: HTMLElement, radius: number): () => void 
   for (const layer of clipped) clipObserver.observe(layer);
   syncVideoHole();
   return () => {
-    if (hole?.element !== element) return;
+    if (hole !== opened) return;
     hole = null;
     shown = null;
     chainObserver?.disconnect();
@@ -317,19 +320,19 @@ export function openVideoHole(element: HTMLElement, radius: number): () => void 
     document.removeEventListener("scroll", onScroll, { capture: true });
     for (const layer of clipped) setClip(layer, "");
     delete document.documentElement.dataset.videoHole;
-    send(HIDDEN);
+    send(player, HIDDEN);
     lastSent = "";
   };
 }
 
 /**
- * While `active` (the native player plays in `element`), keeps the page transparent over `element` and the native picture on
- * it, through every layout change. `radius` is the least corner radius; the drawn one (an ancestor's rounding that clips the
- * player) is read from the computed style at each update, as the theatre, the mini player and the themes change it.
+ * While the native player `player` plays in `element` (null: none does), keeps the page transparent over `element` and the
+ * native picture on it, through every layout change. `radius` is the least corner radius; the drawn one (an ancestor's rounding
+ * that clips the player) is read from the computed style at each update, as the theatre, the mini player and the themes change it.
  */
-export function useVideoHole(element: HTMLElement | null, radius: number, active: boolean): void {
+export function useVideoHole(element: HTMLElement | null, radius: number, player: number | null): void {
   useLayoutEffect(() => {
-    if (!active || !element) return;
-    return openVideoHole(element, radius);
-  }, [element, radius, active]);
+    if (player === null || !element) return;
+    return openVideoHole(element, radius, player);
+  }, [element, radius, player]);
 }

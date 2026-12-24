@@ -1,33 +1,7 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { call } from "@/lib/ipc";
 import { fetchMasterPlaylist } from "@/kick/unofficial/webChannel";
 import { endToEndLatency, serverClockOffset } from "./hlsEngine";
+import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
 import type { EngineHandlers, PlaybackEngine, PlaybackEvent, PlaybackMode, Quality, QualityPreference } from "./playbackEngine";
-
-/** `native-player://state`: mpv's observed properties (null while mpv doesn't know one) plus the loader's timeline. */
-export interface NativeStatePayload {
-  paused: boolean | null;
-  pausedForCache: boolean | null;
-  timePos: number | null;
-  demuxerCacheDuration: number | null;
-  speed: number | null;
-  /** mpv's scale, 0–100. */
-  volume: number | null;
-  mute: boolean | null;
-  width: number | null;
-  height: number | null;
-  estimatedVfFps: number | null;
-  frameDropCount: number | null;
-  idleActive: boolean | null;
-  eofReached: boolean | null;
-  /** Wall clock (ms) of the frame on screen. */
-  wallMs: number | null;
-  /** Wall clock (ms) of the live playlist's end. */
-  liveEdgeMs: number | null;
-  /** Index into the qualities' `level`. */
-  variant: number | null;
-  bufferAheadS: number | null;
-}
 
 /** The enhancer as the backend builds mpv's `af` from it: shelves and compressor in dB (threshold 0 = no compressor). */
 export interface NativeAudioShape {
@@ -84,14 +58,6 @@ function playing(s: MpvSnapshot): boolean {
   return !s.paused && !s.buffering && !s.idle && s.timePos !== null;
 }
 
-const EVENTS = {
-  state: "native-player://state",
-  qualities: "native-player://qualities",
-  needsNewSource: "native-player://needs-new-source",
-  ended: "native-player://ended",
-  fatal: "native-player://fatal",
-} as const;
-
 /** Seeking to within this many seconds of the live edge just returns to live (as in `HlsEngine`). */
 const AT_LIVE_S = 3;
 /** A seek has arrived once the frame on screen is this close to its target. */
@@ -107,13 +73,13 @@ const SEGMENT_S = 2;
 
 /**
  * The live stream played by the native player (libmpv under the transparent WebView, Linux only): the HLS loader and mpv run in
- * the backend, driven by the `native_player_*` commands; their state comes back as `native-player://` events.
+ * the backend, driven through a `NativePlayerHandle`; their state comes back as its events.
  */
 export class MpvEngine implements PlaybackEngine {
   readonly kind = "mpv";
   private snapshot: MpvSnapshot = INITIAL_SNAPSHOT;
   private readonly listeners = new Map<PlaybackEvent, Set<() => void>>();
-  private readonly unlisten: Promise<UnlistenFn[]>;
+  private readonly handle = new NativePlayerHandle();
   private disposed = false;
   private fatal = false;
   private opened = false;
@@ -143,32 +109,24 @@ export class MpvEngine implements PlaybackEngine {
     this.preference = options.preference;
     this.lowLatency = options.lowLatency;
     this.pauseOnOpen = options.autoplay === false;
-    const on = <T>(name: string, cb: (payload: T) => void) =>
-      listen<T>(name, (event) => {
-        if (!this.disposed) cb(event.payload);
-      });
-    const listening = Promise.allSettled([
-      on<NativeStatePayload>(EVENTS.state, (payload) => this.onState(payload)),
-      on<Quality[]>(EVENTS.qualities, (list) => {
-        this.qualities = list;
-        this.handlers.onQualities(list);
-        if (this.snapshot.variant !== null) this.handlers.onLevelPlaying(this.snapshot.variant);
-      }),
-      on<null>(EVENTS.needsNewSource, () => this.handlers.onNeedsNewSource()),
-      // The stream ended (offline): a fresh source either plays again or tells the player it's offline.
-      on<null>(EVENTS.ended, () => this.handlers.onNeedsNewSource()),
-      on<{ message: string }>(EVENTS.fatal, () => this.fail()),
-    ]);
-    // Without all its listeners a failed start would go unnoticed: fatal, and the ones that did subscribe are let go.
-    this.unlisten = listening.then((results) => {
-      const fns = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      if (fns.length < results.length) {
-        fns.forEach((fn) => fn());
-        throw new Error("native player events unavailable");
-      }
-      return fns;
+    const { handle } = this;
+    handle.on("state", (payload) => this.onState(payload));
+    handle.on("qualities", ({ qualities }) => {
+      this.qualities = qualities;
+      this.handlers.onQualities(qualities);
+      if (this.snapshot.variant !== null) this.handlers.onLevelPlaying(this.snapshot.variant);
     });
-    this.unlisten.catch(() => this.fail());
+    handle.on("needs-new-source", () => this.handlers.onNeedsNewSource());
+    // The stream ended (offline): a fresh source either plays again or tells the player it's offline.
+    handle.on("ended", () => this.handlers.onNeedsNewSource());
+    handle.on("fatal", () => this.fail());
+    // Without all its listeners a failed start would go unnoticed: fatal.
+    handle.ready.catch(() => this.fail());
+  }
+
+  /** The player's ID in the backend, for its video hole. */
+  get player(): number {
+    return this.handle.id;
   }
 
   private fail(): void {
@@ -193,7 +151,7 @@ export class MpvEngine implements PlaybackEngine {
   }
 
   private send(command: string, args?: Record<string, unknown>): void {
-    void call(command, args).catch(() => undefined);
+    void this.handle.send(command, args).catch(() => undefined);
   }
 
   load(url: string): void {
@@ -201,26 +159,28 @@ export class MpvEngine implements PlaybackEngine {
     this.wantedRate = 1;
     this.rewound = false;
     this.seekTarget = null;
-    this.unlisten.then(
+    this.handle.ready.then(
       () => {
         if (this.disposed) return;
-        call("native_player_open", {
-          url,
-          lowLatency: this.lowLatency,
-          preference: this.preferenceHeight(),
-          audioOnlyHeight: this.audioOnly ? this.audioHeight : null,
-          recordingUrl: this.recordingUrl,
-        }).then(
-          () => {
-            // The backend's open sets pause=no; nothing can play before the loader's first segment, so this lands in time.
-            if (this.pauseOnOpen && !this.disposed) this.pause();
-            this.pauseOnOpen = false;
-          },
-          // Not a broken native player (that's `native-player://fatal`): e.g. a URL it can't use. Like a failed source.
-          () => {
-            if (!this.disposed) this.handlers.onNeedsNewSource();
-          },
-        );
+        this.handle
+          .send("open", {
+            url,
+            lowLatency: this.lowLatency,
+            preference: this.preferenceHeight(),
+            audioOnlyHeight: this.audioOnly ? this.audioHeight : null,
+            recordingUrl: this.recordingUrl,
+          })
+          .then(
+            () => {
+              // The backend's open sets pause=no; nothing can play before the loader's first segment, so this lands in time.
+              if (this.pauseOnOpen && !this.disposed) this.pause();
+              this.pauseOnOpen = false;
+            },
+            // Not a broken native player (that's `native-player://fatal`): e.g. a URL it can't use. Like a failed source.
+            () => {
+              if (!this.disposed) this.handlers.onNeedsNewSource();
+            },
+          );
       },
       () => undefined, // already fatal
     );
@@ -238,11 +198,7 @@ export class MpvEngine implements PlaybackEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.listeners.clear();
-    void this.unlisten.then(
-      (fns) => fns.forEach((fn) => fn()),
-      () => undefined,
-    );
-    this.send("native_player_close");
+    this.handle.destroy();
   }
 
   rebind(handlers: EngineHandlers): void {
@@ -252,12 +208,12 @@ export class MpvEngine implements PlaybackEngine {
   }
 
   play(): Promise<void> {
-    this.send("native_player_set", { paused: false });
+    this.send("set", { paused: false });
     return Promise.resolve();
   }
 
   pause(): void {
-    this.send("native_player_set", { paused: true });
+    this.send("set", { paused: true });
   }
 
   get paused(): boolean {
@@ -268,17 +224,17 @@ export class MpvEngine implements PlaybackEngine {
     const scaled = Math.min(100, Math.max(0, volume * 100));
     if (this.volumeSent?.volume === scaled && this.volumeSent.muted === muted) return;
     this.volumeSent = { volume: scaled, muted };
-    this.send("native_player_set", { volume: scaled, muted });
+    this.send("set", { volume: scaled, muted });
   }
 
   /** The sound enhancer's filter chain in mpv (`null`: off). The backend keeps it for later opens, so it can be sent anytime. */
   setAudio(shape: NativeAudioShape | null): void {
-    this.send("native_player_set_audio", { audio: shape });
+    this.send("set_audio", { audio: shape });
   }
 
   setRate(rate: number): void {
     this.wantedRate = rate;
-    this.send("native_player_set", { rate });
+    this.send("set", { rate });
   }
 
   get rate(): number {
@@ -382,7 +338,7 @@ export class MpvEngine implements PlaybackEngine {
 
   private sendQuality(): void {
     if (!this.opened) return;
-    this.send("native_player_set_quality", {
+    this.send("set_quality", {
       preference: this.preferenceHeight(),
       audioOnlyHeight: this.audioOnly ? this.audioHeight : null,
     });
@@ -403,7 +359,7 @@ export class MpvEngine implements PlaybackEngine {
   setRecording(url: string | null): void {
     if (url === this.recordingUrl) return;
     this.recordingUrl = url;
-    if (this.opened) this.send("native_player_set_recording", { url });
+    if (this.opened) this.send("set_recording", { url });
   }
 
   seekBy(seconds: number): void {
@@ -417,7 +373,7 @@ export class MpvEngine implements PlaybackEngine {
     }
     this.seekTarget = { wallMs, at: performance.now() };
     this.rewound = true;
-    this.send("native_player_seek_wall", { wallMs: Math.round(wallMs) });
+    this.send("seek_wall", { wallMs: Math.round(wallMs) });
   }
 
   /**
@@ -427,20 +383,20 @@ export class MpvEngine implements PlaybackEngine {
   skipAhead(seconds: number): void {
     const position = this.position;
     if (position === null) return;
-    this.send("native_player_seek_wall", { wallMs: Math.round(position + seconds * 1000) });
+    this.send("seek_wall", { wallMs: Math.round(position + seconds * 1000) });
   }
 
   returnToLive(): void {
     this.seekTarget = null;
     if (!this.rewound) return;
     this.rewound = false;
-    this.send("native_player_go_live");
+    this.send("go_live");
   }
 
   goLive(): void {
     this.seekTarget = null;
     this.rewound = false;
-    this.send("native_player_go_live");
-    this.send("native_player_set", { paused: false });
+    this.send("go_live");
+    this.send("set", { paused: false });
   }
 }

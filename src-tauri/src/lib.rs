@@ -414,10 +414,14 @@ pub fn run() {
         .manage(pip::PipState::default())
         .manage(open_in_app::PendingChannel::default())
         .manage(realtime_socket::RealtimeSockets::default())
-        // A page that (re)loads starts with no sockets; the ones its previous page opened are closed.
+        // A page that (re)loads starts with no sockets and no native player; the ones its previous page opened are closed.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 realtime_socket::close_for_webview(&webview.state::<realtime_socket::RealtimeSockets>(), webview.label());
+                #[cfg(target_os = "linux")]
+                if webview.label() == "main" {
+                    native_player::stop_for_dead_page();
+                }
             }
         })
         .setup(|app| {
@@ -491,6 +495,7 @@ pub fn run() {
             native_player::native_player_available,
             native_player::commands::native_player_open,
             native_player::commands::native_player_close,
+            native_player::commands::native_player_close_all,
             native_player::commands::native_player_set_rect,
             native_player::commands::native_player_set,
             native_player::commands::native_player_set_audio,

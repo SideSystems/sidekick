@@ -115,7 +115,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
   // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
-  useVideoHole(container, 0, engine?.kind === "mpv");
+  useVideoHole(container, 0, engine instanceof MpvEngine ? engine.player : null);
   // A drop that makes a multistream skips the glide for it (there is no <video> to glide into the tile).
   useEffect(() => (engine?.kind === "mpv" ? registerNativePlayer(slug) : undefined), [engine, slug]);
   const [qualities, setQualities] = useState<Quality[]>([]);

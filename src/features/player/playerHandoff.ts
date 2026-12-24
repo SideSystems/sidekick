@@ -127,7 +127,7 @@ export function whenTilePlaying(key: string, timeoutMs = 8_000): Promise<void> {
   });
 }
 
-/** The native player held for a tile. One at most: there is only one native player, and tiles never use it. */
+/** The native player held for a tile. One at most: only one native player plays at a time, and tiles never use one. */
 let held: PlaybackEngine | null = null;
 
 /**
@@ -140,7 +140,7 @@ export function holdUntilTilePlays(key: string, engine: PlaybackEngine): boolean
   releaseHeldPlayer();
   held = engine;
   void whenTilePlaying(key).then(() => {
-    // Closed already when another native player opened since: closing again would stop that one (close has no session).
+    // Closed already when another native player opened since.
     if (held !== engine) return;
     held = null;
     engine.destroy();
@@ -148,7 +148,7 @@ export function holdUntilTilePlays(key: string, engine: PlaybackEngine): boolean
   return true;
 }
 
-/** Closes a held native player at once; called before a new one opens, so a late close can't stop the new one. */
+/** Closes a held native player at once; called before a new one opens, as only one plays at a time. */
 export function releaseHeldPlayer(): void {
   const engine = held;
   held = null;

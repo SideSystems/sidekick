@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { INITIAL_SNAPSHOT, MpvEngine, mpvSnapshot, type NativeStatePayload } from "./mpvEngine";
+import { INITIAL_SNAPSHOT, MpvEngine, mpvSnapshot } from "./mpvEngine";
+import type { NativeStatePayload } from "./nativePlayerHandle";
 import type { EngineHandlers } from "./playbackEngine";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -10,12 +11,14 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 type Listener = (event: { payload: unknown }) => void;
 let listeners: Map<string, Listener>;
 
-function emit(name: string, payload: unknown): void {
-  listeners.get(name)?.({ payload });
+/** An event of the engine's own player. */
+function emit(engine: MpvEngine, name: string, payload: object = {}): void {
+  listeners.get(name)?.({ payload: { ...payload, player: engine.player } });
 }
 
 function state(over: Partial<NativeStatePayload> = {}): NativeStatePayload {
   return {
+    player: 0,
     paused: false,
     pausedForCache: false,
     timePos: 1,
@@ -76,8 +79,8 @@ describe("MpvEngine", () => {
     await vi.waitFor(() => expect(listeners.has("native-player://fatal")).toBe(true));
     engine.load("https://example.invalid/master.m3u8");
     await vi.waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "native_player_open")).toBe(true));
-    emit("native-player://fatal", { message: "GL context could not be created" });
-    emit("native-player://fatal", { message: "GL context could not be created" });
+    emit(engine, "native-player://fatal", { message: "GL context could not be created" });
+    emit(engine, "native-player://fatal", { message: "GL context could not be created" });
     expect(h.onFatal).toHaveBeenCalledTimes(1);
   });
 
@@ -107,9 +110,9 @@ describe("MpvEngine", () => {
   it("without autoplay pauses as soon as the open is made", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true, autoplay: false });
     engine.load("https://example.invalid/master.m3u8");
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { paused: true }));
-    const calls = vi.mocked(invoke).mock.calls.map(([c, a]) => `${c}${c === "native_player_set" ? JSON.stringify(a) : ""}`);
-    expect(calls.indexOf('native_player_set{"paused":true}')).toBeGreaterThan(calls.indexOf("native_player_open"));
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { player: engine.player, paused: true }));
+    const calls = vi.mocked(invoke).mock.calls.map(([c]) => c);
+    expect(calls.indexOf("native_player_set")).toBeGreaterThan(calls.indexOf("native_player_open"));
   });
 
   for (const lowLatency of [true, false]) {
@@ -119,17 +122,22 @@ describe("MpvEngine", () => {
       await vi.waitFor(() => expect(listeners.size).toBe(5));
       // Live: the frame on screen is the live offset behind the playlist's end.
       const position = Date.now() - offsetMs;
-      emit("native-player://state", state({ wallMs: position, liveEdgeMs: position + offsetMs }));
+      emit(engine, "native-player://state", state({ wallMs: position, liveEdgeMs: position + offsetMs }));
       engine.sample();
       expect(engine.timeshifted).toBe(false);
       expect(Math.abs(engine.liveEdge - position)).toBeLessThan(100);
 
       engine.seekBy(-10);
-      const seek = vi.mocked(invoke).mock.calls.find(([c]) => c === "native_player_seek_wall");
-      const target = (seek?.[1] as { wallMs: number }).wallMs;
+      const seek = await vi.waitFor(() => {
+        const sent = vi.mocked(invoke).mock.calls.find(([c]) => c === "native_player_seek_wall");
+        if (!sent) throw new Error("no seek yet");
+        return sent[1] as { player: number; wallMs: number };
+      });
+      expect(seek.player).toBe(engine.player);
+      const target = seek.wallMs;
       expect(Math.abs(target - (position - 10_000))).toBeLessThan(100);
 
-      emit("native-player://state", state({ wallMs: target, liveEdgeMs: position + offsetMs }));
+      emit(engine, "native-player://state", state({ wallMs: target, liveEdgeMs: position + offsetMs }));
       engine.sample();
       engine.sample();
       expect(engine.timeshifted).toBe(true);
@@ -147,6 +155,7 @@ describe("MpvEngine", () => {
     engine.load("https://example.invalid/master.m3u8");
     await vi.waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("native_player_open", {
+        player: engine.player,
         url: "https://example.invalid/master.m3u8",
         lowLatency: false,
         preference: 720,
@@ -157,32 +166,42 @@ describe("MpvEngine", () => {
 
     const seen: string[] = [];
     for (const name of ["playing", "pause", "waiting", "time"] as const) engine.on(name, () => seen.push(name));
-    emit("native-player://state", state({ pausedForCache: true, timePos: null }));
-    emit("native-player://state", state({ timePos: 1 }));
-    emit("native-player://state", state({ timePos: 1.25 }));
-    emit("native-player://state", state({ timePos: 1.25, paused: true }));
+    emit(engine, "native-player://state", state({ pausedForCache: true, timePos: null }));
+    emit(engine, "native-player://state", state({ timePos: 1 }));
+    emit(engine, "native-player://state", state({ timePos: 1.25 }));
+    emit(engine, "native-player://state", state({ timePos: 1.25, paused: true }));
     expect(seen).toEqual(["waiting", "time", "playing", "time", "pause"]);
     expect(engine.paused).toBe(true);
     expect(engine.bufferAhead()).toBe(3);
     expect(engine.position).toBe(1_000_000);
     expect(engine.arrivedEnd).toBe(1_003);
 
-    emit("native-player://qualities", [{ level: 0, height: 1080, label: "1080p60" }]);
+    emit(engine, "native-player://qualities", { qualities: [{ level: 0, height: 1080, label: "1080p60" }] });
     expect(h.onQualities).toHaveBeenCalledWith([{ level: 0, height: 1080, label: "1080p60" }]);
     expect(h.onLevelPlaying).toHaveBeenCalledWith(0);
-    emit("native-player://needs-new-source", null);
+    emit(engine, "native-player://needs-new-source");
     expect(h.onNeedsNewSource).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores another player's events", async () => {
+    const h = handlers();
+    const engine = new MpvEngine(h, { preference: "auto", lowLatency: true });
+    await vi.waitFor(() => expect(listeners.size).toBe(5));
+    listeners.get("native-player://state")?.({ payload: state({ player: engine.player + 1 }) });
+    listeners.get("native-player://fatal")?.({ payload: { player: engine.player + 1, message: "gone" } });
+    expect(engine.position).toBeNull();
+    expect(h.onFatal).not.toHaveBeenCalled();
   });
 
   it("sets volume on mpv's 0–100 scale and unlistens on destroy", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
     await vi.waitFor(() => expect(listeners.size).toBe(5));
     engine.setVolume(0.4, true);
-    expect(invoke).toHaveBeenCalledWith("native_player_set", { volume: 40, muted: true });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { player: engine.player, volume: 40, muted: true }));
     engine.setRate(1.05);
     expect(engine.rate).toBe(1.05);
     engine.destroy();
     await vi.waitFor(() => expect(listeners.size).toBe(0));
-    expect(invoke).toHaveBeenCalledWith("native_player_close", undefined);
+    expect(invoke).toHaveBeenCalledWith("native_player_close", { player: engine.player });
   });
 });

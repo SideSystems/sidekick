@@ -26,6 +26,8 @@ mod player;
 #[cfg(target_os = "linux")]
 pub mod protocol;
 
+pub mod players;
+
 pub mod subsurface;
 
 pub mod surface;
@@ -33,14 +35,14 @@ pub mod surface;
 #[cfg(target_os = "linux")]
 pub use surface::install;
 
-/// The page under the main window died: stop playback and hide the video, so neither outlives the UI. Main thread only.
+/// The page under the main window died or is being replaced by a new load: stop every player and hide the video, so
+/// neither outlives the UI. Main thread only.
 #[cfg(target_os = "linux")]
 pub fn stop_for_dead_page() {
-    // `close`, not `teardown`: mpv itself must stop, or it plays its demuxer cache (up to 30 s) under a blank window.
-    if let Err(e) = player::close() {
+    // `close_all`, not `teardown`: mpv itself must stop, or it plays its demuxer cache (up to 30 s) under a blank window.
+    if let Err(e) = player::close_all() {
         log::warn!("native player: could not stop after the page died: {e}");
     }
-    surface::set_rect(surface::CssRect::default());
 }
 
 /// Stops the native player and frees mpv before the process exits or restarts. Any thread, any number of times.
@@ -96,7 +98,7 @@ mod tests {
     fn dead_page_stops_mpv_not_only_the_loader() {
         let source = include_str!("mod.rs");
         let body = source.split("pub fn stop_for_dead_page()").nth(1).unwrap().split("\n}").next().unwrap();
-        assert!(body.contains("player::close()"), "stop_for_dead_page must stop mpv itself");
+        assert!(body.contains("player::close_all()"), "stop_for_dead_page must stop mpv itself");
     }
 
     /// The page's rect is left-based; under an RTL locale GTK would mirror `margin-start` and `Align::Start`.

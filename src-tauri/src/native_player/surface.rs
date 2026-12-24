@@ -12,12 +12,17 @@
 //! that state lives in a thread-local. The mpv core (an `Arc<MpvSession>`) is shared, behind a mutex, with the
 //! command handlers. mpv's update callback only schedules a redraw on the main loop.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 #[cfg(target_os = "linux")]
 pub use imp::{
-    core, create_render_context_with, ensure_core, install, on_main, release, render_ready, set_picture_aspect, set_rect,
+    create_render_context_with, draw, ensure_core, forget, forget_all, install, on_main, release, render_ready,
+    set_picture_aspect, set_rect,
 };
+
+use super::players::PlayerId;
 
 /// The player's box in CSS px of the window, as the page measures it (`getBoundingClientRect`) plus its corner
 /// radius. A hidden rect draws nothing.
@@ -159,6 +164,44 @@ pub fn relative_to(r: &CssRect, b: &AreaBox) -> CssRect {
     }
 }
 
+/// Where the page wants each player, and which one is drawn: one at a time, the one opened last. The page sends a
+/// player's rect before it opens it, so until then the newest visible rect counts (black waits there for the picture).
+#[derive(Default)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct PlayerRects {
+    drawn: Option<PlayerId>,
+    rects: BTreeMap<PlayerId, CssRect>,
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+impl PlayerRects {
+    fn set(&mut self, player: PlayerId, rect: CssRect) {
+        self.rects.insert(player, rect);
+    }
+
+    /// `player` opened: it is drawn from now on.
+    fn draw(&mut self, player: PlayerId) {
+        self.drawn = Some(player);
+    }
+
+    /// `player` closed.
+    fn forget(&mut self, player: PlayerId) {
+        self.rects.remove(&player);
+        if self.drawn == Some(player) {
+            self.drawn = None;
+        }
+    }
+
+    /// The rect to draw at; hidden when there is none.
+    fn current(&self) -> CssRect {
+        match self.drawn {
+            Some(player) => self.rects.get(&player).copied(),
+            None => self.rects.values().rev().find(|r| r.visible).copied(),
+        }
+        .unwrap_or_default()
+    }
+}
+
 /// Which edge or corner of a frameless window the pointer is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -210,7 +253,8 @@ mod imp {
     use tauri::{Manager, Runtime, WebviewWindow};
 
     use super::{
-        area_box, gl_scissor, gl_viewport, relative_to, resize_edge, surface_visible, AreaBox, CssRect, ResizeEdge,
+        area_box, gl_scissor, gl_viewport, relative_to, resize_edge, surface_visible, AreaBox, CssRect, PlayerRects,
+        ResizeEdge,
     };
     use crate::native_player::ffi::{
         self, mpv_opengl_fbo, mpv_opengl_init_params, mpv_render_param, Libmpv,
@@ -218,6 +262,7 @@ mod imp {
     use crate::native_player::backend::{backend, fall_back, Backend};
     use crate::native_player::gl::{self, Gl};
     use crate::native_player::mpv::MpvSession;
+    use crate::native_player::players::PlayerId;
     use crate::native_player::subsurface::{self, geometry};
     use crate::native_player::{player, protocol};
 
@@ -245,6 +290,8 @@ mod imp {
         /// Where the area is now, `None` until the rect first shows.
         placed: Option<AreaBox>,
         webview: Option<webkit2gtk::WebView>,
+        rects: PlayerRects,
+        /// `rects.current()`, as last placed.
         rect: CssRect,
         active: bool,
         gl: Option<Gl>,
@@ -419,7 +466,7 @@ mod imp {
     }
 
     /// The mpv core, `None` until the surface has created it.
-    pub fn core() -> Option<Arc<MpvSession>> {
+    fn core() -> Option<Arc<MpvSession>> {
         lock(&CORE).clone()
     }
 
@@ -438,12 +485,33 @@ mod imp {
         rx.recv().map_err(|_| "the main loop is gone".to_string())
     }
 
-    /// Places the video at `rect` and redraws when visible; hides the GLArea and restores an opaque WebView when hidden.
-    /// Main thread only (see [`on_main`]).
-    pub fn set_rect(rect: CssRect) {
+    /// The page's box for `player`; the video moves there when it is the drawn one. Main thread only (see [`on_main`]).
+    pub fn set_rect(player: PlayerId, rect: CssRect) {
+        update_rects(|rects| rects.set(player, rect));
+    }
+
+    /// Draws `player` from now on: it has the core. Main thread only.
+    pub fn draw(player: PlayerId) {
+        update_rects(|rects| rects.draw(player));
+    }
+
+    /// `player` closed: its rect goes, and the video hides unless another player's box shows. Main thread only.
+    pub fn forget(player: PlayerId) {
+        update_rects(|rects| rects.forget(player));
+    }
+
+    /// Every player closed. Main thread only.
+    pub fn forget_all() {
+        update_rects(|rects| *rects = PlayerRects::default());
+    }
+
+    /// Changes the rects, then places the video at the current one and redraws when visible; hides the GLArea and restores
+    /// an opaque WebView when hidden.
+    fn update_rects(change: impl FnOnce(&mut PlayerRects)) {
         SURFACE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
-                s.rect = rect;
+                change(&mut s.rects);
+                s.rect = s.rects.current();
                 if subsurface::active() {
                     place_subsurface(s);
                 } else {
@@ -458,7 +526,7 @@ mod imp {
     fn fail(message: String) {
         log::error!("native player: {message}");
         READY.store(false, Ordering::SeqCst);
-        player::emit_fatal(&message);
+        player::emit_fatal(&player::open_players(), &message);
     }
 
     /// Puts a GLArea under `window`'s WebView (Linux, and only when libmpv loads). Safe to call from any thread: the
@@ -515,6 +583,7 @@ mod imp {
                 hole: None,
                 placed: None,
                 webview: None,
+                rects: PlayerRects::default(),
                 rect: CssRect::default(),
                 active: false,
                 gl: None,
@@ -799,9 +868,9 @@ mod imp {
         glib::MainContext::default().invoke(move || {
             log::error!("native player: the subsurface renderer stopped: {e}");
             fall_back(&e);
-            let _ = player::close();
+            let players = player::stop_all();
             release_now();
-            player::emit_fatal(&format!("The video renderer stopped: {e}"));
+            player::emit_fatal(&players, &format!("The video renderer stopped: {e}"));
             add_area();
         });
     }
@@ -875,7 +944,7 @@ mod imp {
         subsurface::start_render(session.clone(), on_render_exit, |_| {
             glib::MainContext::default().invoke(queue_holder_draw);
         })?;
-        player::attach(&session);
+        player::add_spare(session.clone());
         *lock(&CORE) = Some(session.clone());
         READY.store(true, Ordering::SeqCst);
         log::info!("native player: render context created on the subsurface's render thread");
@@ -890,8 +959,8 @@ mod imp {
         protocol::register(&session)?;
         area.make_current();
         let ctx = create_render_context(lib, &session)?;
-        player::attach(&session);
         let session = Arc::new(session);
+        player::add_spare(session.clone());
         SURFACE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
                 s.render = Some(ctx);
@@ -1348,9 +1417,44 @@ mod tests {
     fn render_failure_reports_fatal_and_falls_back_source_scan() {
         let body = body_of(include_str!("surface.rs"), "fn on_render_exit(");
         let fall = body.find("fall_back(").expect("falls back");
-        let close = body.find("player::close()").expect("stops mpv");
+        let close = body.find("player::stop_all()").expect("stops mpv");
         let fatal = body.find("player::emit_fatal(").expect("tells the page");
         assert!(fall < close && close < fatal, "fall back, stop mpv, then report");
+    }
+
+    #[test]
+    fn the_player_opened_last_is_drawn() {
+        let (a, b) = (rect(0.0, 0.0, 640.0, 360.0, true), rect(700.0, 400.0, 320.0, 180.0, true));
+        let mut p = PlayerRects::default();
+        assert_eq!(p.current(), CssRect::default());
+        // The page places a player before it opens it.
+        p.set(1, a);
+        assert_eq!(p.current(), a);
+        p.draw(1);
+        // Another player's box waits until that player opens.
+        p.set(2, b);
+        assert_eq!(p.current(), a);
+        p.draw(2);
+        assert_eq!(p.current(), b);
+        // The older player hiding or closing late does not touch the drawn one.
+        p.set(1, CssRect::default());
+        p.forget(1);
+        assert_eq!(p.current(), b);
+        p.set(2, CssRect::default());
+        assert_eq!(p.current(), CssRect::default(), "a hidden player stays hidden");
+        p.forget(2);
+        assert_eq!(p.current(), CssRect::default());
+    }
+
+    #[test]
+    fn a_waiting_player_shows_once_the_drawn_one_closes() {
+        let mut p = PlayerRects::default();
+        p.draw(1);
+        p.set(2, rect(0.0, 0.0, 640.0, 360.0, true));
+        p.set(3, CssRect::default());
+        assert!(!p.current().visible, "an open player without a rect is hidden");
+        p.forget(1);
+        assert!(p.current().visible);
     }
 
     #[test]

@@ -33,6 +33,7 @@ mod secrets;
 mod service_status;
 mod shazam;
 mod partners;
+mod system_info;
 mod telemetry;
 mod twitch;
 mod twitch_web;
@@ -431,6 +432,7 @@ pub fn run() {
             diagnostics::log_startup(app.handle());
             log::info!("native player: libmpv {}", if native_player::libmpv_loaded() { "available" } else { "unavailable" });
             browser::init(app.handle());
+            diagnostics::log_system(app.handle());
             // After `browser::init`: on Linux it sets the environment WebKit reads when it is first used.
             let clear_browser_data = cache_reset::take_pending(app.handle());
             #[cfg(windows)]

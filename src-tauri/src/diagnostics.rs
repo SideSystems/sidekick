@@ -117,6 +117,20 @@ pub fn log_startup<R: Runtime>(app: &AppHandle<R>) {
     );
 }
 
+/// Detailed logging: the computer in the log itself, for a log file sent without the report. Call after `browser::init`.
+pub fn log_system<R: Runtime>(app: &AppHandle<R>) {
+    if !crate::detailed_log::at_start() {
+        return;
+    }
+    let app = app.clone();
+    let write = move || crate::system_info::lines(&app).iter().for_each(|line| log::info!("{line}"));
+    // GDK answers only here, on the main thread. Elsewhere it starts programs, which must not hold up the window.
+    #[cfg(target_os = "linux")]
+    write();
+    #[cfg(not(target_os = "linux"))]
+    let _ = std::thread::Builder::new().name("system-info".into()).spawn(write);
+}
+
 fn log_dir<R: Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
     app.path().app_log_dir().map_err(|e| AppError::Storage { message: e.to_string() })
 }
@@ -141,12 +155,12 @@ fn log_tail(dir: &std::path::Path) -> String {
 fn build_report<R: Runtime>(app: &AppHandle<R>) -> AppResult<String> {
     let dir = log_dir(app)?;
     Ok(redact(&format!(
-        "SideKick diagnostics\nversion: {}\nos: {} {}\nbuild: {}\ngraphics: {}\n\n--- log (newest part) ---\n{}",
+        "SideKick diagnostics\nversion: {}\nos: {} {}\nbuild: {}\n\n--- system ---\n{}\n\n--- log (newest part) ---\n{}",
         app.package_info().version,
         std::env::consts::OS,
         std::env::consts::ARCH,
         if cfg!(debug_assertions) { "debug" } else { "release" },
-        crate::browser::gpu_summary(),
+        crate::system_info::lines(app).join("\n"),
         log_tail(&dir)
     )))
 }

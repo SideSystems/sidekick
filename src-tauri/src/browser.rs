@@ -191,7 +191,7 @@ fn read_nvidia_device_ids() -> Vec<u32> {
 /// A PCI vendor ID as `/sys/class/drm/card<N>/device/vendor` gives it, named the way the user knows the card. Linux exposes no
 /// model name without extra tools, so the vendor is what the settings can show.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn vendor_name(vendor_hex: &str) -> String {
+pub(crate) fn vendor_name(vendor_hex: &str) -> String {
     match vendor_hex.trim() {
         "0x10de" => "NVIDIA".into(),
         "0x1002" => "AMD".into(),
@@ -227,9 +227,10 @@ fn read_adapters() -> Vec<String> {
     output.map(|out| parse_adapters(&String::from_utf8_lossy(&out.stdout))).unwrap_or_default()
 }
 
-/// One vendor per graphics card the kernel drives. `card<N>` is a card; `card<N>-<connector>` entries are its outputs.
+/// The sysfs directory of every graphics card the kernel drives. `card<N>` is a card; `card<N>-<connector>` entries are its
+/// outputs.
 #[cfg(target_os = "linux")]
-fn read_adapters() -> Vec<String> {
+pub(crate) fn drm_cards() -> Vec<std::path::PathBuf> {
     let Ok(entries) = fs::read_dir("/sys/class/drm") else { return Vec::new() };
     let mut cards: Vec<(u32, std::path::PathBuf)> = entries
         .flatten()
@@ -241,8 +242,14 @@ fn read_adapters() -> Vec<String> {
         .collect();
     // read_dir has no order; card0 first keeps the list the same on every start.
     cards.sort();
+    cards.into_iter().map(|(_, path)| path).collect()
+}
+
+/// One vendor per graphics card.
+#[cfg(target_os = "linux")]
+fn read_adapters() -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for (_, card) in cards {
+    for card in drm_cards() {
         let Ok(vendor) = fs::read_to_string(card.join("device/vendor")) else { continue };
         let name = vendor_name(&vendor);
         if !names.contains(&name) {
@@ -687,18 +694,20 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
         }
     }
     #[cfg(windows)]
-    log::info!(
-        "graphics acceleration: {}; video decoding: {mode:?}; media keys: {}",
-        if accelerated { "on" } else { "off" },
-        if media_keys { "on" } else { "off" }
-    );
+    log::info!("{}", settings_summary());
     #[cfg(not(windows))]
-    log::info!(
-        "graphics acceleration: {}; video decoding: {mode:?}; media keys: {}; graphics: {}",
-        if accelerated { "on" } else { "off" },
-        if media_keys { "on" } else { "off" },
-        gpu_summary()
-    );
+    log::info!("{}; graphics: {}", settings_summary(), gpu_summary());
+}
+
+/// The graphics settings this run uses.
+pub fn settings_summary() -> String {
+    let switch = |on: bool| if on { "on" } else { "off" };
+    format!(
+        "graphics acceleration: {}; video decoding: {:?}; media keys: {}",
+        switch(*ACTIVE_ACCELERATION.get_or_init(|| true)),
+        *ACTIVE.get_or_init(VideoDecode::default),
+        switch(*ACTIVE_MEDIA_KEYS.get_or_init(|| true))
+    )
 }
 
 #[derive(Serialize)]

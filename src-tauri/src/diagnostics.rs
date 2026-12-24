@@ -5,7 +5,6 @@
 //! be attached to a bug report, so tokens must never be in it.
 
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
@@ -21,7 +20,9 @@ const LOG_FILE_NAME: &str = "kick-desktop";
 const MAX_LOG_FILE_BYTES: u128 = 2 * 1024 * 1024;
 const KEPT_LOG_FILES: usize = 4;
 /// How much of the newest log goes into a report.
-const REPORT_TAIL_BYTES: u64 = 256 * 1024;
+const REPORT_TAIL_BYTES: usize = 256 * 1024;
+/// How much from the start of the run, when the newest part does not reach back to it.
+const REPORT_HEAD_BYTES: usize = 64 * 1024;
 const MAX_FRONTEND_MESSAGE_LEN: usize = 4_000;
 
 static BEARER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+").expect("valid regex"));
@@ -135,33 +136,63 @@ fn log_dir<R: Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
     app.path().app_log_dir().map_err(|e| AppError::Storage { message: e.to_string() })
 }
 
-/// The newest `REPORT_TAIL_BYTES` of the current log, cut at a line start.
-fn log_tail(dir: &std::path::Path) -> String {
-    let path = dir.join(format!("{LOG_FILE_NAME}.log"));
-    let Ok(mut file) = fs::File::open(path) else {
-        return "(no log file yet)".into();
-    };
-    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(REPORT_TAIL_BYTES);
-    let mut bytes = Vec::new();
-    if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut bytes).is_err() {
-        return "(log file could not be read)".into();
+/// The first line of a run, from `log_startup`.
+static RUN_START: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^.*\[\w+::diagnostics\] SideKick \S+ started \(").expect("valid regex"));
+
+/// Where the first line that starts at or after byte `at` begins.
+fn next_line_start(text: &str, at: usize) -> usize {
+    match at.checked_sub(1) {
+        None => 0,
+        Some(before) => text.as_bytes()[before..].iter().position(|b| *b == b'\n').map_or(text.len(), |i| before + i + 1),
     }
-    let text = String::from_utf8_lossy(&bytes);
-    let text = if start > 0 { text.split_once('\n').map_or("", |(_, rest)| rest) } else { &text };
-    text.to_string()
+}
+
+/// The part of the log for a report: its last `tail` bytes and, when this run started before them, up to `head` bytes from
+/// its start, where the app says what it found and chose. Whole lines only.
+fn report_log(older: &str, current: &str, head: usize, tail: usize) -> String {
+    let log = format!("{older}{current}");
+    if log.is_empty() {
+        return "--- log (newest part) ---\n(no log file yet)".into();
+    }
+    let tail_start = next_line_start(&log, log.len().saturating_sub(tail));
+    let mut out = String::new();
+    if let Some(run) = RUN_START.find_iter(&log).last().map(|m| m.start()).filter(|start| *start < tail_start) {
+        let limit = (run + head).min(tail_start);
+        let end = log.as_bytes()[run..limit].iter().rposition(|b| *b == b'\n').map_or(run, |i| run + i + 1);
+        out.push_str(&format!("--- log (start of this run) ---\n{}\n", &log[run..end]));
+    }
+    out.push_str(&format!("--- log (newest part) ---\n{}", &log[tail_start..]));
+    out
+}
+
+/// The current log file and the one before it, empty when there is none.
+fn read_logs(dir: &std::path::Path) -> (String, String) {
+    let read = |path: PathBuf| fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+    // Rotated files are named after the time they were closed, `kick-desktop_<time>.log`.
+    let older = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(&format!("{LOG_FILE_NAME}_")) && name.ends_with(".log")
+        })
+        .max_by_key(|entry| entry.metadata().and_then(|m| m.modified()).ok());
+    (older.map(|entry| read(entry.path())).unwrap_or_default(), read(dir.join(format!("{LOG_FILE_NAME}.log"))))
 }
 
 fn build_report<R: Runtime>(app: &AppHandle<R>) -> AppResult<String> {
-    let dir = log_dir(app)?;
+    let (older, current) = read_logs(&log_dir(app)?);
     Ok(redact(&format!(
-        "SideKick diagnostics\nversion: {}\nos: {} {}\nbuild: {}\n\n--- system ---\n{}\n\n--- log (newest part) ---\n{}",
+        "SideKick diagnostics\nversion: {}\nos: {} {}\nbuild: {}\n\n--- system ---\n{}\n\n{}",
         app.package_info().version,
         std::env::consts::OS,
         std::env::consts::ARCH,
         if cfg!(debug_assertions) { "debug" } else { "release" },
         crate::system_info::lines(app).join("\n"),
-        log_tail(&dir)
+        report_log(&older, &current, REPORT_HEAD_BYTES, REPORT_TAIL_BYTES)
     )))
 }
 
@@ -227,7 +258,7 @@ pub fn log_frontend(level: String, message: String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{env_flag_on, redact, time_stamp};
+    use super::{env_flag_on, redact, report_log, time_stamp};
 
     #[test]
     fn masks_bearer_tokens() {
@@ -262,5 +293,42 @@ mod tests {
         assert!(!env_flag_on(Some("0")));
         assert!(!env_flag_on(Some(" ")));
         assert!(!env_flag_on(None));
+    }
+
+    const START: &str = "2026-12-25 10:00:00.000Z INFO  [sidekick_lib::diagnostics] SideKick 0.9.1 started (linux x86_64, release)\n";
+
+    #[test]
+    fn a_short_log_is_reported_whole() {
+        let log = format!("{START}one\ntwo\n");
+        assert_eq!(report_log("", &log, 200, 1000), format!("--- log (newest part) ---\n{log}"));
+    }
+
+    #[test]
+    fn a_long_run_keeps_its_start() {
+        let log = format!("{START}first\n{}last\n", "filler line\n".repeat(200));
+        let out = report_log("", &log, 200, 300);
+        assert!(out.starts_with(&format!("--- log (start of this run) ---\n{START}first\n")));
+        assert!(out.contains("--- log (newest part) ---\n"));
+        assert!(out.ends_with("last\n"));
+    }
+
+    #[test]
+    fn the_start_may_be_in_the_previous_file() {
+        let out = report_log(&format!("{START}first\n"), &"filler line\n".repeat(200), 200, 300);
+        assert!(out.contains(START));
+    }
+
+    #[test]
+    fn the_start_never_repeats_what_the_tail_has() {
+        let log = format!("{START}{}", "filler line\n".repeat(30));
+        let out = report_log("", &log, 10_000, 300);
+        assert_eq!(out.matches("filler line\n").count(), 30);
+    }
+
+    #[test]
+    fn no_start_and_wide_characters_are_fine() {
+        let out = report_log("", &"žluťoučký kůň\n".repeat(200), 200, 301);
+        assert!(out.starts_with("--- log (newest part) ---\nžluťoučký"));
+        assert_eq!(report_log("", "", 200, 300), "--- log (newest part) ---\n(no log file yet)");
     }
 }

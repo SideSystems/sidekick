@@ -34,7 +34,7 @@ use super::hls::playlist::Variant;
 use super::hls::timeline::{SegmentInfo, Timeline};
 use super::mpv::{MpvSession, MpvState};
 use super::players::{PlayerId, Players};
-use super::surface::{CssRect, Fit};
+use super::surface::rect::{picture_aspect, CssRect, Fit};
 use super::{protocol, surface};
 
 pub const STATE: &str = "native-player://state";
@@ -245,7 +245,7 @@ impl Live {
 
     /// Whether `state` has another picture size than the surface knows; keeps it.
     fn aspect_changed(&mut self, state: &MpvState) -> bool {
-        let aspect = surface::picture_aspect(state.width, state.height);
+        let aspect = picture_aspect(state.width, state.height);
         std::mem::replace(&mut self.aspect, aspect) != aspect
     }
 
@@ -1067,7 +1067,7 @@ pub fn set_recording(player: PlayerId, url: Option<String>) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_player::surface::CssClip;
+    use crate::native_player::surface::rect::CssClip;
 
     fn variant(height: u32, fps: f64) -> Variant {
         Variant {

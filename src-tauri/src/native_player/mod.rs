@@ -107,14 +107,14 @@ mod tests {
     /// The page's rect is left-based; under an RTL locale GTK would mirror `margin-start` and `Align::Start`.
     #[test]
     fn video_area_is_laid_out_left_to_right() {
-        assert!(include_str!("surface.rs").contains("area.set_direction(gtk::TextDirection::Ltr)"));
+        assert!(super::surface::SOURCE.contains("area.set_direction(gtk::TextDirection::Ltr)"));
     }
 
     /// One GL area makes GTK draw the whole window with OpenGL, which "Graphics acceleration: off" promises not to do.
     #[test]
     fn no_gl_area_without_graphics_acceleration() {
-        let source = include_str!("surface.rs");
-        let body = source.split("    fn add_area() {").nth(1).unwrap().split("\n    }").next().unwrap();
+        let source = super::surface::SOURCE;
+        let body = source.split("fn add_area() {").nth(1).unwrap().split("\n}").next().unwrap();
         let guard = body.find("if !crate::browser::active_acceleration()").expect("add_area must check the setting");
         assert!(guard < body.find("gtk::GLArea::new()").unwrap(), "the check must come before the area is made");
         assert_eq!(source.matches("GLArea::new()").count(), 1, "every GL area must come from add_area");
@@ -124,8 +124,8 @@ mod tests {
     /// live stream go to hls.js (a rejected open alone is a failed source, tried again with mpv).
     #[test]
     fn an_open_without_acceleration_or_renderer_is_fatal() {
-        let source = include_str!("surface.rs");
-        let body = source.split("pub fn ensure_core()").nth(1).unwrap().split("\n    }").next().unwrap();
+        let source = super::surface::SOURCE;
+        let body = source.split("pub fn ensure_core()").nth(1).unwrap().split("\n}").next().unwrap();
         let arm = body.split("None if backend() == Backend::GlArea").nth(1).unwrap();
         let before_area = arm.split("add_area()").next().unwrap();
         assert!(before_area.contains("!crate::browser::active_acceleration()") && before_area.contains("fail("));

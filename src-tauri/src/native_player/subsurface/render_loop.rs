@@ -130,7 +130,7 @@ pub fn run_loop<R: Renderer>(shared: &Shared, r: &mut R, on_presented: &dyn Fn((
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_player::surface::CssRect;
+    use crate::native_player::surface::rect::CssRect;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};

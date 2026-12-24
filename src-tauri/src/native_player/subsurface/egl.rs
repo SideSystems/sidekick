@@ -12,7 +12,7 @@ use super::render_loop::{Geometry, Renderer, Shared};
 use crate::native_player::ffi::{self, mpv_opengl_fbo, mpv_render_param, Libmpv};
 use crate::native_player::gl::{self, Gl};
 use crate::native_player::mpv::MpvSession;
-use crate::native_player::surface::{gl_scissor, gl_viewport};
+use crate::native_player::surface::rect::{gl_scissor, gl_viewport};
 
 type Egl = egl::DynamicInstance<egl::EGL1_4>;
 

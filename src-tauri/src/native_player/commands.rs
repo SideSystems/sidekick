@@ -4,7 +4,7 @@
 //! is Linux-only".
 
 use super::players::PlayerId;
-use super::surface::{CssRect, Fit};
+use super::surface::rect::{CssRect, Fit};
 
 #[cfg(target_os = "linux")]
 pub use super::audio_filter::AudioShape;

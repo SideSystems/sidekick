@@ -3,10 +3,9 @@ import { sendTwitchMessage } from "./twitchChatBuffer";
 import { startTwitchSignIn, useTwitchScope, useTwitchSession } from "@/platforms/twitch/session";
 import { parseChannelKey } from "@/lib/channelKey";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
-import { CircleAlert, CornerUpLeft, Images, Smile } from "lucide-react";
+import { Images, Smile } from "lucide-react";
 import { ArrowUp } from "@/components/animate-ui/icons/arrow-up";
 import { CelebrationCard } from "./CelebrationCard";
-import { X } from "@/components/animate-ui/icons/x";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/cn";
 import { logInfo } from "@/lib/logger";
@@ -25,8 +24,7 @@ import { EmotePicker } from "@/features/emotes/EmotePicker";
 import { reuploadDiscordImage, uploadMediaFile } from "@/features/sidepicker/upload";
 import { addPicture } from "@/features/sidepicker/store";
 import { SidePicker } from "@/features/sidepicker/SidePicker";
-import { savableKind } from "@/features/sidepicker/savable";
-import { shortenLinks, stillInMessage, swapLink, type PendingSave } from "@/features/sidepicker/pendingSave";
+import { shortenLinks, stillInMessage, type PendingSave } from "@/features/sidepicker/pendingSave";
 import { ComposerImagePreview } from "./ChatLinks";
 import { recordUse } from "@/features/emotes/emoteUsage";
 import { countMessage } from "@/features/wrapped/activity";
@@ -41,8 +39,7 @@ import { rateLimitFor, type RateLimit } from "./rateLimit";
 import { useChannelMe } from "@/features/emotes/useChannelMe";
 import { CommandsButton } from "@/features/integrations/CommandsButton";
 import { useBotCommands } from "@/features/integrations/useBotCommands";
-import { botCompletionFor } from "./botCompletion";
-import { completionAt, matchChatters, replaceRange, tabCompletionAt, type CompletionTarget } from "./composerText";
+import { completionAt, replaceRange, tabCompletionAt } from "./composerText";
 import { EMOTES_SCOPE } from "@/platforms/twitch/userEmotes";
 import { IdentityButton } from "./IdentitySettings";
 import { TwitchReconnect } from "./TwitchIdentityPanel";
@@ -50,23 +47,19 @@ import { QuickBar } from "./QuickBar";
 import { useLiveChat } from "./liveChat";
 import { optimisticMessage } from "./optimisticMessage";
 import { isCollectibleRefusal, playNotOwnedMeme } from "./notOwnedMeme";
-import {
-  argumentPresets,
-  categoryQuery,
-  commandArgumentAt,
-  commandCompletionFor,
-  commandGhosts,
-  commandMarks,
-  commandUsageAt,
-  parseModCommand,
-  tabStep,
-} from "./modCommands";
-import { CategorySuggestions, useCategorySuggestions } from "./CategorySuggestions";
+import { argumentPresets, commandArgumentAt, commandGhosts, commandMarks, commandUsageAt, parseModCommand, tabStep } from "./modCommands";
+import { CategorySuggestions } from "./CategorySuggestions";
 import { useModeration } from "./useModeration";
 import { t } from "@/i18n";
 import { useChatLock, LockPlaceholder } from "./composer/chatLock";
 import { type Gate, useFollowGate, RulesStrip } from "./composer/chatGate";
-import { completionCount, completionValue, emptyCompletion, type Completion } from "./composer/completion";
+import { completionCount, completionValue, type Completion } from "./composer/completion";
+import { botCompletionAt, commandCompletionAt, suggest, type CompletionSources } from "./composer/findCompletion";
+import { completionKey, listOwnsTab } from "./composer/completionKeys";
+import { copyDiscordPictures, hasDiscordPicture, type CopiedMessage } from "./composer/discordPictures";
+import { useCategoryPicker } from "./composer/useCategoryPicker";
+import { ReplyBar } from "./composer/ReplyBar";
+import { ComposerError } from "./composer/ComposerError";
 import { postMessage } from "./composer/postMessage";
 import { Suggestions, CommandUsage, CommandHelp, BotSuggestions } from "./composer/suggestionLists";
 import { RateIndicator, Cooldown } from "./composer/sendState";
@@ -153,11 +146,6 @@ export function ChatInput({
 /** How long the message box knocks when Tab has no further argument to go to. */
 const KNOCK_MS = 260;
 
-/** Suggestions shown at once while completing; arrows move, Tab/Enter accept. */
-const SUGGESTION_LIMIT = 8;
-/** Emotes and chatters scroll in the list, so many more are offered. */
-const SCROLL_SUGGESTION_LIMIT = 100;
-
 function Composer({
   savedDraft,
   broadcasterUserId,
@@ -235,20 +223,7 @@ function Composer({
     const next = replaceRange(draft, commandArgument.word.start, commandArgument.word.end, value);
     applyText(next.text, next.caret);
   };
-  // /category name: the categories that match what is typed so far.
-  const typedCategory = moderation.can ? categoryQuery(draft) : null;
-  const categories = useCategorySuggestions(typedCategory);
-  const [categoryIndex, setCategoryIndex] = useState(0);
-  // Start on the category that is typed out in full, if the list has it; the list's names, not its identity, decide when to reset.
-  const categoryNames = categories.map((c) => c.name).join("|");
-  useEffect(() => {
-    const exact = categories.findIndex((c) => c.name.toLowerCase() === typedCategory?.toLowerCase());
-    setCategoryIndex(Math.max(0, exact));
-  }, [typedCategory, categoryNames]);
-  const pickCategory = (index: number) => {
-    const name = categories[index]?.name;
-    if (name) applyText(`/category ${name}`, `/category ${name}`.length);
-  };
+  const picker = useCategoryPicker(draft, moderation.can, (text, caret) => applyText(text, caret));
 
   // Choosing "Reply" puts the caret here; leaving the channel drops the reply.
   useEffect(() => {
@@ -302,40 +277,8 @@ function Composer({
   const [saving, setSaving] = useState(false);
   const canSend = content.length > 0 && !tooLong && !coolingDown && !blocked && broadcasterUserId !== null && !saving;
 
-  const suggest = (target: CompletionTarget | null): Completion | null => {
-    if (!target) return null;
-    const emotes = target.kind === "emote" ? searchEmotes(catalog.usable, target.query, SCROLL_SUGGESTION_LIMIT, target.bare) : [];
-    // A plain word that already is the only match needs no list.
-    if (target.bare && emotes.length === 1 && emotes[0]?.name === target.query) return null;
-    const users = target.kind === "user" ? matchChatters(chatters(), target.query, SCROLL_SUGGESTION_LIMIT) : [];
-    // A name typed out in full in a command needs no list: Enter then sends the command.
-    if (target.plain && users.length === 1 && users[0]?.toLowerCase() === target.query.toLowerCase()) return null;
-    return emotes.length || users.length ? { ...emptyCompletion(target), emotes, users } : null;
-  };
-
-  /**
-   * The list for a command being typed: the commands that fit its name, a chatter for its name argument, or the usual values
-   * for another argument. Undefined when the text is no command (emotes then complete as usual); null when there is nothing to offer.
-   */
-  const commandCompletionAt = (text: string, caret: number): Completion | null | undefined => {
-    const found = commandCompletionFor(text.slice(0, caret), moderation.can, tabbedRef.current);
-    if (!found) return found;
-    if (found.kind === "user") {
-      return suggest({ kind: "user", query: found.query, start: found.start, end: caret, plain: true });
-    }
-    const target: CompletionTarget = { kind: found.kind, query: found.query, start: found.start, end: caret };
-    return found.kind === "command"
-      ? { ...emptyCompletion(target), commands: [...found.commands] }
-      : { ...emptyCompletion(target), values: [...found.values] };
-  };
-
-  /** The bots' commands that fit "!" and some letters at the start of the message. */
-  const botCompletionAt = (text: string, caret: number): Completion | null => {
-    const found = botCompletionFor(text.slice(0, caret), bots.commands, SUGGESTION_LIMIT);
-    if (!found) return null;
-    const target: CompletionTarget = { kind: "bot", query: found.query, start: found.start, end: caret };
-    return { ...emptyCompletion(target), bots: found.matches };
-  };
+  const sources: CompletionSources = { emotes: catalog.usable, chatters, canModerate: moderation.can, bots: bots.commands };
+  const completeCommand = (text: string, caret: number) => commandCompletionAt(text, caret, tabbedRef.current, sources);
 
   /** Writes text and caret, then re-evaluates completion for the new caret. */
   const applyText = (text: string, caret: number) => {
@@ -359,14 +302,14 @@ function Composer({
     // Deleting never converts: Backspace removing the space after an emote must not bring it back
     // (that made the emote impossible to delete).
     const deleting = text.length < draft.length;
-    const inCommand = commandCompletionAt(text, caret);
+    const inCommand = completeCommand(text, caret);
     if (inCommand !== undefined) {
       setDraft(text);
       if (error) setError(null);
       setCompletion(inCommand);
       return;
     }
-    const botList = botCompletionAt(text, caret);
+    const botList = botCompletionAt(text, caret, sources);
     if (botList) {
       setDraft(text);
       if (error) setError(null);
@@ -390,7 +333,7 @@ function Composer({
     // The list opens on its own per the setting; Tab always completes.
     const mode = useSettings.getState().emoteSuggestions;
     const allowed = target?.kind === "emote" && (mode === "off" || (target.bare && mode === "colon")) ? null : target;
-    setCompletion(suggest(allowed));
+    setCompletion(suggest(allowed, sources));
   };
 
   const accept = (current: Completion, index = current.index) => {
@@ -401,7 +344,7 @@ function Composer({
     applyText(next.text, next.caret);
     // What was picked in a command opens the list for what comes next: a chatter after /timeout, its usual lengths after that.
     setCompletion(
-      target.kind === "command" || target.kind === "value" || target.plain ? (commandCompletionAt(next.text, next.caret) ?? null) : null,
+      target.kind === "command" || target.kind === "value" || target.plain ? (completeCommand(next.text, next.caret) ?? null) : null,
     );
   };
 
@@ -542,39 +485,17 @@ function Composer({
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!canSend) return;
-    let text = draft;
-    let save = stillInMessage(pendingSave, draft) ? pendingSave : null;
-    let saveFailed = false;
-    // A Discord picture's own link expires: the message carries a copy on ctrlv. If the copy fails the message still goes out as typed.
-    if (save?.kind === "discord-image") {
+    let message: CopiedMessage = { text: draft, save: stillInMessage(pendingSave, draft) ? pendingSave : null, saveFailed: false };
+    // Nothing to copy: no waiting, so the box is empty before a second Enter.
+    if (hasDiscordPicture(draft)) {
       setSaving(true);
-      try {
-        const link = await reuploadDiscordImage(save.link);
-        text = swapLink(draft, save.link, link);
-        save = { ...save, link };
-      } catch {
-        saveFailed = true;
-        save = null;
-      } finally {
-        setSaving(false);
-      }
+      message = await copyDiscordPictures(draft, message.save, reuploadDiscordImage);
+      setSaving(false);
     }
     setPendingSave(null);
-    // Any other Discord picture in the message gets a ctrlv copy too (short, and it doesn't expire); a failed copy keeps the long link.
-    const discord = saveFailed ? [] : [...new Set(text.split(/\s+/))].filter((word) => savableKind(word) === "discord-image");
-    if (discord.length > 0) setSaving(true);
-    for (const word of discord) {
-      try {
-        text = swapLink(text, word, await reuploadDiscordImage(word));
-      } catch {
-        // The long link still works for now.
-      }
-    }
-    if (discord.length > 0) setSaving(false);
-    text = shortenLinks(text);
-    const sending = send(text, true, save ?? undefined);
+    const sending = send(shortenLinks(message.text), true, message.save ?? undefined);
     // send() clears the error line synchronously on its way in, so the notice goes up after that call; a refusal later replaces it.
-    if (saveFailed) setError(t("Could not save to SidePicker."));
+    if (message.saveFailed) setError(t("Could not save to SidePicker."));
     await sending;
   };
 
@@ -619,73 +540,33 @@ function Composer({
   }, [busRequest?.seq]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (categories.length > 0) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setCategoryIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + categories.length) % categories.length);
-        return;
-      }
-      // Enter takes the highlighted category into the command; once the name is complete, it runs the command.
-      const complete = categories[categoryIndex]?.name.toLowerCase() === typedCategory?.toLowerCase();
-      if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !complete)) {
-        event.preventDefault();
-        pickCategory(categoryIndex);
-        return;
-      }
-    }
-    const count = completion ? completionCount(completion) : 0;
-    // Tab moves on through a command's arguments. A list of people or values that is open (and has been used or is being narrowed
-    // by what is typed) owns Tab: it takes the highlighted one, which moves on as well.
+    if (picker.onKeyDown(event)) return;
+    // Tab moves on through a command's arguments, unless the open list has it.
     if (event.key === "Tab" && !event.shiftKey) {
       const editor = editorRef.current;
       const text = editor?.getText() ?? "";
       const argument = editor && editor.getCaret() === text.length ? commandArgumentAt(text, moderation.can, tabbedRef.current) : null;
-      const listOwnsTab =
-        completion !== null &&
-        count > 0 &&
-        (useSettings.getState().suggestionKeys === "tab" ||
-          completion.target.kind === "user" ||
-          completion.engaged === true ||
-          (argument?.word.text ?? "") !== "");
-      const step = argument && !listOwnsTab ? tabStep(text, moderation.can, tabbedRef.current) : null;
+      const step =
+        argument && !listOwnsTab(completion, argument.word.text, useSettings.getState())
+          ? tabStep(text, moderation.can, tabbedRef.current)
+          : null;
       if (step) {
         event.preventDefault();
         if (step.kind === "stop") return knock();
         const next = step.kind === "space" && !/\s$/.test(text) ? `${text} ` : text;
         setTabbed(step.tabbed);
         applyText(next, next.length);
-        setCompletion(commandCompletionAt(next, next.length) ?? null);
+        setCompletion(completeCommand(next, next.length) ?? null);
         return;
       }
     }
-    if (completion && count > 0) {
-      const tabCycles = useSettings.getState().suggestionKeys === "tab";
-      // Tab cycles and Enter picks (arrows left alone for the message history); otherwise arrows move and Tab picks.
-      let step = 0;
-      if (tabCycles) {
-        if (event.key === "Tab") step = event.shiftKey ? -1 : 1;
-      } else if (event.key === "ArrowDown") step = 1;
-      else if (event.key === "ArrowUp") step = -1;
-      if (step !== 0) {
-        event.preventDefault();
-        setCompletion({ ...completion, index: (completion.index + step + count) % count, engaged: true });
-        return;
-      }
-      // The usual values are offered while a command is being typed: Enter sends it, unless one was chosen with Tab or the arrows.
-      const enterPicks = completion.target.kind !== "value" || completion.engaged === true;
-      const picks = tabCycles
-        ? event.key === "Enter" && !event.shiftKey && enterPicks
-        : event.key === "Tab" || (event.key === "Enter" && enterPicks && useSettings.getState().enterSelectsSuggestion);
-      if (picks) {
-        event.preventDefault();
-        accept(completion);
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setCompletion(null);
-        return;
-      }
+    const action = completionKey(event, completion, useSettings.getState());
+    if (completion && action) {
+      event.preventDefault();
+      if (action.kind === "move") setCompletion({ ...completion, index: action.index, engaged: true });
+      else if (action.kind === "accept") accept(completion);
+      else setCompletion(null);
+      return;
     }
     if (event.key === " " && autoSpaceAt.current !== null) {
       const at = autoSpaceAt.current;
@@ -717,9 +598,13 @@ function Composer({
       const editor = editorRef.current;
       const text = editor?.getText() ?? "";
       const caret = editor?.getCaret() ?? 0;
-      const inCommand = editor ? commandCompletionAt(text, caret) : undefined;
+      const inCommand = editor ? completeCommand(text, caret) : undefined;
       const found =
-        inCommand !== undefined ? inCommand : editor ? (botCompletionAt(text, caret) ?? suggest(tabCompletionAt(text, caret))) : null;
+        inCommand !== undefined
+          ? inCommand
+          : editor
+            ? (botCompletionAt(text, caret, sources) ?? suggest(tabCompletionAt(text, caret), sources))
+            : null;
       if (found) {
         event.preventDefault();
         const total = completionCount(found);
@@ -753,14 +638,16 @@ function Composer({
       {completion && !pickerOpen && (completion.target.kind === "emote" || completion.target.kind === "user") && (
         <Suggestions completion={completion} onAccept={(index) => accept(completion, index)} />
       )}
-      {categories.length > 0 && !pickerOpen && <CategorySuggestions categories={categories} active={categoryIndex} onPick={pickCategory} />}
+      {picker.categories.length > 0 && !pickerOpen && (
+        <CategorySuggestions categories={picker.categories} active={picker.index} onPick={picker.pick} />
+      )}
       {completion?.target.kind === "command" && !pickerOpen && (
         <CommandHelp commands={completion.commands} index={completion.index} onAccept={(index) => accept(completion, index)} />
       )}
       {completion?.target.kind === "bot" && !pickerOpen && (
         <BotSuggestions commands={completion.bots} index={completion.index} onAccept={(index) => accept(completion, index)} />
       )}
-      {commandUsage && (!completion || completion.target.kind === "value") && categories.length === 0 && !pickerOpen && (
+      {commandUsage && (!completion || completion.target.kind === "value") && picker.categories.length === 0 && !pickerOpen && (
         <CommandUsage
           usage={commandUsage}
           presets={presets}
@@ -768,24 +655,7 @@ function Composer({
           onPick={pickPreset}
         />
       )}
-      {reply && (
-        <div data-chat-reply className="mb-1.5 flex items-center gap-2 rounded-lg bg-raised/70 py-1 pr-1 pl-2.5 text-2xs text-fog">
-          <CornerUpLeft className="size-3.5 shrink-0 text-signal" />
-          <p className="min-w-0 flex-1 truncate">
-            {t("Replying to")} <span className="font-semibold text-paper">@{reply.username}</span>
-            <span className="text-fog">: {reply.text}</span>
-          </p>
-          <button
-            type="button"
-            onClick={cancelReply}
-            aria-label={t("Cancel reply")}
-            title={t("Cancel reply (Esc)")}
-            className="rounded-md p-1 text-fog transition-colors hover:bg-hover hover:text-paper"
-          >
-            <X animateOnHover animateOnTap className="size-3.5" />
-          </button>
-        </div>
-      )}
+      {reply && <ReplyBar username={reply.username} text={reply.text} />}
       <div
         data-chat-composer
         className={cn(
@@ -795,18 +665,8 @@ function Composer({
           !lock && (error ? "border-alert/40" : "border-seam hover:border-seam-strong focus-within:border-white/25 focus-within:bg-ink"),
         )}
       >
-        {/* Above the box, not under it: it floats over the chat instead of pushing the layout. Keyed, so a new error plays the entry again. */}
         {(error || tooLong) && !lock && (
-          <div
-            key={tooLong ? "too-long" : error}
-            role="alert"
-            className="pointer-events-none absolute inset-x-0 bottom-full z-20 mb-2 motion-safe:animate-[error-rise_220ms_var(--ease-out-quick)]"
-          >
-            <p className="flex items-start gap-2 rounded-lg border border-alert/30 bg-graphite px-3 py-2 text-xs leading-snug text-alert shadow-[var(--shadow-pop)]">
-              <CircleAlert className="mt-px size-3.5 shrink-0" />
-              <span className="min-w-0">{tooLong ? t("Messages can be up to 500 characters.") : error}</span>
-            </p>
-          </div>
+          <ComposerError key={tooLong ? "too-long" : error} message={tooLong ? t("Messages can be up to 500 characters.") : error} />
         )}
         <IdentityButton slug={slug} disabled={lock !== null} />
         <EmoteEditor

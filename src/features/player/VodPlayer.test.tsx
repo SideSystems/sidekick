@@ -4,7 +4,7 @@ import { engineKnownNow } from "./engineChoice";
 import { VodPlayer } from "./VodPlayer";
 
 vi.mock("@/lib/platform", async (original) => ({ ...(await original<object>()), platform: "linux" }));
-vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), isMainWindow: () => true }));
+vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), mayHaveNativePlayers: () => true }));
 vi.mock("./engineChoice", async (original) => ({ ...(await original<object>()), engineKnownNow: vi.fn() }));
 
 beforeEach(() => void vi.mocked(engineKnownNow).mockReturnValue("mpv"));

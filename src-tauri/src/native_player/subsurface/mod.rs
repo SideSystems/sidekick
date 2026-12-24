@@ -1,7 +1,7 @@
-//! The native video on its own Wayland subsurface below the main window (KDE Plasma Wayland; see
+//! The native video on its own Wayland subsurface below its window (KDE Plasma Wayland; see
 //! `native_player::backend`). GTK never composites these frames: a render thread draws mpv with its own EGL context,
 //! and the compositor blends the subsurface under the window, which is transparent only over the player. Each core has a
-//! subsurface and a render thread of its own, under the ID of its player ([`SPARE`](super::players::SPARE) without one).
+//! subsurface and a render thread of its own, under the ID of its player (`owner::spare_of` its window without one).
 
 pub mod geometry;
 pub mod render_loop;
@@ -28,6 +28,7 @@ mod imp {
     use super::render_loop::{run_loop, Shared};
     use super::wayland::Objects;
     use crate::native_player::mpv::MpvSession;
+    use crate::native_player::owner::slot_of;
     use crate::native_player::players::PlayerId;
     use crate::native_player::surface::rect::AreaBox;
 
@@ -40,7 +41,7 @@ mod imp {
         thread: Option<JoinHandle<()>>,
     }
 
-    /// The window and the subsurfaces under it.
+    /// A window and the subsurfaces under it.
     struct Window {
         toplevel: gtk::Window,
         handlers: Vec<glib::SignalHandlerId>,
@@ -48,13 +49,13 @@ mod imp {
     }
 
     thread_local! {
-        /// Main thread only.
-        static WINDOW: RefCell<Option<Window>> = const { RefCell::new(None) };
+        /// By slot (see `owner`). Main thread only.
+        static WINDOWS: RefCell<BTreeMap<u32, Window>> = const { RefCell::new(BTreeMap::new()) };
     }
 
-    /// Whether the window's videos are on subsurfaces now.
-    pub fn active() -> bool {
-        WINDOW.with(|w| w.try_borrow().map(|w| w.is_some()).unwrap_or(true))
+    /// Whether the videos of the window in `slot` are on subsurfaces now.
+    pub fn active(slot: u32) -> bool {
+        WINDOWS.with(|w| w.try_borrow().map(|w| w.contains_key(&slot)).unwrap_or(true))
     }
 
     /// Whether `player` has a subsurface.
@@ -63,28 +64,28 @@ mod imp {
     }
 
     fn with_handle<T>(player: PlayerId, f: impl FnOnce(&mut Handle) -> T) -> Option<T> {
-        WINDOW.with(|w| w.try_borrow_mut().ok()?.as_mut()?.handles.get_mut(&player).map(f))
+        WINDOWS.with(|w| w.try_borrow_mut().ok()?.get_mut(&slot_of(player))?.handles.get_mut(&player).map(f))
     }
 
     /// Creates `player`'s subsurface under `toplevel`, above the others. `on_change` runs (main thread) when the window's
-    /// scale factor changes or it shows again, to send every geometry and the stacking again. Replaces any earlier window's
-    /// subsurfaces.
+    /// scale factor changes or it shows again, to send every geometry and the stacking again. Replaces the
+    /// subsurfaces of an earlier window in the same slot.
     pub fn prepare(player: PlayerId, toplevel: &gtk::Window, on_change: impl Fn() + 'static) -> Result<(), String> {
-        let same_window = WINDOW.with(|w| w.borrow().as_ref().is_some_and(|w| w.toplevel == *toplevel));
+        let slot = slot_of(player);
+        let same_window = WINDOWS.with(|w| w.borrow().get(&slot).is_some_and(|w| w.toplevel == *toplevel));
         if same_window {
             stop(player);
         } else {
-            stop_all();
+            stop_all(slot);
         }
         let handle = Handle { objects: Objects::create(toplevel)?, shared: Arc::new(Shared::default()), thread: None };
         if !same_window {
-            let handlers = follow(toplevel, on_change);
-            WINDOW.with(|w| {
-                *w.borrow_mut() = Some(Window { toplevel: toplevel.clone(), handlers, handles: BTreeMap::new() })
-            });
+            let handlers = follow(slot, toplevel, on_change);
+            let window = Window { toplevel: toplevel.clone(), handlers, handles: BTreeMap::new() };
+            WINDOWS.with(|w| w.borrow_mut().insert(slot, window));
         }
-        WINDOW.with(|w| {
-            if let Some(w) = w.borrow_mut().as_mut() {
+        WINDOWS.with(|w| {
+            if let Some(w) = w.borrow_mut().get_mut(&slot) {
                 w.handles.insert(player, handle);
             }
         });
@@ -93,7 +94,7 @@ mod imp {
     }
 
     /// Connects `on_change` (see `prepare`) to the window.
-    fn follow(toplevel: &gtk::Window, on_change: impl Fn() + 'static) -> Vec<glib::SignalHandlerId> {
+    fn follow(slot: u32, toplevel: &gtk::Window, on_change: impl Fn() + 'static) -> Vec<glib::SignalHandlerId> {
         use gtk::prelude::WidgetExt;
         let on_change = Rc::new(on_change);
         let rescaled = on_change.clone();
@@ -104,9 +105,9 @@ mod imp {
             let window = window.clone();
             let on_change = on_change.clone();
             glib::idle_add_local_once(move || {
-                WINDOW.with(|w| {
+                WINDOWS.with(|w| {
                     let Ok(mut w) = w.try_borrow_mut() else { return };
-                    for handle in w.iter_mut().flat_map(|w| w.handles.values_mut()) {
+                    for handle in w.get_mut(&slot).into_iter().flat_map(|w| w.handles.values_mut()) {
                         if let Err(e) = handle.objects.reparent(&window) {
                             log::warn!("native player: could not move the video subsurface: {e}");
                         }
@@ -187,11 +188,12 @@ mod imp {
         });
     }
 
-    /// Stacks the subsurfaces of `order`, bottom first, under the window. Main thread; applies on GTK's next commit.
-    pub fn restack(order: &[PlayerId]) {
-        WINDOW.with(|w| {
+    /// Stacks the subsurfaces of `order`, bottom first, under the window in `slot`. Main thread; applies on GTK's next
+    /// commit.
+    pub fn restack(slot: u32, order: &[PlayerId]) {
+        WINDOWS.with(|w| {
             let Ok(w) = w.try_borrow() else { return };
-            let Some(w) = w.as_ref() else { return };
+            let Some(w) = w.get(&slot) else { return };
             // Each lands directly under the window, so the last one is on top.
             for handle in order.iter().filter_map(|player| w.handles.get(player)) {
                 if let Err(e) = handle.objects.place_below_window(&w.toplevel) {
@@ -201,10 +203,10 @@ mod imp {
         });
     }
 
-    /// The core drawn for `from` is `to`'s now: its subsurface and render thread go along.
+    /// The core drawn for `from` is `to`'s now, in the same window: its subsurface and render thread go along.
     pub fn hand_over(from: PlayerId, to: PlayerId) {
-        WINDOW.with(|w| {
-            if let Some(w) = w.borrow_mut().as_mut() {
+        WINDOWS.with(|w| {
+            if let Some(w) = w.borrow_mut().get_mut(&slot_of(from)) {
                 if let Some(handle) = w.handles.remove(&from) {
                     w.handles.insert(to, handle);
                 }
@@ -220,15 +222,16 @@ mod imp {
     /// Stops `player`'s render thread (it frees its render context while the core is alive) and destroys the subsurface.
     /// Main thread; any number of times.
     pub fn stop(player: PlayerId) {
-        if let Some(handle) = WINDOW.with(|w| w.borrow_mut().as_mut().and_then(|w| w.handles.remove(&player))) {
+        let handle = WINDOWS.with(|w| w.borrow_mut().get_mut(&slot_of(player))?.handles.remove(&player));
+        if let Some(handle) = handle {
             destroy(handle);
         }
     }
 
-    /// `stop` for every subsurface, and lets go of the window. Main thread; any number of times.
-    pub fn stop_all() {
+    /// `stop` for every subsurface of the window in `slot`, and lets go of it. Main thread; any number of times.
+    pub fn stop_all(slot: u32) {
         use gtk::prelude::ObjectExt;
-        let Some(w) = WINDOW.with(|w| w.borrow_mut().take()) else { return };
+        let Some(w) = WINDOWS.with(|w| w.borrow_mut().remove(&slot)) else { return };
         for id in w.handlers {
             w.toplevel.disconnect(id);
         }
@@ -253,7 +256,7 @@ mod tests {
     fn subsurface_follows_the_window_shown_again_source_scan() {
         let source = include_str!("mod.rs");
         let body = |signature| source.split(signature).nth(1).unwrap().split("\n    }\n").next().unwrap();
-        assert!(body("pub fn prepare(").contains("follow(toplevel"), "prepare follows the window");
+        assert!(body("pub fn prepare(").contains("follow(slot, toplevel"), "prepare follows the window");
         assert!(body("fn follow(").contains("connect_map("), "also when it is mapped again");
         assert!(source.contains("objects.reparent("), "a new parent surface gets a new wl_subsurface");
     }

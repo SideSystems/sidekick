@@ -294,7 +294,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     window_fit::fit_to_monitor(&_window, tauri::LogicalSize::new(config.width, config.height));
     browser::configure_webview(&_window);
     #[cfg(target_os = "linux")]
-    native_player::install(&_window);
+    native_player::install(&_window, false);
     #[cfg(windows)]
     {
         fullscreen_fix::install(&_window);
@@ -419,9 +419,7 @@ pub fn run() {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 realtime_socket::close_for_webview(&webview.state::<realtime_socket::RealtimeSockets>(), webview.label());
                 #[cfg(target_os = "linux")]
-                if webview.label() == "main" {
-                    native_player::stop_for_dead_page();
-                }
+                native_player::stop_for_dead_page(webview.label());
             }
         })
         .setup(|app| {
@@ -493,9 +491,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             emote_cache::emote_sprite,
             native_player::native_player_available,
+            native_player::native_player_many,
             native_player::commands::native_player_open,
             native_player::commands::native_player_open_file,
             native_player::commands::native_player_seek,
+            native_player::commands::native_player_set_loop,
             native_player::commands::native_player_close,
             native_player::commands::native_player_close_all,
             native_player::commands::native_player_set_rect,

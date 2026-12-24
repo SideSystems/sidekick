@@ -1,18 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HlsEngine } from "./hlsEngine";
-import {
-  adoptPlayer,
-  destroySoon,
-  holdUntilTilePlays,
-  keepEngine,
-  markTilePlaying,
-  parkPlayer,
-  playsNatively,
-  registerNativePlayer,
-  releaseHeldPlayer,
-  requestHandoff,
-  whenTilePlaying,
-} from "./playerHandoff";
+import { adoptPlayer, destroySoon, keepEngine, parkPlayer, playsNatively, registerNativePlayer, requestHandoff } from "./playerHandoff";
 import type { PlaybackEngine } from "./playbackEngine";
 
 /** Just enough of the DOM for the parking spot: elements that know whether they are in the page. */
@@ -77,71 +65,41 @@ describe("player handoff", () => {
     vi.useRealTimers();
   });
 
-  it("mpv engines are never parked", () => {
+  it("hands a native player on without a <video>, and leaves it playing", () => {
+    vi.useFakeTimers();
     const engine = fakeMpv();
-    const player = video();
     requestHandoff("mullersie");
-    expect(parkPlayer("mullersie", engine, player)).toBe(false);
-    expect(player.isConnected).toBe(false);
-    expect(adoptPlayer("mullersie")).toBeNull();
-    // The handoff asked for is still there for the native player to take.
-    expect(holdUntilTilePlays("mullersie", engine)).toBe(true);
-    releaseHeldPlayer();
-    expect(engine.destroy).toHaveBeenCalledOnce();
-  });
-
-  it("whenTilePlaying resolves on markTilePlaying and on timeout", async () => {
-    vi.useFakeTimers();
-    const marked = vi.fn();
-    void whenTilePlaying("RiverCat").then(marked);
-    markTilePlaying("xqc");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(marked).not.toHaveBeenCalled();
-    markTilePlaying("rivercat");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(marked).toHaveBeenCalledOnce();
-
-    const timedOut = vi.fn();
-    void whenTilePlaying("nightowl", 8_000).then(timedOut);
-    await vi.advanceTimersByTimeAsync(7_999);
-    expect(timedOut).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(timedOut).toHaveBeenCalledOnce();
+    expect(parkPlayer("mullersie", engine, null)).toBe(true);
+    expect(adoptPlayer("xqc")).toBeNull();
+    expect(adoptPlayer("mullersie")).toEqual({ engine, video: null });
+    vi.runAllTimers();
+    expect(engine.destroy).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 
-  it("holds an mpv engine asked to go on in the multistream until its tile plays, then closes it", async () => {
+  it("closes a native player nobody takes once", () => {
     vi.useFakeTimers();
     const engine = fakeMpv();
-    expect(holdUntilTilePlays("rivercat", engine)).toBe(false);
-    requestHandoff("rivercat");
-    expect(holdUntilTilePlays("rivercat", engine)).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(engine.destroy).not.toHaveBeenCalled();
-    markTilePlaying("rivercat");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(engine.destroy).toHaveBeenCalledOnce();
-
-    // Nobody plays: closed after the timeout anyway.
-    const lonely = fakeMpv();
     requestHandoff("nightowl");
-    holdUntilTilePlays("nightowl", lonely);
-    await vi.advanceTimersByTimeAsync(8_000);
-    expect(lonely.destroy).toHaveBeenCalledOnce();
+    parkPlayer("nightowl", engine, null);
+    vi.advanceTimersByTime(4_999);
+    expect(engine.destroy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(20_000);
+    expect(engine.destroy).toHaveBeenCalledOnce();
+    expect(adoptPlayer("nightowl")).toBeNull();
     vi.useRealTimers();
   });
 
-  it("closes a held engine before a new native player opens, and only once", async () => {
+  it("closes the player parked before when another is parked", () => {
     vi.useFakeTimers();
-    const held = fakeMpv();
+    const [first, second] = [fakeMpv(), fakeMpv()];
     requestHandoff("rivercat");
-    holdUntilTilePlays("rivercat", held);
-    releaseHeldPlayer();
-    expect(held.destroy).toHaveBeenCalledOnce();
-    // The tile playing later must not close anything again (a newer native player may be playing by then).
-    markTilePlaying("rivercat");
-    await vi.advanceTimersByTimeAsync(8_000);
-    expect(held.destroy).toHaveBeenCalledOnce();
+    parkPlayer("rivercat", first, null);
+    requestHandoff("xqc");
+    parkPlayer("xqc", second, null);
+    expect(first.destroy).toHaveBeenCalledOnce();
+    expect(second.destroy).not.toHaveBeenCalled();
+    expect(adoptPlayer("xqc")).toEqual({ engine: second, video: null });
     vi.useRealTimers();
   });
 

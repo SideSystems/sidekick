@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::rect::{surface_visible, CssRect, Fit};
-use crate::native_player::players::{PlayerId, SPARE};
+use crate::native_player::owner::{is_spare, slot_of};
+use crate::native_player::players::PlayerId;
 
 /// The order to stack `views` (`CssRect::z`, in the order they opened) in, bottom first.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -54,7 +55,7 @@ impl<S> Default for Views<S> {
 impl<S> Views<S> {
     /// The view of `player`, made if it has none yet; `None` when it has closed.
     pub(super) fn entry(&mut self, player: PlayerId) -> Option<&mut View<S>> {
-        if player == SPARE || self.closed.contains(&player) {
+        if is_spare(player) || self.closed.contains(&player) {
             return None;
         }
         Some(self.views.entry(player).or_default())
@@ -86,10 +87,10 @@ impl<S> Views<S> {
         self.closed.insert(player);
     }
 
-    /// Every player is gone, and IDs start over.
-    pub(super) fn forget_all(&mut self) {
-        self.views.clear();
-        self.closed.clear();
+    /// Every player of the window in `slot` is gone, and its IDs start over.
+    pub(super) fn forget_window(&mut self, slot: u32) {
+        self.views.retain(|&player, _| slot_of(player) != slot);
+        self.closed.retain(|&player| slot_of(player) != slot);
     }
 
     /// The open players, bottom first.
@@ -120,6 +121,7 @@ impl<S> Views<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::native_player::owner::Owners;
 
     fn rect(x: f64, y: f64, w: f64, h: f64, visible: bool) -> CssRect {
         CssRect {
@@ -163,8 +165,23 @@ mod tests {
         v.forget(2);
         assert!(v.entry(2).is_none() && v.entry(0).is_none());
         // A new page numbers its players from 1 again.
-        v.forget_all();
+        v.forget_window(0);
         assert!(v.entry(1).is_some());
+    }
+
+    #[test]
+    fn a_windows_new_page_leaves_the_other_windows_players() {
+        let other = Owners::global(1, 1).unwrap();
+        let mut v = Views::default();
+        open(&mut v, 1, "a");
+        open(&mut v, other, "b");
+        v.forget(3);
+        v.forget_window(0);
+        assert_eq!(v.stacking(), [other]);
+        assert!(v.entry(3).is_some());
+        v.forget(other);
+        v.forget_window(0);
+        assert!(v.entry(other).is_none(), "still closed");
     }
 
     #[test]

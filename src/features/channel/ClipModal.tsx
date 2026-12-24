@@ -20,6 +20,7 @@ import { PlayerTopBar } from "@/features/bigpicture/PlayerTopBar";
 import { resolveChannelIdentity } from "@/features/library/library";
 import { requestRewind } from "@/features/player/playbackStats";
 import type { MediaPlayer } from "@/features/player/mediaPlayer";
+import { overlayHoleClip } from "@/features/player/videoHole";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { t } from "@/i18n";
 import { countClip } from "@/features/wrapped/activity";
@@ -49,8 +50,17 @@ export function clipLink(clip: ChannelClip, channelSlug: string | null): string 
   return isTwitchClipId(clip.id) ? twitchClipUrl(clip.id) : `https://kick.com/${channelSlug}/clips/${clip.id}`;
 }
 
-/** Where the clip plays from: lists of Twitch clips leave it out (each needs its own token), so it is looked up then. */
-export function useClipSource(clip: ChannelClip): string | null {
+/** Where a clip plays from: its list's address unless there is none, or `fresh`: the viewer asked for a new one. */
+export function clipSource(listed: string, lookedUp: string | undefined, fresh: boolean): string | null {
+  return (fresh && lookedUp) || listed || lookedUp || null;
+}
+
+/**
+ * Where the clip plays from: lists of Twitch clips leave it out (each needs its own token), so it is looked up then. `refresh`
+ * looks it up (again), as Twitch's addresses run out.
+ */
+export function useClipSource(clip: ChannelClip): { src: string | null; refresh(): Promise<unknown> } {
+  const [fresh, setFresh] = useState(false);
   const lookup = useQuery({
     queryKey: ["clip", clip.id],
     queryFn: () => getClip(clip.id),
@@ -58,7 +68,11 @@ export function useClipSource(clip: ChannelClip): string | null {
     staleTime: 10 * 60_000,
     retry: false,
   });
-  return clip.sourceUrl || lookup.data?.sourceUrl || null;
+  const refresh = async () => {
+    await lookup.refetch();
+    setFresh(true);
+  };
+  return { src: clipSource(clip.sourceUrl, lookup.data?.sourceUrl, fresh), refresh };
 }
 
 /** The face and name behind a slug, looked up once per session. */
@@ -280,7 +294,7 @@ export function ClipModal({
   const channelSlug = slug ?? clip.channelKey ?? (name ? toSlug(name) : null);
   const streamer = useIdentity(channelSlug);
   const creator = useIdentity(clipCreatorKey(clip));
-  const source = useClipSource(clip);
+  const { src: source, refresh } = useClipSource(clip);
   const twitch = isTwitchClipId(clip.id);
   const streamerName = streamer?.name ?? name ?? channelSlug ?? "Clip";
 
@@ -332,10 +346,18 @@ export function ClipModal({
       aria-modal
       aria-label={clip.title}
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-8 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]"
+      // mpv draws the clip under the page: nothing on the way to it may paint or move (videoHole.ts).
+      data-hole-path
+      data-hole-still
+      className="fixed inset-0 z-50 flex items-center justify-center p-8 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]"
     >
-      <div className="flex w-[min(1100px,100%,calc((100vh-190px)*16/9))] flex-col gap-4 motion-safe:animate-[pop-in_150ms_var(--ease-out-quick)] [[data-bp]_&]:w-[min(1600px,100%,calc((100vh-190px)*16/9))]">
-        <div className="relative aspect-video overflow-hidden rounded-2xl ring-1 ring-white/[0.08]">
+      <div ref={overlayHoleClip} aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-black/75" />
+      <div
+        data-hole-path
+        data-hole-still
+        className="flex w-[min(1100px,100%,calc((100vh-190px)*16/9))] flex-col gap-4 motion-safe:animate-[pop-in_150ms_var(--ease-out-quick)] [[data-bp]_&]:w-[min(1600px,100%,calc((100vh-190px)*16/9))]"
+      >
+        <div data-hole-path className="relative aspect-video overflow-hidden rounded-2xl ring-1 ring-white/[0.08]">
           <Button
             variant="ghost"
             className="absolute top-3 right-3 z-10 w-9 px-0 bg-black/50 backdrop-blur-sm"
@@ -364,6 +386,9 @@ export function ClipModal({
               src={source}
               title={clip.title}
               onMedia={setMedia}
+              native
+              level={2}
+              onRetry={refresh}
               ownSound
               top={
                 <PlayerTopBar

@@ -20,8 +20,12 @@ mod gl;
 #[cfg(target_os = "linux")]
 pub mod hls;
 
+pub mod loop_range;
+
 #[cfg(target_os = "linux")]
 pub mod mpv;
+
+mod owner;
 
 #[cfg(target_os = "linux")]
 mod player;
@@ -38,12 +42,12 @@ pub mod surface;
 #[cfg(target_os = "linux")]
 pub use surface::install;
 
-/// The page under the main window died or is being replaced by a new load: stop every player and hide the video, so
+/// The page of window `label` died or is being replaced by a new load: stop its players and hide their video, so
 /// neither outlives the UI. Main thread only.
 #[cfg(target_os = "linux")]
-pub fn stop_for_dead_page() {
+pub fn stop_for_dead_page(label: &str) {
     // `close_all`, not `teardown`: mpv itself must stop, or it plays its demuxer cache (up to 30 s) under a blank window.
-    if let Err(e) = player::close_all() {
+    if let Err(e) = player::close_all(label) {
         log::warn!("native player: could not stop after the page died: {e}");
     }
 }
@@ -67,15 +71,31 @@ pub fn libmpv_loaded() -> bool {
 }
 
 /// Whether the native player can run here: libmpv loads, its client API is supported and mpv's render context
-/// exists under the WebView.
+/// exists under the window's WebView.
 #[tauri::command]
-pub fn native_player_available() -> bool {
+pub fn native_player_available(window: tauri::WebviewWindow) -> bool {
     #[cfg(target_os = "linux")]
     {
-        libmpv_loaded() && surface::render_ready()
+        let slot = owner::owners().known(window.label());
+        libmpv_loaded() && slot.is_some_and(surface::render_ready)
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = window;
+        false
+    }
+}
+
+/// Whether several native players can play beside each other (multistream tiles and stream windows).
+#[tauri::command]
+pub fn native_player_many(window: tauri::WebviewWindow) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        native_player_available(window) && backend::shows_many(backend::backend())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
         false
     }
 }
@@ -100,8 +120,8 @@ mod tests {
     #[test]
     fn dead_page_stops_mpv_not_only_the_loader() {
         let source = include_str!("mod.rs");
-        let body = source.split("pub fn stop_for_dead_page()").nth(1).unwrap().split("\n}").next().unwrap();
-        assert!(body.contains("player::close_all()"), "stop_for_dead_page must stop mpv itself");
+        let body = source.split("pub fn stop_for_dead_page(").nth(1).unwrap().split("\n}").next().unwrap();
+        assert!(body.contains("player::close_all(label)"), "stop_for_dead_page must stop mpv itself");
     }
 
     /// The page's rect is left-based; under an RTL locale GTK would mirror `margin-start` and `Align::Start`.
@@ -114,7 +134,7 @@ mod tests {
     #[test]
     fn no_gl_area_without_graphics_acceleration() {
         let source = super::surface::SOURCE;
-        let body = source.split("fn add_area() {").nth(1).unwrap().split("\n}").next().unwrap();
+        let body = source.split("fn add_area(").nth(1).unwrap().split("\n}").next().unwrap();
         let guard = body.find("if !crate::browser::active_acceleration()").expect("add_area must check the setting");
         assert!(guard < body.find("gtk::GLArea::new()").unwrap(), "the check must come before the area is made");
         assert_eq!(source.matches("GLArea::new()").count(), 1, "every GL area must come from add_area");
@@ -125,7 +145,7 @@ mod tests {
     #[test]
     fn an_open_without_acceleration_or_renderer_is_fatal() {
         let source = super::surface::SOURCE;
-        let body = source.split("pub fn ensure_core()").nth(1).unwrap().split("\n}").next().unwrap();
+        let body = source.split("pub fn ensure_core(").nth(1).unwrap().split("\n}").next().unwrap();
         let arm = body.split("None if backend() == Backend::GlArea").nth(1).unwrap();
         let before_area = arm.split("add_area()").next().unwrap();
         assert!(before_area.contains("!crate::browser::active_acceleration()") && before_area.contains("fail("));

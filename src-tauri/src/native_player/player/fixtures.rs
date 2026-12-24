@@ -30,7 +30,7 @@ pub(super) fn with_live<T>(player: PlayerId, f: impl FnOnce(&mut Live) -> T) -> 
 static SENT: Mutex<Vec<(String, serde_json::Value)>> = Mutex::new(Vec::new());
 
 pub(super) fn record_events() {
-    let _ = EMIT.set(Box::new(|event, payload| lock(&SENT).push((event.into(), payload))));
+    let _ = EMIT.set(Box::new(|_, event, payload| lock(&SENT).push((event.into(), payload))));
 }
 
 pub(super) fn sent(player: PlayerId, event: &str) -> Vec<serde_json::Value> {

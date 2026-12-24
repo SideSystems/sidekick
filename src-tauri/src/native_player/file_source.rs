@@ -1,4 +1,4 @@
-//! Finite media (Kick recordings), which mpv opens by itself: it needs no loader, only the address of one variant.
+//! Finite media (recordings and clips from Kick and Twitch), which mpv opens by itself: it needs no loader, only the address of one variant.
 //! Which addresses are allowed, which variant to take, what mpv has to be told before it loads one, and what a file's
 //! state means. `player/file.rs` puts it to work. URLs are never logged: they are signed.
 
@@ -9,6 +9,7 @@ use reqwest::Url;
 
 use super::hls::loader::{fetch_text, HLS_HTTP};
 use super::hls::playlist::{parse_master, PlaylistError, Variant};
+use super::loop_range::{loop_properties, LoopRange};
 use super::mpv::MpvState;
 
 /// Two stalls this close together: the variant is more than the connection can take.
@@ -22,9 +23,14 @@ const CA_FILES: [&str; 3] = [
     "/etc/ssl/ca-bundle.pem",
 ];
 
-/// `raw` if it is a Kick recording's playlist: the signed manifest, or one in the recordings' folder on Kick's CDN.
+const KICK_CLIP_HOST: &str = "clips.kick.com";
+const TWITCH_CLIP_HOST: &str = "d1ndex63qxojbr.cloudfront.net";
+
+/// `raw` if it is a clip, a Twitch recording's master playlist, or a Kick recording's playlist: the signed manifest, or one
+/// in the recordings' folder on Kick's CDN.
 pub fn allowed_file_url(raw: &str) -> Option<Url> {
-    if let Some(url) = Url::parse(raw).ok().filter(crate::kick::is_signed_recording) {
+    let known = |url: &Url| crate::kick::is_signed_recording(url) || is_clip(url) || crate::twitch::is_vod_master(url);
+    if let Some(url) = Url::parse(raw).ok().filter(known) {
         return Some(url);
     }
     // That one allows live playlists too.
@@ -33,8 +39,31 @@ pub fn allowed_file_url(raw: &str) -> Option<Url> {
         .filter(|url| url.host_str() == Some(crate::kick::RECORDING_HOST))
 }
 
-/// The variants of the recording at `url`, best first; none when `url` is a media playlist, to be played as it is.
+fn is_clip(url: &Url) -> bool {
+    url.scheme() == "https"
+        && match url.host_str() {
+            Some(KICK_CLIP_HOST | TWITCH_CLIP_HOST) => true,
+            // What the clip editor shows before the clip is made.
+            Some(crate::kick::RECORDING_HOST) => url.path().contains("/clip_"),
+            _ => false,
+        }
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && (url.path().ends_with(".m3u8") || !has_variants(url))
+}
+
+/// Whether `url` is a playlist, which may name variants. An mp4 is played as it is.
+fn has_variants(url: &Url) -> bool {
+    !url.path().ends_with(".mp4")
+}
+
+/// The variants of the recording or clip at `url`, best first; none when `url` is to be played as it is: a media playlist,
+/// or an mp4.
 pub async fn fetch_variants(url: &Url) -> Result<Vec<Variant>, String> {
+    if !has_variants(url) {
+        return Ok(Vec::new());
+    }
     let client = HLS_HTTP.as_ref().map_err(Clone::clone)?;
     let (text, base) = fetch_text(client, url).await.map_err(|e| format!("playlist: {e:?}"))?;
     match parse_master(&text, &base) {
@@ -78,7 +107,7 @@ pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str
         // whitelist below.
         ("demuxer", "lavf".into()),
         // No full guarantee: a redirect from https to http is followed all the same, and no option of mpv's stops that.
-        // Accepted, since only Kick's CDN could send one.
+        // Accepted, since only Kick's or Twitch's CDN could send one.
         ("demuxer-lavf-o", "protocol_whitelist=[https,tls,tcp,crypto]".into()),
     ];
     if let Some(path) = ca_file {
@@ -88,9 +117,9 @@ pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str
 }
 
 /// What a live stream needs, as the core may have played a file before: each of [`file_properties`]' values as a new core
-/// has it (`mpv_options`, else mpv's default).
+/// has it (`mpv_options`, else mpv's default), and no loop.
 pub fn live_properties() -> Vec<(&'static str, String)> {
-    vec![
+    let mut list = vec![
         ("rebase-start-time", "no".into()),
         ("start", "none".into()),
         ("hr-seek", "default".into()),
@@ -100,7 +129,9 @@ pub fn live_properties() -> Vec<(&'static str, String)> {
         ("tls-ca-file", String::new()),
         ("demuxer", String::new()),
         ("demuxer-lavf-o", String::new()),
-    ]
+    ];
+    list.extend(loop_properties(&LoopRange::None));
+    list
 }
 
 /// Tells when a variant stalls too often.
@@ -153,7 +184,8 @@ impl FileWatch {
     }
 
     pub fn observe(&mut self, state: &MpvState, now: Instant) -> Option<FileNews> {
-        if state.seeking == Some(true) && self.settling.is_some() {
+        // Also a jump of mpv's own, back to the start of a loop.
+        if state.seeking == Some(true) {
             self.settling = Some(now);
         }
         let buffering = state.paused_for_cache == Some(true) && state.paused != Some(true);
@@ -208,6 +240,53 @@ mod tests {
     }
 
     #[test]
+    fn clips_are_opened() {
+        for ok in [
+            "https://clips.kick.com/clips/a/clip_1/playlist.m3u8",
+            // The clip editor's preview.
+            "https://stream.kick.com/x/clip_1_intermediate-playlist.m3u8",
+            "https://d1ndex63qxojbr.cloudfront.net/nauth/x/landscape/h264/1080/index.mp4?sig=a&token=b",
+        ] {
+            assert!(allowed_file_url(ok).is_some(), "{ok}");
+        }
+        for bad in [
+            "http://clips.kick.com/a/playlist.m3u8",
+            "https://clips.kick.com:8443/a/playlist.m3u8",
+            "https://user@clips.kick.com/a/playlist.m3u8",
+            "https://clips.kick.com/a/clip.exe",
+            "https://other.cloudfront.net/nauth/x/index.mp4",
+        ] {
+            assert!(allowed_file_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn twitch_recordings_are_opened() {
+        assert!(allowed_file_url("https://usher.ttvnw.net/vod/2955846074.m3u8?sig=a&token=b").is_some());
+        for bad in [
+            "https://usher.ttvnw.net/vod/../x.m3u8",
+            "https://usher.ttvnw.net/api/channel/hls/x.m3u8",
+            "http://usher.ttvnw.net/vod/2955846074.m3u8?sig=a&token=b",
+        ] {
+            assert!(allowed_file_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_mp4_has_no_variants_to_ask_for() {
+        let url = |s| Url::parse(s).unwrap();
+        assert!(!has_variants(&url("https://clips.kick.com/a/clip.mp4?x=1")));
+        assert!(has_variants(&url("https://clips.kick.com/a/playlist.m3u8")));
+    }
+
+    #[test]
+    fn nothing_is_requested_for_an_mp4() {
+        // No such host: a request would fail.
+        let url = Url::parse("https://clip.invalid/index.mp4").unwrap();
+        assert!(tauri::async_runtime::block_on(fetch_variants(&url)).unwrap().is_empty());
+    }
+
+    #[test]
     fn auto_takes_the_best_variant_and_a_height_the_closest_below() {
         let v = variants(&[1080, 720, 480]); // tallest first, as parse_master sorts
         assert_eq!(pick_variant(&v, None, None), 0);
@@ -254,7 +333,10 @@ mod tests {
             assert_eq!(value(&file, name).as_deref(), Some(of_file), "{name}");
             assert_eq!(value(&live, name).as_deref(), Some(of_live), "{name}");
         }
-        assert_eq!((file.len(), live.len()), (expected.len(), expected.len()), "a key this test does not know");
+        for (name, of_live) in loop_properties(&LoopRange::None) {
+            assert_eq!(value(&live, name), Some(of_live), "{name}");
+        }
+        assert_eq!((file.len(), live.len()), (expected.len(), expected.len() + 3), "a key this test does not know");
         assert_eq!(value(&file_properties(0.0, None), "tls-ca-file"), None);
     }
 
@@ -280,6 +362,20 @@ mod tests {
         assert_eq!(watch.observe(&waiting(false), at(32)), None);
         assert_eq!(watch.observe(&waiting(true), at(40)), Some(FileNews::TooSlow));
         assert_eq!(watch.observe(&waiting(false), at(41)), None);
+    }
+
+    #[test]
+    fn buffering_after_a_jump_back_to_a_loops_start_is_no_stall() {
+        let t = Instant::now();
+        let mut watch = FileWatch::new(t);
+        watch.observe(&waiting(true), t);
+        for second in [30, 60, 90] {
+            let at = t + Duration::from_secs(second);
+            // mpv jumps by itself: nothing said so.
+            let jump = MpvState { seeking: Some(true), ..waiting(false) };
+            assert_eq!(watch.observe(&jump, at), None);
+            assert_eq!(watch.observe(&waiting(true), at), None, "{second}");
+        }
     }
 
     #[test]

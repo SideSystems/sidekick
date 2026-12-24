@@ -4,6 +4,7 @@ import {
   clipUnderHole,
   holeClipPath,
   HoleRegistry,
+  type HoleLevel,
   intersect,
   nativeRect,
   openVideoHole,
@@ -144,6 +145,11 @@ describe("several holes in one path", () => {
     });
   });
 
+  it("is one hole where the upper one covers the lower", () => {
+    const upper = shape({ x: 100, y: 100, w: 800, h: 600 }, 16);
+    expect(inner(holeClipPath(viewport, [shape({ x: 300, y: 200, w: 200, h: 100 }, 12), upper]))).toHaveLength(1);
+  });
+
   it("rounds the upper hole only where no lower video lies behind its corner", () => {
     const upper = shape({ x: 400, y: 300, w: 200, h: 200 }, 12);
     // Wholly over the lower one: its video shows in the corners, which the backend leaves see-through in the upper picture.
@@ -230,6 +236,14 @@ describe("HoleRegistry", () => {
     expect(holes.bottomFirst().map((h) => h.element)).toEqual(["mini", "page"]);
   });
 
+  it("puts an overlay's hole over the floating one", () => {
+    const holes = new HoleRegistry<string>();
+    holes.open(1, 2, "clip");
+    holes.open(2, 0, "page");
+    holes.open(3, 1, "mini");
+    expect(holes.bottomFirst().map((h) => h.element)).toEqual(["page", "mini", "clip"]);
+  });
+
   it("does not close a player's new hole for the old one", () => {
     const holes = new HoleRegistry<string>();
     holes.open(1, 0, "old");
@@ -276,7 +290,7 @@ describe("open holes", () => {
   const closers: Array<() => void> = [];
 
   const element = (box: Rect, parent = doc.body) => new FakeElement({ ...box }, parent);
-  const open = (el: FakeElement, player: number, z: 0 | 1) => {
+  const open = (el: FakeElement, player: number, z: HoleLevel) => {
     const close = openVideoHole(el as unknown as HTMLElement, { player, radius: 0, z });
     closers.push(close);
     return close;
@@ -320,6 +334,20 @@ describe("open holes", () => {
     for (const close of closers.splice(0)) close();
     releaseGround();
     vi.unstubAllGlobals();
+  });
+
+  it("an overlay's ground is cut for the overlay's own player only, the app under it for that one too", () => {
+    const app = element({ x: 0, y: 0, w: 1000, h: 800 });
+    const dim = element({ x: 0, y: 0, w: 1000, h: 800 });
+    const release = [clipUnderHole(app as unknown as HTMLElement), clipUnderHole(dim as unknown as HTMLElement, 2)];
+    open(element(page, app), 1, 0);
+    // The stream under the clip is dimmed like the rest of the page.
+    expect([app.style.clipPath, dim.style.clipPath]).toEqual(["", ""]);
+    const clip = { x: 50, y: 50, w: 900, h: 506 };
+    open(element(clip), 2, 2);
+    const cut = holeClipPath({ w: 1000, h: 800 }, [shape(clip, 0)]);
+    expect([app.style.clipPath, dim.style.clipPath]).toEqual([cut, cut]);
+    for (const undo of release) undo();
   });
 
   it("tells where the open holes are, the floating one last", () => {

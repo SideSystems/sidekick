@@ -1,4 +1,4 @@
-//! Native HLS loader: fetches a live (or recorded) HLS stream and feeds its MPEG-TS bytes to mpv
+//! Native HLS loader: fetches a live (or recorded) HLS stream and feeds its bytes, MPEG-TS or fragmented MP4, to mpv
 //! through a [`ByteQueue`].
 //!
 //! Two halves: the pure [`Planner`] decides from playlist snapshots which segment comes next, and
@@ -20,6 +20,7 @@ use tokio::time::{sleep, sleep_until, timeout, Instant};
 
 use super::abr::{choose_variant, discount_encoder_wait, Preference, Throughput};
 pub use super::planner::StartAt;
+use super::fmp4;
 use super::planner::{live_edge_ms, Planner, Source, Step};
 use super::playlist::{
     parse_master, parse_media, refresh_delay, MediaPlaylist, PlaylistError, Segment, Variant,
@@ -47,6 +48,7 @@ const MIN_QUEUE_BYTES: usize = 4 << 20;
 /// Bytes from a segment's start searched for its first PTS before giving up.
 const PTS_SCAN_BYTES: usize = 64 * 1024;
 const MAX_PLAYLIST_BYTES: usize = 2 << 20;
+const MAX_INIT_BYTES: usize = 1 << 20;
 /// Auto starts at the best variant up to this height, until there is a throughput estimate.
 const AUTO_START_HEIGHT: u32 = 720;
 const MIN_RECORDING_REFRESH: Duration = Duration::from_secs(2);
@@ -78,6 +80,8 @@ pub enum LoaderEvent {
     LiveEdge {
         pdt_ms: i64,
     },
+    /// Whether the live playlist has an ad stitched in (Twitch): of the first playlist, then when it changes.
+    Ad(bool),
     /// The broadcast is over (live playlist ended, or its master playlist is gone); the queue is
     /// closed after the last segment. A recording that runs out continues on live instead.
     Ended,
@@ -308,20 +312,26 @@ async fn next_chunk(response: &mut reqwest::Response) -> Result<Option<Bytes>, F
         .map_err(|e| FetchError::Network(e.without_url().to_string()))
 }
 
-/// A playlist's text and its final URL (the base for relative URIs).
-pub(in crate::native_player) async fn fetch_text(
-    client: &reqwest::Client,
-    url: &Url,
-) -> Result<(String, Url), FetchError> {
+/// All of a response, `limit` bytes at most, and its final URL.
+async fn fetch_bytes(client: &reqwest::Client, url: &Url, limit: usize) -> Result<(Vec<u8>, Url), FetchError> {
     let mut response = send(client, url).await?;
     let base = response.url().clone();
     let mut body = Vec::new();
     while let Some(chunk) = next_chunk(&mut response).await? {
         body.extend_from_slice(&chunk);
-        if body.len() > MAX_PLAYLIST_BYTES {
-            return Err(FetchError::Invalid("playlist too large"));
+        if body.len() > limit {
+            return Err(FetchError::Invalid("response too large"));
         }
     }
+    Ok((body, base))
+}
+
+/// A playlist's text and its final URL (the base for relative URIs).
+pub(in crate::native_player) async fn fetch_text(
+    client: &reqwest::Client,
+    url: &Url,
+) -> Result<(String, Url), FetchError> {
+    let (body, base) = fetch_bytes(client, url, MAX_PLAYLIST_BYTES).await?;
     let text = String::from_utf8(body).map_err(|_| FetchError::Invalid("playlist not UTF-8"))?;
     Ok((text, base))
 }
@@ -394,6 +404,64 @@ fn whole_packets(carry: &mut Vec<u8>, chunk: Bytes) -> Bytes {
     Bytes::from(std::mem::replace(carry, rest))
 }
 
+/// The event for a playlist with or without an ad, unless `reported` has it already.
+fn ad_change(reported: &mut Option<bool>, ad: bool) -> Option<LoaderEvent> {
+    (reported.replace(ad) != Some(ad)).then_some(LoaderEvent::Ad(ad))
+}
+
+/// What the segments' bytes are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Container {
+    Ts,
+    Fmp4,
+}
+
+fn container(seg: &Segment) -> Container {
+    if seg.init.is_some() {
+        Container::Fmp4
+    } else {
+        Container::Ts
+    }
+}
+
+/// Whether bytes of `next` may follow those of `prev` in the queue: mpv opened it as the one it is.
+fn may_follow(prev: Container, next: Container) -> bool {
+    prev == next
+}
+
+/// `seg`'s container, when it may follow what is in the queue (`prev`).
+fn next_container(prev: Option<Container>, seg: &Segment) -> Flow<Container> {
+    let next = container(seg);
+    if prev.is_some_and(|prev| !may_follow(prev, next)) {
+        log::info!("hls: segment {} is {next:?}, not {prev:?}; starting over", seg.seq);
+        return Err(Outcome::NeedsNewSource);
+    }
+    Ok(next)
+}
+
+/// Whether an init segment with these time scales goes into the queue: only the first one does. The demuxer keeps its
+/// time scales and skips every later one, so one with others needs a new source.
+fn init_use(first: Option<&[(u32, u32)]>, scales: &[(u32, u32)]) -> Flow<bool> {
+    match first {
+        _ if scales.is_empty() => Err(Outcome::NeedsNewSource),
+        None => Ok(true),
+        Some(first) if first == scales => Ok(false),
+        Some(_) => Err(Outcome::NeedsNewSource),
+    }
+}
+
+/// Whether playback can go on at the next segment after one that broke off, the `in_a_row`th. An fMP4 demuxer would read
+/// the next one as the rest of it.
+fn can_skip_rest(container: Container, in_a_row: u32) -> bool {
+    container == Container::Ts && in_a_row <= MAX_CUT_SHORT
+}
+
+/// The init segment last seen.
+struct Init {
+    uri: Url,
+    scales: Vec<(u32, u32)>,
+}
+
 struct Recording {
     variants: Vec<Variant>,
     cur: usize,
@@ -427,8 +495,12 @@ struct Loader {
     cut_short: u32,
     live: MediaPlaylist,
     live_refresh_at: Instant,
+    ad_reported: Option<bool>,
     recording: Option<Recording>,
     planner: Planner,
+    /// What is in the queue; `None` before the first segment.
+    container: Option<Container>,
+    init: Option<Init>,
     epoch: Instant,
 }
 
@@ -517,8 +589,11 @@ impl Loader {
             cut_short: 0,
             live,
             live_refresh_at,
+            ad_reported: None,
             recording,
             planner: Planner::new(source, cfg.start, offset_s),
+            container: None,
+            init: None,
             epoch: Instant::now(),
         })
     }
@@ -543,6 +618,9 @@ impl Loader {
                     }
                     Err(o) => return Err(o),
                 }
+            }
+            if let Some(event) = ad_change(&mut self.ad_reported, self.live.ad) {
+                self.sink.emit(event);
             }
             let step = match (self.planner.source(), &self.recording) {
                 (Source::Recording, Some(r)) => self.planner.next(&r.playlist, Some(&self.live)),
@@ -649,11 +727,48 @@ impl Loader {
         Ok(())
     }
 
+    /// Makes sure the init segment `seg` needs is known, and in the queue when it is the first one.
+    async fn load_init(&mut self, uri: &Url) -> Flow<()> {
+        if self.init.as_ref().is_some_and(|init| init.uri == *uri) {
+            return Ok(());
+        }
+        if uri.scheme() != "https" {
+            log::warn!("hls: the init segment is not https");
+            return Err(Outcome::NeedsNewSource);
+        }
+        let mut attempt = 0;
+        let bytes = loop {
+            let error = match fetch_bytes(&self.client, uri, MAX_INIT_BYTES).await {
+                Ok((bytes, _)) => break bytes,
+                Err(e) => e,
+            };
+            log::warn!("hls: init segment failed ({error:?}), attempt {}", attempt + 1);
+            let recovery = error.recovery(Kind::Media);
+            let Some(wait) = BACKOFF.get(attempt).filter(|_| recovery == Recovery::Retry) else {
+                return Err(recovery.into());
+            };
+            sleep(*wait).await;
+            attempt += 1;
+        };
+        let scales = fmp4::timescales(&bytes);
+        let first = self.init.as_ref().map(|init| init.scales.as_slice());
+        if init_use(first, &scales).inspect_err(|_| log::warn!("hls: the init segment has other tracks; starting over"))? {
+            self.sink.queue.push(bytes.into()).await.map_err(|_| Outcome::Closed)?;
+        }
+        self.init = Some(Init { uri: uri.clone(), scales });
+        Ok(())
+    }
+
     /// Streams `seg` into the queue, retrying failures that happen before any byte got through.
     async fn fetch_segment(&mut self, seg: &Segment) -> Flow<()> {
         if seg.uri.scheme() != "https" {
             log::warn!("hls: segment {} is not https", seg.seq);
             return Err(Outcome::NeedsNewSource);
+        }
+        let container = next_container(self.container, seg)?;
+        self.container = Some(container);
+        if let Some(uri) = &seg.init {
+            self.load_init(uri).await?;
         }
         let mut attempt = 0;
         loop {
@@ -668,13 +783,10 @@ impl Loader {
                 }
                 Err(SegmentError::Closed) => return Err(Outcome::Closed),
                 Err(SegmentError::CutShort(e)) => {
-                    log::warn!(
-                        "hls: segment {} cut short ({e:?}); skipping its rest",
-                        seg.seq
-                    );
+                    log::warn!("hls: segment {} cut short ({e:?})", seg.seq);
                     self.clean = 0;
                     self.cut_short += 1;
-                    if self.cut_short > MAX_CUT_SHORT {
+                    if !can_skip_rest(container, self.cut_short) {
                         return Err(Outcome::NeedsNewSource);
                     }
                     self.planner.done(seg);
@@ -709,6 +821,7 @@ impl Loader {
         let mut last_chunk: Option<f64> = None;
         let mut bytes = 0u64;
         let mut carry = Vec::new();
+        let scales = self.init.as_ref().filter(|_| seg.init.is_some()).map(|init| init.scales.as_slice());
         // The segment's first bytes, until its first PTS turns up.
         let mut head: Option<Vec<u8>> = Some(Vec::new());
         let mut pushed = false;
@@ -727,13 +840,17 @@ impl Loader {
             }
             last_chunk = Some(now);
             bytes += chunk.len() as u64;
-            let packets = whole_packets(&mut carry, chunk);
+            let packets = if scales.is_some() { chunk } else { whole_packets(&mut carry, chunk) };
             if packets.is_empty() {
                 continue;
             }
             if let Some(h) = &mut head {
                 h.extend_from_slice(&packets);
-                if let Some(pts) = first_pts_s(h) {
+                let first = match scales {
+                    Some(scales) => fmp4::first_time_s(h, scales),
+                    None => first_pts_s(h),
+                };
+                if let Some(pts) = first {
                     self.report_segment(seg, pts);
                     head = None;
                 } else if h.len() >= PTS_SCAN_BYTES {
@@ -772,6 +889,7 @@ impl Loader {
             duration_s: seg.duration,
             first_pts_s,
             variant: self.cur,
+            wraps: container(seg) == Container::Ts,
         }));
     }
 }
@@ -879,6 +997,47 @@ mod tests {
             start: StartAt::LiveEdge,
         };
         assert!(start(bad_master, tx).is_err());
+    }
+
+    #[test]
+    fn a_container_change_needs_a_new_source() {
+        use Container::{Fmp4, Ts};
+        for (prev, next, expected) in [(Ts, Ts, true), (Fmp4, Fmp4, true), (Ts, Fmp4, false), (Fmp4, Ts, false)] {
+            assert_eq!(may_follow(prev, next), expected, "{prev:?} {next:?}");
+        }
+        let ts = live().segments.remove(0);
+        let fmp4 = Segment { init: Some(ts.uri.clone()), ..ts.clone() };
+        assert_eq!(next_container(None, &ts), Ok(Ts));
+        assert_eq!(next_container(None, &fmp4), Ok(Fmp4));
+        assert_eq!(next_container(Some(Fmp4), &fmp4), Ok(Fmp4));
+        assert_eq!(next_container(Some(Ts), &fmp4), Err(Outcome::NeedsNewSource));
+        assert_eq!(next_container(Some(Fmp4), &ts), Err(Outcome::NeedsNewSource));
+    }
+
+    #[test]
+    fn only_the_first_init_segment_is_played() {
+        let scales = vec![(1, 48_000), (2, 1_000_000)];
+        assert_eq!(init_use(None, &scales), Ok(true));
+        assert_eq!(init_use(Some(&scales), &scales), Ok(false), "another variant's");
+        // The demuxer keeps the first one's: times of the next would be wrong.
+        assert_eq!(init_use(Some(&scales), &[(1, 48_000), (2, 90_000)]), Err(Outcome::NeedsNewSource));
+        assert_eq!(init_use(None, &[]), Err(Outcome::NeedsNewSource), "no init segment at all");
+    }
+
+    #[test]
+    fn a_fragment_that_breaks_off_cannot_be_skipped() {
+        assert!(can_skip_rest(Container::Ts, 1));
+        assert!(!can_skip_rest(Container::Ts, MAX_CUT_SHORT + 1));
+        assert!(!can_skip_rest(Container::Fmp4, 1));
+    }
+
+    #[test]
+    fn an_ad_is_reported_when_it_starts_and_ends() {
+        let mut reported = None;
+        let events: Vec<_> = [false, false, true, true, false].map(|ad| ad_change(&mut reported, ad)).into();
+        // The first playlist's too: a source loaded during an ad may have none.
+        let expected = [Some(LoaderEvent::Ad(false)), None, Some(LoaderEvent::Ad(true)), None, Some(LoaderEvent::Ad(false))];
+        assert_eq!(events, expected);
     }
 
     #[test]

@@ -196,8 +196,8 @@ function Frame() {
   return (
     // The sidebar runs the full height; the toolbar sits beside it, over the page, as in the window's title bar.
     // No ground of its own: it lies on the way to the native player's video, so the ink is a layer under everything that leaves
-    // the video showing through (videoHole.ts).
-    <div data-hole-path className="relative isolate flex h-full flex-col">
+    // the video showing through (videoHole.ts). All of it is cut around the player of an overlay (a clip); its own players it holds.
+    <div ref={holeClip} data-hole-path className="relative isolate flex h-full flex-col">
       <div ref={holeClip} aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-ink" />
       {!chromeHidden && !bigPicture && <ThemeSky />}
       {!chromeHidden && !bigPicture && <Lightning />}

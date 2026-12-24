@@ -112,17 +112,21 @@ pub async fn clip_window_open(app: AppHandle, id: String) -> AppResult<()> {
         let _ = window.set_focus();
         return Ok(());
     }
-    let window = WebviewWindowBuilder::new(&app, CLIP_WINDOW, WebviewUrl::App(format!("index.html?clip={id}").into()))
+    let builder = WebviewWindowBuilder::new(&app, CLIP_WINDOW, WebviewUrl::App(format!("index.html?clip={id}").into()))
         .title("Clip — SideKick")
         .decorations(false)
         .inner_size(1000.0, 680.0)
         .min_inner_size(480.0, 360.0)
         .background_color(tauri::webview::Color(11, 11, 12, 255))
         .theme(Some(tauri::Theme::Dark))
-        .additional_browser_args(&crate::browser::browser_args())
-        .build()
-        .map_err(failed)?;
+        .additional_browser_args(&crate::browser::browser_args());
+    // The video is drawn on a surface under the page (native_player::backend).
+    #[cfg(target_os = "linux")]
+    let builder = builder.transparent(crate::native_player::backend::wants_transparent_window());
+    let window = builder.build().map_err(failed)?;
     crate::browser::configure_webview(&window);
+    #[cfg(target_os = "linux")]
+    crate::native_player::install(&window, false);
     Ok(())
 }
 

@@ -10,13 +10,13 @@ import { useWebChannel } from "@/features/channel/useWebChannel";
 import { FullscreenChat } from "@/features/chat/FullscreenChat";
 import { setChannelSound, toggleChannelVolumeLock, updateSettings, useChannelSound, useSettings } from "@/features/settings/settings";
 import { HlsEngine } from "./hlsEngine";
-import { MpvEngine } from "./mpvEngine";
+import { nativePlayerAvailable } from "./engineChoice";
+import { MpvEngine, pictureHole } from "./mpvEngine";
 import { setPlaying } from "./panelSound";
 import { useVideoHole } from "./videoHole";
-import { chooseEngine, engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, type EngineKind } from "./engineChoice";
-import { platform } from "@/lib/platform";
+import { useEngineKind } from "./useEngineKind";
 import type { EngineHandlers, PlaybackEngine, Quality } from "./playbackEngine";
-import { holdUntilTilePlays, parkPlayer, registerNativePlayer, releaseHeldPlayer } from "./playerHandoff";
+import { parkPlayer, registerNativePlayer } from "./playerHandoff";
 import { useVideoFullscreen } from "./useVideoFullscreen";
 import { useIdleControls } from "./useIdleControls";
 import { LiveSource, type SourceConnection } from "./liveSource";
@@ -57,7 +57,7 @@ const RESYNC_AFTER_HIDDEN_S = 15;
 const REWIND_CHAT_S = 5;
 
 /**
- * Own player: hls.js on the stream's HLS ladder (up to source 1080p60), or on Linux for Kick the native player (libmpv drawn
+ * Own player: hls.js on the stream's HLS ladder (up to source 1080p60), or on Linux the native player (libmpv drawn
  * under the page, see `MpvEngine` and the "Video engine" setting). Volume, mute and quality preference persist in settings. As
  * the mini player (`mini`) it drops its controls; the mini player draws its own.
  */
@@ -87,27 +87,17 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     containerRef.current = element;
     setContainer(element);
   }, []);
-  // Which engine plays: read once per stream load (the setting applies to the next one); null while the backend is asked whether
-  // the native player can run. A native player that fails to start falls back to hls.js for the rest of the session.
-  const [engineKind, setEngineKind] = useState<EngineKind | null>(() =>
-    engineKnownNow({ platform, isKick, setting: useSettings.getState().videoEngine }),
-  );
-  useEffect(() => {
-    if (engineKind !== null) return;
-    let cancelled = false;
-    void nativePlayerAvailable().then((nativeAvailable) => {
-      if (!cancelled) setEngineKind(chooseEngine({ platform, isKick, nativeAvailable, setting: useSettings.getState().videoEngine }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [engineKind, isKick]);
+  // A native player that fails to start falls back to hls.js for the rest of the session.
+  const { kind: engineKind, giveUp } = useEngineKind();
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
-  // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
-  useVideoHole(container, engine instanceof MpvEngine ? { player: engine.player, radius: 0, z: mini ? 1 : 0 } : null);
   // A drop that makes a multistream skips the glide for it (there is no <video> to glide into the tile).
-  useEffect(() => (engine?.kind === "mpv" ? registerNativePlayer(slug) : undefined), [engine, slug]);
+  // Leaving for another panel asks at once whether mpv can play on beside others (keepFrontPlayer), so it is found out here.
+  useEffect(() => {
+    if (engine?.kind !== "mpv") return;
+    void nativePlayerAvailable(true);
+    return registerNativePlayer(slug);
+  }, [engine, slug]);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [paused, setPaused] = useState(true);
@@ -118,6 +108,10 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
   const { controlsVisible, revealControls, hideControls } = useIdleControls(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  const offline = source.data?.live === false;
+  const pictureHidden = offline || audioOnly;
+  // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
+  useVideoHole(container, pictureHole(engine, { hidden: pictureHidden, z: mini ? 1 : 0 }));
   // Playback speed while rewound; back at live it returns to 1× (the latency reducer owns the rate there).
   const [rewindSpeed, setRewindSpeed] = useState(1);
   const rewindSpeedRef = useRef(1);
@@ -158,16 +152,15 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
   // Going on in a multistream tile: the video and engine are parked before React takes the player out of the page (a layout cleanup
   // runs while the elements are still in it, so the video never stops), and the engine's own cleanup then leaves them alone.
-  // The native player has no <video> a tile could take: it is held, still playing, until the tile's own video plays, then closed
-  // (see playerHandoff). Its hole closes with this box, so meanwhile it is heard, not seen: the tile shows its spinner there.
+  // The native player has no <video>: the tile gets the engine alone, and opens a hole of its own for it.
   const engineRef = useRef<PlaybackEngine | null>(null);
   const handedOn = useRef(false);
   useLayoutEffect(
     () => () => {
       const current = engineRef.current;
       if (!current) return;
-      const handed = current.kind === "mpv" ? holdUntilTilePlays(slug, current) : video !== null && parkPlayer(slug, current, video);
-      if (handed) handedOn.current = true;
+      const native = current.kind === "mpv";
+      if ((native || video) && parkPlayer(slug, current, native ? null : video)) handedOn.current = true;
     },
     [video, slug],
   );
@@ -184,30 +177,30 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     // Twitch has no low-latency parts: its playlist is played at the normal live offset.
     const options = { preference: useSettings.getState().quality, lowLatency: lowLatency && isKick };
     let created: PlaybackEngine;
+    const onAd = isKick
+      ? undefined
+      : twitchAdHandler(
+          parseChannelKey(slug).slug,
+          setAd,
+          (url) => created.load(url),
+          () => !disposed,
+        );
     if (engineKind === "mpv") {
       const handlers: EngineHandlers = {
         onQualities: setQualities,
         onLevelPlaying: setPlayingLevel,
         onNeedsNewSource: connection.reload,
+        onAd,
         onFatal: () => {
-          if (disposed) return;
-          markNativePlayerFailed();
-          setEngineKind("hls");
+          if (!disposed) giveUp("session");
         },
+        onRefused: () => giveUp("player"),
       };
-      // One still playing on for a multistream tile closes now, before this one opens: two streams would be heard.
-      releaseHeldPlayer();
       // Without autoplay the native player's first open starts paused.
       created = new MpvEngine(handlers, { ...options, autoplay });
     } else {
       const video = hlsVideo;
       if (!video) return;
-      const onTwitchAd = twitchAdHandler(
-        parseChannelKey(slug).slug,
-        setAd,
-        (url) => created.load(url),
-        () => !disposed,
-      );
       created = new HlsEngine(
         video,
         {
@@ -217,7 +210,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
           },
           onLevelPlaying: setPlayingLevel,
           onNeedsNewSource: connection.reload,
-          onAd: isKick ? undefined : onTwitchAd,
+          onAd,
         },
         options,
       );
@@ -233,7 +226,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
       setQualities([]);
       setAd(false);
     };
-  }, [engineKind, hlsVideo, lowLatency, startPlayback, autoplay, isKick, slug, liveSource]);
+  }, [engineKind, hlsVideo, lowLatency, startPlayback, autoplay, isKick, slug, liveSource, giveUp]);
 
   // A new engine (e.g. after a low-latency toggle) starts in the same mode.
   useEffect(() => {
@@ -462,7 +455,6 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     setChannelSound(slug, { muted: false });
   };
 
-  const offline = source.data?.live === false;
   const offlineBanner = channel.data?.about.offlineBannerUrl ?? null;
   const loadFailed = isKick && !channel.data && channel.error;
   const bigPicture = useUi((s) => s.bigPicture);
@@ -474,7 +466,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     <div
       ref={attachContainer}
       // Its black ground goes see-through while mpv draws under it (index.css); the overlays in it still draw over the video.
-      data-hole-path
+      data-hole-path={pictureHidden ? undefined : ""}
       tabIndex={0}
       data-bp-own-arrows={mini ? undefined : ""}
       onKeyDown={mini ? undefined : (event) => playerVerticalNav(event, containerRef.current)}
@@ -505,7 +497,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
           ref={setVideo}
           playsInline
           onDoubleClick={mini ? undefined : toggleFullscreen}
-          className={cn("size-full", fitClass, (offline || audioOnly) && "invisible")}
+          className={cn("size-full", fitClass, pictureHidden && "invisible")}
         />
       )}
 

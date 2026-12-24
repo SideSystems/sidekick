@@ -4,15 +4,19 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::native_player::hls::playlist::Variant;
 use crate::native_player::mpv::MpvState;
+use crate::native_player::owner::{owners, Owners};
 use crate::native_player::players::PlayerId;
 
 pub const STATE: &str = "native-player://state";
 pub const QUALITIES: &str = "native-player://qualities";
 pub const NEEDS_NEW_SOURCE: &str = "native-player://needs-new-source";
+/// An ad started or ended in the stream.
+pub const AD: &str = "native-player://ad";
 pub const ENDED: &str = "native-player://ended";
 /// Finite media could not be opened or played.
 pub const FAILED: &str = "native-player://failed";
@@ -21,30 +25,53 @@ pub const FATAL: &str = "native-player://fatal";
 /// State events at most this often, unless something discrete (pause, eof, idle, …) changed.
 const STATE_INTERVAL: Duration = Duration::from_millis(250);
 
-type Emit = Box<dyn Fn(&str, serde_json::Value) + Send + Sync>;
+/// Window, event, payload.
+type Emit = Box<dyn Fn(&str, &str, Value) + Send + Sync>;
 pub(super) static EMIT: OnceLock<Emit> = OnceLock::new();
 
-/// Where events go: the app's webviews. Set once, at install.
+/// Where events go: the app's windows. Set once, at install.
 pub fn set_emitter<R: Runtime>(app: AppHandle<R>) {
-    let _ = EMIT.set(Box::new(move |event, payload| {
-        if let Err(e) = app.emit(event, payload) {
+    let _ = EMIT.set(Box::new(move |label, event, payload| {
+        if let Err(e) = app.emit_to(label, event, payload) {
             log::warn!("native player: could not emit {event}: {e}");
         }
     }));
 }
 
+/// Sends `event` to the window of the player in `payload`, whose page knows it by its own ID.
 pub(super) fn emit(event: &str, payload: impl Serialize) {
     let Some(emit) = EMIT.get() else { return };
-    match serde_json::to_value(payload) {
-        Ok(value) => emit(event, value),
-        Err(e) => log::warn!("native player: {event} payload: {e}"),
+    let value = match serde_json::to_value(payload) {
+        Ok(value) => value,
+        Err(e) => return log::warn!("native player: {event} payload: {e}"),
+    };
+    // Not while emitting: `owners` is locked by the commands too.
+    let addressed = addressed(&owners(), value);
+    if let Some((label, value)) = addressed {
+        emit(&label, event, value);
     }
+}
+
+/// The window of the player in `payload`, and the payload with the page's ID of it instead of the backend's.
+fn addressed(owners: &Owners, mut payload: Value) -> Option<(String, Value)> {
+    let player = payload["player"].as_u64().and_then(|id| PlayerId::try_from(id).ok())?;
+    let (slot, page_id) = Owners::split(player);
+    let label = owners.label(slot)?.to_owned();
+    payload["player"] = page_id.into();
+    Some((label, payload))
 }
 
 /// The payload of an event that only names its player.
 #[derive(Serialize)]
 pub(super) struct Whose {
     pub(super) player: PlayerId,
+}
+
+/// `native-player://ad`.
+#[derive(Serialize)]
+pub(super) struct Ad {
+    pub(super) player: PlayerId,
+    pub(super) playing: bool,
 }
 
 #[derive(Serialize)]
@@ -194,6 +221,18 @@ mod tests {
             json,
             serde_json::json!({ "level": 1, "height": 1080, "label": "1080p60" })
         );
+    }
+
+    #[test]
+    fn an_event_goes_to_its_players_window_with_the_pages_id() {
+        let mut owners = Owners::default();
+        let pip = owners.slot("pip-xqc");
+        let payload = |player| serde_json::to_value(Whose { player }).unwrap();
+        let (label, sent) = addressed(&owners, payload(Owners::global(pip, 3).unwrap())).unwrap();
+        assert_eq!((label.as_str(), &sent["player"]), ("pip-xqc", &serde_json::json!(3)));
+        let (label, sent) = addressed(&owners, payload(3)).unwrap();
+        assert_eq!((label.as_str(), &sent["player"]), ("main", &serde_json::json!(3)));
+        assert!(addressed(&owners, payload(Owners::global(9, 3).unwrap())).is_none(), "nobody has that slot");
     }
 
     #[test]

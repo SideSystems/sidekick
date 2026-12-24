@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { INITIAL_SNAPSHOT, MpvEngine, mpvSnapshot } from "./mpvEngine";
+import { INITIAL_SNAPSHOT, MpvEngine, mpvSnapshot, pictureHole } from "./mpvEngine";
 import type { NativeStatePayload } from "./nativePlayerHandle";
 import type { EngineHandlers } from "./playbackEngine";
 
@@ -49,6 +49,7 @@ function handlers() {
     onNeedsNewSource: vi.fn(),
     onAd: vi.fn(),
     onFatal: vi.fn(),
+    onRefused: vi.fn(),
   } satisfies EngineHandlers;
 }
 
@@ -109,6 +110,16 @@ describe("MpvEngine", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("reports an ad once per change", async () => {
+    const h = handlers();
+    const engine = new MpvEngine(h, { preference: "auto", lowLatency: false });
+    await vi.waitFor(() => expect(listeners.size).toBe(6));
+    emit(engine, "native-player://ad", { playing: true });
+    emit(engine, "native-player://state", state());
+    emit(engine, "native-player://ad", { playing: false });
+    expect(h.onAd.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("without autoplay pauses as soon as the open is made", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true, autoplay: false });
     engine.load("https://example.invalid/master.m3u8");
@@ -121,7 +132,7 @@ describe("MpvEngine", () => {
     it(`seekBy(-10) at live targets position − 10 s and stays rewound (${lowLatency ? "low latency" : "normal"})`, async () => {
       const offsetMs = lowLatency ? 4_500 : 9_000;
       const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency });
-      await vi.waitFor(() => expect(listeners.size).toBe(5));
+      await vi.waitFor(() => expect(listeners.size).toBe(6));
       // Live: the frame on screen is the live offset behind the playlist's end.
       const position = Date.now() - offsetMs;
       emit(engine, "native-player://state", state({ wallMs: position, liveEdgeMs: position + offsetMs }));
@@ -188,7 +199,7 @@ describe("MpvEngine", () => {
   it("ignores another player's events", async () => {
     const h = handlers();
     const engine = new MpvEngine(h, { preference: "auto", lowLatency: true });
-    await vi.waitFor(() => expect(listeners.size).toBe(5));
+    await vi.waitFor(() => expect(listeners.size).toBe(6));
     listeners.get("native-player://state")?.({ payload: state({ player: engine.player + 1 }) });
     listeners.get("native-player://fatal")?.({ payload: { player: engine.player + 1, message: "gone" } });
     expect(engine.position).toBeNull();
@@ -197,7 +208,7 @@ describe("MpvEngine", () => {
 
   it("sets volume on mpv's 0–100 scale and the picture's fit, and unlistens on destroy", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
-    await vi.waitFor(() => expect(listeners.size).toBe(5));
+    await vi.waitFor(() => expect(listeners.size).toBe(6));
     engine.setVolume(0.4, true);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { player: engine.player, volume: 40, muted: true }));
     engine.setFit("zoom");
@@ -207,5 +218,37 @@ describe("MpvEngine", () => {
     engine.destroy();
     await vi.waitFor(() => expect(listeners.size).toBe(0));
     expect(invoke).toHaveBeenCalledWith("native_player_close", { player: engine.player });
+  });
+
+  it("says so when there is no room for another player, and asks for no other source", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "native_player_open") throw new Error("8 players are open already");
+    });
+    const h = handlers();
+    new MpvEngine(h, { preference: "auto", lowLatency: true }).load("https://playback.live-video.net/master.m3u8");
+    await vi.waitFor(() => expect(h.onRefused).toHaveBeenCalledTimes(1));
+    expect(h.onNeedsNewSource).not.toHaveBeenCalled();
+    expect(h.onFatal).not.toHaveBeenCalled();
+  });
+});
+
+describe("MpvEngine changing hands", () => {
+  it("says whether a frame is moving: who takes it over missed its events", async () => {
+    const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
+    await vi.waitFor(() => expect(listeners.has("native-player://state")).toBe(true));
+    expect(engine.playing).toBe(false);
+    emit(engine, "native-player://state", state());
+    expect(engine.playing).toBe(true);
+    emit(engine, "native-player://state", state({ pausedForCache: true }));
+    expect(engine.playing).toBe(false);
+  });
+});
+
+describe("pictureHole", () => {
+  it("shows mpv's picture at its level, but none while it is hidden", () => {
+    const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
+    expect(pictureHole(engine, { hidden: false, z: 1 })).toEqual({ player: engine.player, radius: 0, z: 1 });
+    expect(pictureHole(engine, { hidden: true, z: 1 })).toBeNull();
+    expect(pictureHole(null, { hidden: false, z: 0 })).toBeNull();
   });
 });

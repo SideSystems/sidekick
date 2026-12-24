@@ -5,7 +5,7 @@ import { sendToPlayer } from "./nativePlayerHandle";
 /**
  * The video holes (Linux, native players): mpv draws the pictures under the transparent WebView, so the page must let them
  * through exactly where the players are. Each player has a hole of its own; a floating one (the mini player, `z` 1) lies over the
- * page's (`z` 0), as its picture does in the backend.
+ * page's (`z` 0), and one in an overlay (a clip, `z` 2) over both, as its picture does in the backend.
  *
  * - While a hole is open, `<html data-video-hole>` makes `html`, `body` and every `[data-hole-path]` element (the boxes from
  *   `body` down to the player slot and the mini player) transparent (index.css). What those painted lives in decoration layers.
@@ -19,6 +19,9 @@ import { sendToPlayer } from "./nativePlayerHandle";
  *   animations and transitions that would move the player without any of these firing are off while a hole is open
  *   (`[data-hole-still]`, index.css).
  */
+
+/** Where a player's hole lies: in the page, in the mini player over it, or in an overlay over the whole app. */
+export type HoleLevel = 0 | 1 | 2;
 
 export interface Rect {
   x: number;
@@ -78,14 +81,14 @@ export interface HoleShape {
 
 /** The open holes by player, one each. `T` is whatever stands for the place of a hole. */
 export class HoleRegistry<T> {
-  private readonly holes = new Map<number, { player: number; z: 0 | 1; element: T }>();
+  private readonly holes = new Map<number, { player: number; z: HoleLevel; element: T }>();
 
   get size(): number {
     return this.holes.size;
   }
 
   /** Opens the player's hole, or moves the one it has. */
-  open(player: number, z: 0 | 1, element: T): void {
+  open(player: number, z: HoleLevel, element: T): void {
     this.holes.set(player, { player, z, element });
   }
 
@@ -96,7 +99,7 @@ export class HoleRegistry<T> {
   }
 
   /** As the backend stacks the pictures: the floating ones last, else in the order they opened. */
-  bottomFirst(): Array<{ player: number; z: 0 | 1; element: T }> {
+  bottomFirst(): Array<{ player: number; z: HoleLevel; element: T }> {
     return [...this.holes.values()].sort((a, b) => a.z - b.z);
   }
 }
@@ -280,7 +283,8 @@ interface Hole {
 const holes = new HoleRegistry<Hole>();
 type OpenHole = ReturnType<typeof holes.bottomFirst>[number];
 
-const clipped = new Set<HTMLElement>();
+/** The clipped layers, each with the lowest level of holes that cut it. */
+const clipped = new Map<HTMLElement, HoleLevel>();
 const appliedClip = new WeakMap<HTMLElement, string>();
 /** Page players' boxes clipped around a floating hole now, and the clip-path each had before. */
 const clippedBoxes = new Map<HTMLElement, { before: string; clip: string }>();
@@ -290,7 +294,7 @@ let observed = new Set<Element>();
 /** Watches the clipped layers: one that changes size may have moved too (the page beside the rail opening). */
 let clipObserver: ResizeObserver | null = null;
 /** What the backend last heard of each player. */
-const lastSent = new Map<number, { rect: string; z: 0 | 1 }>();
+const lastSent = new Map<number, { rect: string; z: HoleLevel }>();
 
 function setClip(element: HTMLElement, clip: string): void {
   if (appliedClip.get(element) === clip) return;
@@ -311,11 +315,11 @@ function clipAround(box: Rect, open: readonly OpenHole[], viewport: Rect): strin
 }
 
 /**
- * The clip of a layer: the holes that overlap it, but for one it contains. Only those: a clip-path makes its element a stacking
+ * The clip of a layer: the holes that overlap it, from level `from` up, but for one it contains. Only those: a clip-path makes its element a stacking
  * context, which would confine the popups of the rail or of a page elsewhere on screen.
  */
-function layerClip(layer: HTMLElement, open: readonly OpenHole[], viewport: Rect): string {
-  const outside = open.filter(({ element: hole }) => hole.shown && !layer.contains(hole.element));
+function layerClip(layer: HTMLElement, from: HoleLevel, open: readonly OpenHole[], viewport: Rect): string {
+  const outside = open.filter(({ z, element: hole }) => z >= from && hole.shown && !layer.contains(hole.element));
   if (outside.length === 0) return "";
   const b = layer.getBoundingClientRect();
   return clipAround({ x: b.left, y: b.top, w: b.width, h: b.height }, outside, viewport);
@@ -342,7 +346,7 @@ function clipBoxes(open: readonly OpenHole[], viewport: Rect): void {
   }
 }
 
-function send(player: number, z: 0 | 1, rect: NativeRect): void {
+function send(player: number, z: HoleLevel, rect: NativeRect): void {
   const key = JSON.stringify(rect);
   const last = lastSent.get(player);
   // `z` only orders the pictures: on its own it is worth a message only beside another one.
@@ -392,7 +396,7 @@ export function syncVideoHole(): void {
   }
   // Batch all layout reads before clip-path style writes to avoid forced synchronous reflow per layer.
   const updates: Array<[HTMLElement, string]> = [];
-  for (const layer of clipped) updates.push([layer, layerClip(layer, open, viewport)]);
+  for (const [layer, from] of clipped) updates.push([layer, layerClip(layer, from, open, viewport)]);
   for (const [layer, clip] of updates) setClip(layer, clip);
   clipBoxes(open, viewport);
 }
@@ -402,10 +406,13 @@ export function shownHoles(): HoleShape[] {
   return holes.bottomFirst().flatMap(({ element: hole }) => hole.shown ?? []);
 }
 
-/** Clips `element` around the holes while any is open, until the returned function is called. */
-export function clipUnderHole(element: HTMLElement): () => void {
-  clipped.add(element);
-  setClip(element, layerClip(element, holes.bottomFirst(), viewportRect()));
+/**
+ * Clips `element` around the holes while any is open, until the returned function is called. `from`: the lowest level of holes
+ * that cut it; what lies over the players below stays whole there.
+ */
+export function clipUnderHole(element: HTMLElement, from: HoleLevel = 0): () => void {
+  clipped.set(element, from);
+  setClip(element, layerClip(element, from, holes.bottomFirst(), viewportRect()));
   clipObserver?.observe(element);
   return () => {
     clipObserver?.unobserve(element);
@@ -417,6 +424,9 @@ export function clipUnderHole(element: HTMLElement): () => void {
 
 /** Ref for a decoration layer (or page content under the mini player) that must leave the videos visible. */
 export const holeClip: RefCallback<HTMLElement> = (element) => (element ? clipUnderHole(element) : undefined);
+
+/** `holeClip` for the ground of an overlay: it dims the players under it, and only an overlay's own shows through it. */
+export const overlayHoleClip: RefCallback<HTMLElement> = (element) => (element ? clipUnderHole(element, 2) : undefined);
 
 /** `holeClip` for an element that has a ref of its own. */
 export function useHoleClip<T extends HTMLElement>(ref: RefObject<T | null>): RefCallback<T> {
@@ -445,7 +455,7 @@ function onScroll(event: Event): void {
  * Opens the hole for a player at `element` (see the module comment); the returned function closes it and hides its picture. A
  * player has one hole: opening the next one before the old one is closed moves it, and closing the old one then does nothing.
  */
-export function openVideoHole(element: HTMLElement, { player, radius, z }: { player: number; radius: number; z: 0 | 1 }): () => void {
+export function openVideoHole(element: HTMLElement, { player, radius, z }: { player: number; radius: number; z: HoleLevel }): () => void {
   const opened: Hole = { element, radius, shown: null };
   holes.open(player, z, opened);
   document.documentElement.dataset.videoHole = "";
@@ -454,7 +464,7 @@ export function openVideoHole(element: HTMLElement, { player, radius, z }: { pla
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
   if (!clipObserver) {
     clipObserver = new ResizeObserver(onLayoutChange);
-    for (const layer of clipped) clipObserver.observe(layer);
+    for (const layer of clipped.keys()) clipObserver.observe(layer);
   }
   syncVideoHole();
   return () => {
@@ -469,7 +479,7 @@ export function openVideoHole(element: HTMLElement, { player, radius, z }: { pla
       window.removeEventListener("resize", onLayoutChange);
       document.removeEventListener("fullscreenchange", onLayoutChange);
       document.removeEventListener("scroll", onScroll, { capture: true });
-      for (const layer of clipped) setClip(layer, "");
+      for (const layer of clipped.keys()) setClip(layer, "");
       clipBoxes([], viewportRect());
       delete document.documentElement.dataset.videoHole;
     }
@@ -479,7 +489,7 @@ export function openVideoHole(element: HTMLElement, { player, radius, z }: { pla
 }
 
 /** The player of an open hole became the floating one, or the page's again: closing and opening it would blink. */
-export function restackVideoHole(player: number, z: 0 | 1): void {
+export function restackVideoHole(player: number, z: HoleLevel): void {
   const open = holes.bottomFirst().find((hole) => hole.player === player);
   if (!open || open.z === z) return;
   holes.open(player, z, open.element);
@@ -491,9 +501,9 @@ export function restackVideoHole(player: number, z: 0 | 1): void {
  * While a native player plays in `element` (null options: none does), keeps the page transparent over `element` and the
  * native picture on it, through every layout change. `radius` is the least corner radius; the drawn one (an ancestor's rounding
  * that clips the player) is read from the computed style at each update, as the theatre, the mini player and the themes change it.
- * `z`: 1 for a floating player, over the page's.
+ * `z`: the hole's level.
  */
-export function useVideoHole(element: HTMLElement | null, options: { player: number; radius: number; z: 0 | 1 } | null): void {
+export function useVideoHole(element: HTMLElement | null, options: { player: number; radius: number; z: HoleLevel } | null): void {
   const { player = null, radius = 0, z = 0 } = options ?? {};
   useLayoutEffect(() => {
     if (player === null || !element) return;

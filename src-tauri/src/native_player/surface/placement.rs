@@ -4,9 +4,10 @@ use gtk::prelude::*;
 
 use super::cores::free;
 use super::rect::{area_box, aspect_for, surface_visible, AreaBox, CssRect, Fit};
-use super::state::{with_surface, Screen, Surface, SURFACE};
+use super::state::{try_with_surface, with_surface, Screen, Surface};
 use super::views::View;
-use crate::native_player::players::{PlayerId, SPARE};
+use crate::native_player::owner::{slot_of, spare_of};
+use crate::native_player::players::PlayerId;
 use crate::native_player::subsurface::{self, geometry};
 
 /// Matches `backgroundColor: "#0b0b0c"` in `tauri.conf.json`. Keeping the WebView opaque whenever no native video
@@ -22,7 +23,7 @@ fn transparent_bg() -> gtk::gdk::RGBA {
 /// `player`'s video has another aspect (a stream opened or switched): fits its area to the picture again. Main thread
 /// only.
 pub fn set_picture_aspect(player: PlayerId, aspect: Option<f64>) {
-    with_surface(|s| {
+    with_surface(slot_of(player), |s| {
         let Some(view) = s.views.views.get_mut(&player) else { return };
         view.aspect = aspect;
         place_area(view);
@@ -67,27 +68,26 @@ fn place_subsurface(s: &Surface, player: PlayerId) {
 }
 
 /// Subsurface backend: the window has another scale factor or surface, so everything is sent again.
-pub(super) fn place_all_subsurfaces() {
-    SURFACE.with(|s| {
-        let Ok(mut s) = s.try_borrow_mut() else { return };
-        if let Some(s) = s.as_mut().filter(|_| subsurface::active()) {
+pub(super) fn place_all_subsurfaces(slot: u32) {
+    try_with_surface(slot, |s| {
+        if subsurface::active(slot) {
             for player in s.views.stacking() {
                 place_subsurface(s, player);
             }
             s.stacked.clear();
-            restack(s);
+            restack(slot, s);
         }
     });
 }
 
 /// Puts the videos in the order the page wants them, when that changed.
-fn restack(s: &mut Surface) {
+fn restack(slot: u32, s: &mut Surface) {
     let order = s.views.stacking();
     if order == s.stacked {
         return;
     }
-    if subsurface::active() {
-        subsurface::restack(&order);
+    if subsurface::active(slot) {
+        subsurface::restack(slot, &order);
         s.holder.queue_draw();
     } else {
         let areas = order.iter().filter_map(|player| s.views.views[player].screen.as_ref()?.area.as_ref());
@@ -100,23 +100,16 @@ fn restack(s: &mut Surface) {
 }
 
 /// Redraws the holder (a subsurface presented a buffer of another size). Main thread.
-pub(super) fn queue_holder_draw() {
-    SURFACE.with(|s| {
-        if let Ok(s) = s.try_borrow() {
-            if let Some(s) = s.as_ref() {
-                s.holder.queue_draw();
-            }
-        }
-    });
+pub(super) fn queue_holder_draw(slot: u32) {
+    try_with_surface(slot, |s| s.holder.queue_draw());
 }
 
 /// Paints the holder: see `geometry::holder_paint`.
-pub(super) fn draw_holder(holder: &gtk::Box, cr: &gtk::cairo::Context) {
+pub(super) fn draw_holder(slot: u32, holder: &gtk::Box, cr: &gtk::cairo::Context) {
     let scale = holder.scale_factor();
     let (mut clear, mut waiting) = (Vec::new(), Vec::new());
-    SURFACE.with(|s| {
-        let Ok(s) = s.try_borrow() else { return };
-        for (&player, view) in s.iter().flat_map(|s| &s.views.views) {
+    try_with_surface(slot, |s| {
+        for (&player, view) in &s.views.views {
             let hole = geometry::geometry_for(&view.rect, scale).0;
             if view.screen.is_some() {
                 clear.extend(geometry::holder_clear(hole, subsurface::presented(player), scale));
@@ -131,7 +124,7 @@ pub(super) fn draw_holder(holder: &gtk::Box, cr: &gtk::cairo::Context) {
             let _ = cr.fill();
         }
     };
-    match geometry::holder_paint(subsurface::active(), clear) {
+    match geometry::holder_paint(subsurface::active(slot), clear) {
         geometry::HolderPaint::Black => {
             cr.set_source_rgb(0.0, 0.0, 0.0);
             let _ = cr.paint();
@@ -182,11 +175,11 @@ pub fn set_fit(player: PlayerId, fit: Fit) {
 
 /// The fit last set for `player`. Main thread only.
 pub fn fit(player: PlayerId) -> Fit {
-    with_surface(|s| s.views.views.get(&player).map(|view| view.fit)).flatten().unwrap_or_default()
+    with_surface(slot_of(player), |s| s.views.views.get(&player).map(|view| view.fit)).flatten().unwrap_or_default()
 }
 
 fn change_view(player: PlayerId, change: impl FnOnce(&mut View<Screen>)) {
-    with_surface(|s| {
+    with_surface(slot_of(player), |s| {
         if let Some(view) = s.views.entry(player) {
             change(view);
             refresh(s, player);
@@ -196,44 +189,46 @@ fn change_view(player: PlayerId, change: impl FnOnce(&mut View<Screen>)) {
 
 /// `player` opened and has the spare core: it is drawn in its box from now on. Main thread only.
 pub fn draw(player: PlayerId) {
-    with_surface(|s| s.views.open(player));
-    subsurface::hand_over(SPARE, player);
-    with_surface(|s| refresh(s, player));
+    let slot = slot_of(player);
+    with_surface(slot, |s| s.views.open(player));
+    subsurface::hand_over(spare_of(slot), player);
+    with_surface(slot, |s| refresh(s, player));
 }
 
 /// `player` stopped: its core is the spare now (`keep`), or is destroyed here. Its box stays, until `forget`. Main thread
 /// only, with no lock held.
 pub fn retire(player: PlayerId, keep: bool) {
-    let Some(left_over) = with_surface(|s| s.views.close(player, keep)) else { return };
+    let slot = slot_of(player);
+    let Some(left_over) = with_surface(slot, |s| s.views.close(player, keep)) else { return };
     if keep {
-        subsurface::hand_over(player, SPARE);
-        subsurface::place(SPARE, None, (0, 0), geometry::Geometry::default());
+        subsurface::hand_over(player, spare_of(slot));
+        subsurface::place(spare_of(slot), None, (0, 0), geometry::Geometry::default());
     } else {
         // The render thread frees its render context while the core is still alive.
         subsurface::stop(player);
     }
     if let Some(mut screen) = left_over {
         free(&mut screen);
-        if let (Some(area), Some(overlay)) = (screen.area, with_surface(|s| s.overlay.clone())) {
+        if let (Some(area), Some(overlay)) = (screen.area, with_surface(slot, |s| s.overlay.clone())) {
             overlay.remove(&area);
         }
     }
-    with_surface(|s| refresh(s, player));
+    with_surface(slot, |s| refresh(s, player));
 }
 
 /// `player` closed: its box goes. Main thread only.
 pub fn forget(player: PlayerId) {
-    with_surface(|s| {
+    with_surface(slot_of(player), |s| {
         s.views.forget(player);
         refresh(s, player);
     });
 }
 
-/// Every player closed. Main thread only.
-pub fn forget_all() {
-    with_surface(|s| {
-        s.views.forget_all();
-        restack(s);
+/// Every player of the window in `slot` closed. Main thread only.
+pub fn forget_window(slot: u32) {
+    with_surface(slot, |s| {
+        s.views.forget_window(slot);
+        restack(slot, s);
         apply_visibility(s);
         s.holder.queue_draw();
     });
@@ -241,12 +236,13 @@ pub fn forget_all() {
 
 /// After a change to `player`'s view: puts its video where it belongs and redraws it when visible.
 fn refresh(s: &mut Surface, player: PlayerId) {
-    if subsurface::active() {
+    let slot = slot_of(player);
+    if subsurface::active(slot) {
         place_subsurface(s, player);
     } else if let Some(view) = s.views.views.get_mut(&player) {
         place_area(view);
     }
-    restack(s);
+    restack(slot, s);
     apply_visibility(s);
     if let Some(view) = s.views.views.get(&player) {
         queue_area_render(view);

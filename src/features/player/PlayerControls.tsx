@@ -295,7 +295,7 @@ export function PlayerControls(props: PlayerControlsProps) {
 const VIDEO_FITS = ["fit", "zoom", "fill"] as const;
 const VIDEO_FIT_LABEL = { fit: "Fit", zoom: "Zoom", fill: "Fill" } as const;
 const VIDEO_FIT_ICON = { fit: Scan, zoom: Crop, fill: Proportions } as const;
-const VIDEO_FIT_CLASS = { fit: "object-contain", zoom: "object-cover", fill: "object-fill" } as const;
+export const VIDEO_FIT_CLASS = { fit: "object-contain", zoom: "object-cover", fill: "object-fill" } as const;
 
 /** The class that sets how a `<video>` fills its area, per the "Video size" setting. */
 export function useVideoFitClass(): string {

@@ -16,9 +16,9 @@ use crate::native_player::{file_source, https_url, protocol, surface};
 
 #[derive(Clone)]
 pub(super) struct Source {
-    master_url: Url,
-    recording_url: Option<Url>,
-    low_latency: bool,
+    pub(super) master_url: Url,
+    pub(super) recording_url: Option<Url>,
+    pub(super) low_latency: bool,
     pub(super) preference: Option<u32>,
     pub(super) audio_only: Option<u32>,
 }
@@ -34,7 +34,7 @@ pub(super) fn preference(height: Option<u32>) -> Preference {
 }
 
 /// Starts a new loader session for `player` with `source` at `at` and loads it, replacing its current one.
-fn start(
+pub(super) fn start(
     core: &MpvSession,
     playbacks: &mut Playbacks,
     player: PlayerId,

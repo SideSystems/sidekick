@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { DEFAULT_MINI_PLAYER_LAYOUT, updateSettings, useSettings } from "@/features/settings/settings";
+import { nativePlayersSideBySide } from "./engineChoice";
 import { playsNatively } from "./playerHandoff";
 import { syncVideoHole } from "./videoHole";
 
@@ -108,12 +109,12 @@ export function setLeavingForPanel(leaving: boolean): void {
 }
 
 /**
- * Moves the player in front to the kept ones (the oldest beyond `MAX_KEPT` stops). The native player (mpv) can't: it is one at a
- * time, so false and it stays where it is.
+ * Moves the player in front to the kept ones (the oldest beyond `MAX_KEPT` stops). Where the native player (mpv) plays
+ * one at a time it can't: false, and it stays where it is.
  */
 export function keepFrontPlayer(): boolean {
   const { slug, kept } = usePlayerDock.getState();
-  if (!slug || playsNatively(slug)) return false;
+  if (!slug || (playsNatively(slug) && !nativePlayersSideBySide())) return false;
   const node = nodes.get(slug);
   if (node) park(node);
   usePlayerDock.setState({ slug: null, slot: null, kept: [slug, ...kept.filter((k) => k !== slug)].slice(0, MAX_KEPT) });

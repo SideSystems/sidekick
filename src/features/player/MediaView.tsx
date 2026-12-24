@@ -1,16 +1,17 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
-import { isMainWindow } from "@/app/openInApp";
+import { mayHaveNativePlayers } from "@/app/openInApp";
 import { useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
 import { platform } from "@/lib/platform";
 import { useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
 import { chooseMediaKind, engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, type EngineKind } from "./engineChoice";
 import { loadHlsMedia } from "./hlsMedia";
+import { keepInLoop, type LoopRange } from "./mediaLoop";
 import type { MediaPlayer } from "./mediaPlayer";
-import { MpvMedia } from "./mpvMedia";
+import { MpvMedia, type VideoFit } from "./mpvMedia";
 import type { Quality, QualityPreference } from "./playbackEngine";
-import { useVideoFitClass } from "./PlayerControls";
-import { useVideoHole } from "./videoHole";
+import { VIDEO_FIT_CLASS } from "./PlayerControls";
+import { useVideoHole, type HoleLevel } from "./videoHole";
 
 export interface MediaViewProps {
   src: string;
@@ -23,6 +24,15 @@ export interface MediaViewProps {
    * `data-hole-path`. The view's own box when missing.
    */
   box?: HTMLElement | null;
+  /** Whether it plays as soon as it is open (the default); read when `src` is opened. */
+  autoplay?: boolean;
+  /** Where the player lies: in the page (0) unless told otherwise. */
+  level?: HoleLevel;
+  loop?: LoopRange;
+  /** How the picture fills the box; the "Video size" setting when missing. */
+  fit?: VideoFit;
+  /** False hides mpv's picture and leaves what covers the box to the page; it says nothing about playing. */
+  shown?: boolean;
   /** What plays, again with every engine and every native source; null when it is gone. `video`: the `<video>`, if it is one. */
   onMedia(media: MediaPlayer | null, video: HTMLVideoElement | null): void;
   onQualities(list: Quality[]): void;
@@ -49,17 +59,15 @@ export function lastSpot(media: Pick<MediaPlayer, "currentTime" | "readyState"> 
 
 /** The picture of a recording or a clip: played by mpv where it can be, else by hls.js in a `<video>`. */
 export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaViewHandle> }) {
-  const { src, native, box, onClick, onDoubleClick } = props;
+  const { src, native, box, level = 0, loop = null, shown = true, onClick, onDoubleClick } = props;
   // Read when something is opened or happens: a change of these alone reopens nothing.
   const latest = useRef(props);
   latest.current = props;
 
   // Which engine plays what mpv may open: read once (the setting applies to the next player); null while the backend is asked. Only
-  // the main window may have native players.
-  const mayBeNative = native && isMainWindow();
-  const [choice, setChoice] = useState<EngineKind | null>(() =>
-    engineKnownNow({ platform, isKick: true, setting: useSettings.getState().videoEngine }),
-  );
+  // a window with a surface for them may have native players.
+  const mayBeNative = native && mayHaveNativePlayers();
+  const [choice, setChoice] = useState<EngineKind | null>(() => engineKnownNow({ platform, setting: useSettings.getState().videoEngine }));
   const kind = mayBeNative ? choice : "hls";
   useEffect(() => {
     if (kind !== null) return;
@@ -91,7 +99,7 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
   }, [hlsVideo]);
 
   useLayoutEffect(() => {
-    const { startAt } = latest.current;
+    const { startAt, autoplay = true } = latest.current;
     const callbacks = {
       onQualities: (list: Quality[]) => latest.current.onQualities(list),
       onLevel: (level: number) => latest.current.onLevel(level),
@@ -109,6 +117,8 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
           setChoice("hls");
         },
       });
+      if (!autoplay) media.pause();
+      media.setLoop(latest.current.loop ?? null);
       media.addEventListener("error", onFailed);
       loaded.current = media;
       setMpv(media);
@@ -122,7 +132,7 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
       };
     }
     if (!hlsVideo) return;
-    const from = takeover.current?.src === src ? takeover.current : { at: startAt, paused: false };
+    const from = takeover.current?.src === src ? takeover.current : { at: startAt, paused: !autoplay };
     const media = loadHlsMedia(hlsVideo, { src, startAt: from.at, autoplay: !from.paused, ...callbacks, onFailed });
     loaded.current = media;
     return () => {
@@ -136,12 +146,27 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
 
   useAudioEnhancer(hlsVideo);
   useNativeAudioEnhancer(mpv);
-  const fitClass = useVideoFitClass();
   const videoFit = useSettings((s) => s.videoFit);
-  useEffect(() => mpv?.setFit(videoFit), [mpv, videoFit]);
-  useVideoHole(box ?? slot, mpv ? { player: mpv.player, radius: 0, z: 0 } : null);
+  const fit = props.fit ?? videoFit;
+  useEffect(() => mpv?.setFit(fit), [mpv, fit]);
+  const [startS, endS] = loop && loop !== "all" ? [loop.startS, loop.endS] : [null, null];
+  useEffect(() => {
+    const part = startS !== null && endS !== null ? { startS, endS } : null;
+    mpv?.setLoop(part ?? (loop === "all" ? loop : null));
+    if (hlsVideo && part) return keepInLoop(hlsVideo, part);
+  }, [mpv, hlsVideo, loop === "all", startS, endS]);
+  useVideoHole(box ?? slot, mpv && shown ? { player: mpv.player, radius: 0, z: level } : null);
 
   // mpv draws the picture under the page, behind this box.
   if (kind !== "hls") return <div ref={setSlot} onClick={onClick} onDoubleClick={onDoubleClick} className="size-full" />;
-  return <video ref={setVideo} playsInline onClick={onClick} onDoubleClick={onDoubleClick} className={cn("size-full", fitClass)} />;
+  return (
+    <video
+      ref={setVideo}
+      playsInline
+      loop={loop === "all"}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      className={cn("size-full", VIDEO_FIT_CLASS[fit])}
+    />
+  );
 }

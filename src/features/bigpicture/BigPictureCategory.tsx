@@ -6,7 +6,7 @@ import { formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
 import { getCategory } from "@/kick/unofficial/categories";
 import { FEATURED_LANGUAGES } from "@/kick/unofficial/featured";
-import { FollowCategory } from "@/features/categories/CategoryPage";
+import { FollowCategory } from "@/features/categories/FollowCategory";
 import { LiveStreamList } from "@/features/categories/browseParts";
 import { BigPicturePage, Pills } from "./BigPictureParts";
 import { t } from "@/i18n";

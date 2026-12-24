@@ -1,46 +1,27 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { create } from "zustand";
-import { z } from "zod";
 import { EyeOff, MousePointer2, Settings as SettingsIcon, Star } from "lucide-react";
-import { Button } from "@/components/Button";
+import { mountLazyOverlay } from "@/app/lazyOverlays";
+import { TipDialog } from "@/features/wizard/TipDialog";
+import { createTip } from "@/features/wizard/tipStore";
+import { useActs } from "@/features/wizard/useActs";
 import { cn } from "@/lib/cn";
-import { readPersisted, writePersisted } from "@/lib/persist";
 import { t } from "@/i18n";
 
 const STORAGE_KEY = "hide-channel-tip";
-
-/** `alone`: played from Settings, Tips; it leads to nothing after it. */
-const useHideChannelTip = create<{ open: boolean; preview: boolean; alone?: boolean }>(() => ({ open: false, preview: false }));
 
 /** Where the tip leads when it closes: the Twitch announcement (which goes on to the other tips and offers), or its preview. */
 function next(preview: boolean): void {
   void import("./TwitchWelcome").then((m) => (preview ? m.previewTwitchWelcome() : m.offerTwitchWelcome()));
 }
 
+const tip = createTip({
+  key: STORAGE_KEY,
+  next,
+});
+
 /** After the release notes of the update that brought it: how to hide a channel from the sidebar, once. */
-export async function offerHideChannelTip(): Promise<void> {
-  const seen = await readPersisted(STORAGE_KEY, z.literal(true)).catch(() => true as const);
-  if (seen) return next(false);
-  useHideChannelTip.setState({ open: true, preview: false, alone: false });
-}
-
-/** Opens the tip to see how it looks; remembers nothing. */
-export function previewHideChannelTip(): void {
-  useHideChannelTip.setState({ open: true, preview: true, alone: false });
-}
-
-/** Plays the tip again on its own, from Settings; remembers nothing. */
-export function playHideChannelTip(): void {
-  useHideChannelTip.setState({ open: true, preview: true, alone: true });
-}
-
-function close(): void {
-  const { preview, alone } = useHideChannelTip.getState();
-  useHideChannelTip.setState({ open: false });
-  if (!preview) void writePersisted(STORAGE_KEY, true).catch(() => undefined);
-  if (!alone) next(preview);
-}
+export const offerHideChannelTip = tip.offer;
+export const previewHideChannelTip = tip.preview;
+export const playHideChannelTip = tip.play;
 
 /**
  * The demo's acts, in order, each held this long (ms): the pointer goes to a channel in the sidebar and right-clicks it, the menu
@@ -76,19 +57,6 @@ const STEP: Record<Act, number> = {
   back: 2,
   reset: 2,
 };
-
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-/** The acts, one after another, round and round; with reduced motion it stays on the result. */
-function useActs(running: boolean): Act {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (!running || reducedMotion.matches) return;
-    const timer = setTimeout(() => setIndex((i) => (i + 1) % ACTS.length), ACTS[index]![1]);
-    return () => clearTimeout(timer);
-  }, [index, running]);
-  return reducedMotion.matches ? "hide" : ACTS[index]![0];
-}
 
 /** Made-up streamers in the sidebar; the second one gets hidden. */
 const CHANNELS = [
@@ -270,74 +238,21 @@ const STEPS = ["Right-click a channel in the sidebar", "Pick Hide from sidebar",
 
 /** "Hide a channel": the right-click that leaves a channel out of the sidebar, played in a small copy of the app, with the three steps under it. */
 export function HideChannelTip() {
-  const open = useHideChannelTip((s) => s.open);
-  const act = useActs(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
+  const open = tip.useOpen();
+  const act = useActs(ACTS, open, "hide");
   if (!open) return null;
-  const step = STEP[act];
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-escape-layer
-      aria-label={t("Hide a channel from the sidebar")}
-      onClick={close}
-      className="fixed inset-0 z-[190] flex items-center justify-center bg-black/75 backdrop-blur-md motion-safe:animate-[fade-in_300ms_ease-out]"
+  return (
+    <TipDialog
+      eyebrow="New in SideKick"
+      title="Hide a channel from the sidebar"
+      text="Too many channels in the sidebar? Right-click one and hide it. You still follow it, it only stops taking up room."
+      steps={STEPS}
+      step={STEP[act]}
+      onClose={tip.close}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="@container relative flex max-h-[94vh] w-[640px] max-w-[94vw] flex-col gap-5 overflow-y-auto rounded-3xl bg-graphite p-6 shadow-[0_40px_140px_-20px_color-mix(in_srgb,var(--color-signal)_25%,transparent),0_0_0_1px_rgb(255_255_255/0.06)] motion-safe:animate-[pop-in_420ms_var(--ease-out-quick)] @[560px]:p-8"
-      >
-        <div>
-          <p className="text-xs font-bold tracking-[0.3em] text-signal uppercase">{t("New in SideKick")}</p>
-          <h2 className="mt-1.5 font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-paper">
-            {t("Hide a channel from the sidebar")}
-          </h2>
-          <p className="mt-2 max-w-[58ch] text-[0.875rem] leading-relaxed text-mist">
-            {t("Too many channels in the sidebar? Right-click one and hide it. You still follow it, it only stops taking up room.")}
-          </p>
-        </div>
-        <Demo act={act} />
-        <ol className="grid gap-2 @[560px]:grid-cols-3">
-          {STEPS.map((line, i) => (
-            <li
-              key={line}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem] leading-snug ring-1 transition-[background-color,color,box-shadow] duration-300",
-                i === step ? "bg-signal-soft text-paper ring-signal/40" : "bg-raised/40 text-mist ring-white/[0.04]",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold transition-colors duration-300",
-                  i === step ? "bg-signal text-signal-ink" : "bg-raised text-fog",
-                )}
-              >
-                {i + 1}
-              </span>
-              {t(line)}
-            </li>
-          ))}
-        </ol>
-        <div className="flex justify-end border-t border-seam pt-5">
-          <Button variant="primary" onClick={close} className="shrink-0 px-6">
-            {t("Got it")}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      <Demo act={act} />
+    </TipDialog>
   );
 }
 
-import { mountLazyOverlay } from "@/app/lazyOverlays";
 mountLazyOverlay("hide-channel-tip", HideChannelTip);

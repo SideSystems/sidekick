@@ -1,4 +1,5 @@
 import { platform, type Platform } from "@/lib/platform";
+import { FrameLoop } from "./frameLoop";
 import { skyBudget } from "./starSky";
 
 /**
@@ -192,49 +193,16 @@ export class LeafFall {
   private readonly glow = makeGlow();
   private readonly observer: ResizeObserver;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  private frameMs = leafBudget(platform, document.hasFocus());
+  private readonly frames = new FrameLoop(
+    (dt) => {
+      this.sim.step(dt);
+      this.draw();
+    },
+    (focused) => leafBudget(platform, focused),
+  );
   /** Canvas pixels per unit of the art. */
   private scale = 1;
-  private raf = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private last = 0;
   private stopped = false;
-
-  private onFocusChange = () => {
-    this.frameMs = leafBudget(platform, document.hasFocus());
-  };
-
-  private onVisibilityChange = () => {
-    if (this.stopped) return;
-    if (document.hidden) {
-      this.cancelScheduled();
-    } else {
-      this.last = performance.now();
-      this.schedule(0);
-    }
-  };
-
-  private cancelScheduled(): void {
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-  }
-
-  private schedule(waitMs: number): void {
-    if (this.stopped || document.hidden) return;
-    this.cancelScheduled();
-    if (waitMs > 4) {
-      this.timer = setTimeout(() => {
-        this.timer = null;
-        if (!this.stopped && !document.hidden) this.raf = requestAnimationFrame(this.loop);
-      }, waitMs);
-    } else {
-      this.raf = requestAnimationFrame(this.loop);
-    }
-  }
 
   /** `covered`: whether the page has scrolled over the picture; only the leaves in front of it are drawn then. */
   constructor(
@@ -259,11 +227,7 @@ export class LeafFall {
         if (this.layers[0]) this.observer.observe(this.layers[0].canvas);
         this.layout();
         if (this.reduce) return;
-        window.addEventListener("focus", this.onFocusChange);
-        window.addEventListener("blur", this.onFocusChange);
-        document.addEventListener("visibilitychange", this.onVisibilityChange);
-        this.last = performance.now();
-        if (!document.hidden) this.schedule(0);
+        this.frames.start();
       })
       // No leaves then; the picture stands on its own.
       .catch(() => undefined);
@@ -271,27 +235,9 @@ export class LeafFall {
 
   stop(): void {
     this.stopped = true;
-    this.cancelScheduled();
+    this.frames.stop();
     this.observer.disconnect();
-    window.removeEventListener("focus", this.onFocusChange);
-    window.removeEventListener("blur", this.onFocusChange);
-    document.removeEventListener("visibilitychange", this.onVisibilityChange);
   }
-
-  private loop = (now: number) => {
-    this.raf = 0;
-    if (this.stopped || document.hidden) return;
-    // 2 ms of slack, or a display running at just the wanted rate would lose every other frame.
-    const elapsed = now - this.last;
-    if (elapsed < this.frameMs - 2) {
-      this.schedule(this.frameMs - elapsed - 2);
-      return;
-    }
-    this.sim.step(Math.min(0.1, elapsed / 1000));
-    this.last = now;
-    this.draw();
-    this.schedule(Math.max(0, this.frameMs - 4));
-  };
 
   private layout(): void {
     const box = this.layers[0]?.canvas;

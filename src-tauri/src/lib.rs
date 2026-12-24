@@ -507,7 +507,7 @@ pub fn run() {
             native_player::commands::native_player_set_recording,
             kick::kick_request,
             shazam::recognize_song,
-            kick::fetch_master_playlist,
+            kick::playlist::fetch_master_playlist,
             twitch::twitch_device_start,
             twitch::twitch_device_poll,
             twitch::twitch_session,

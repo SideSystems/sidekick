@@ -3,8 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useSession } from "@/features/auth/session";
 import { leaveWindowFullscreen, windowKeptFullscreen } from "@/features/player/fullscreen";
-import { CHAT_INPUT_ID } from "@/features/chat/ChatInput";
+import { CHAT_INPUT_ID } from "@/features/chat/chatInputId";
 import { ownSlugQuery } from "@/features/channel/useOwnSlug";
+import { isTyping } from "@/lib/isTyping";
 import { slugOf } from "@/lib/slug";
 import { toggleBigPicture } from "@/features/bigpicture/bigPicture";
 import { updateSettings, useSettings } from "@/features/settings/settings";
@@ -30,10 +31,6 @@ const PAGES: Partial<Record<HotkeyId, string>> = {
   reels: "/reels",
   partners: "/partners",
 };
-
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-}
 
 /**
  * The app's shortcuts (hotkeys.ts, changed in Settings) and the fixed ones: Ctrl+Tab panels, Ctrl +/−/0 UI scale, Esc leaves immersive.

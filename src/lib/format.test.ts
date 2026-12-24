@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { formatAgo, formatDuration } from "./format";
+import { formatAgo, formatCountdown, formatDuration } from "./format";
 
 describe("formatDuration", () => {
   it("formats seconds as h:mm:ss or m:ss", () => {
     expect(formatDuration(38897)).toBe("10:48:17");
     expect(formatDuration(30)).toBe("0:30");
     expect(formatDuration(-5)).toBe("0:00");
+  });
+
+  it("pads what follows the hours, as a timeout's clock shows it", () => {
+    expect(formatDuration(425)).toBe("7:05");
+    expect(formatDuration(3729)).toBe("1:02:09");
+  });
+});
+
+describe("formatCountdown", () => {
+  it("counts minutes past an hour, as the poll and prediction countdowns do", () => {
+    expect([0, 65, 4500].map(formatCountdown)).toEqual(["0:00", "1:05", "75:00"]);
   });
 });
 

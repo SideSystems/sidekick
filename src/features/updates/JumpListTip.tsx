@@ -1,49 +1,31 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { create } from "zustand";
-import { z } from "zod";
 import { MessageSquare, MousePointer2, Volume2, X } from "lucide-react";
-import { Button } from "@/components/Button";
+import { mountLazyOverlay } from "@/app/lazyOverlays";
+import { DemoFace } from "@/features/wizard/DemoFace";
+import { TipDialog } from "@/features/wizard/TipDialog";
+import { createTip } from "@/features/wizard/tipStore";
+import { useActs } from "@/features/wizard/useActs";
 import { cn } from "@/lib/cn";
 import { platform } from "@/lib/platform";
-import { readPersisted, writePersisted } from "@/lib/persist";
 import { t } from "@/i18n";
 
 const STORAGE_KEY = "jump-list-tip";
-
-/** `alone`: played from Settings, Tips; it leads to nothing after it. */
-const useJumpListTip = create<{ open: boolean; preview: boolean; alone?: boolean }>(() => ({ open: false, preview: false }));
 
 /** Where the tip leads when it closes: the SideKick Partners announcement (which goes on to the others), or its preview. */
 function next(preview: boolean): void {
   void import("./PartnerWelcome").then((m) => (preview ? m.previewPartnerWelcome() : m.offerPartnerWelcome()));
 }
 
+const tip = createTip({
+  key: STORAGE_KEY,
+  next,
+  // Only Windows has that menu.
+  available: () => platform === "windows",
+});
+
 /** After the release notes of the update that brought the taskbar menu: how it works, once. Only Windows has that menu. */
-export async function offerJumpListTip(): Promise<void> {
-  if (platform !== "windows") return next(false);
-  const seen = await readPersisted(STORAGE_KEY, z.literal(true)).catch(() => true as const);
-  if (seen) return next(false);
-  useJumpListTip.setState({ open: true, preview: false, alone: false });
-}
-
-/** Opens the tip to see how it looks; remembers nothing. */
-export function previewJumpListTip(): void {
-  if (platform !== "windows") return next(true);
-  useJumpListTip.setState({ open: true, preview: true, alone: false });
-}
-
-/** Plays the tip again on its own, from Settings; remembers nothing. */
-export function playJumpListTip(): void {
-  useJumpListTip.setState({ open: true, preview: true, alone: true });
-}
-
-function close(): void {
-  const { preview, alone } = useJumpListTip.getState();
-  useJumpListTip.setState({ open: false });
-  if (!preview) void writePersisted(STORAGE_KEY, true).catch(() => undefined);
-  if (!alone) next(preview);
-}
+export const offerJumpListTip = tip.offer;
+export const previewJumpListTip = tip.preview;
+export const playJumpListTip = tip.play;
 
 /**
  * The demo's acts, in order, each held this long (ms): the pointer goes down to SideKick on the taskbar and right-clicks it, the
@@ -64,19 +46,6 @@ type Act = (typeof ACTS)[number][0];
 /** Which of the three steps under the demo each act belongs to. */
 const STEP: Record<Act, number> = { rest: 0, reach: 0, menu: 0, aim: 1, open: 2, hold: 2, reset: 2 };
 
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-/** The acts, one after another, round and round; with reduced motion it stays on the result. */
-function useActs(running: boolean): Act {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (!running || reducedMotion.matches) return;
-    const timer = setTimeout(() => setIndex((i) => (i + 1) % ACTS.length), ACTS[index]![1]);
-    return () => clearTimeout(timer);
-  }, [index, running]);
-  return reducedMotion.matches ? "hold" : ACTS[index]![0];
-}
-
 /** Made-up streamers: nova is on; orbit and kestrel are favorites, lumen and tundra were watched last. Orbit gets picked. */
 const NOVA = { name: "nova", from: "#53fc18", to: "#0e7a3a", initial: "N" };
 const ORBIT = { name: "orbit", from: "#9146ff", to: "#ff5ea8", initial: "O" };
@@ -94,17 +63,6 @@ const POINTER: Record<Act, { left: number; top: number }> = {
   hold: { left: 54, top: 18 },
   reset: { left: 30, top: 55 },
 };
-
-function Face({ from, to, initial, size = "size-5" }: { from: string; to: string; initial: string; size?: string }) {
-  return (
-    <span
-      className={cn("grid shrink-0 place-items-center rounded-full text-[0.5rem] font-bold text-white", size)}
-      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-    >
-      {initial}
-    </span>
-  );
-}
 
 /** A mouse seen from above with the pressed button lit. */
 function ClickMouse({ pressed }: { pressed: "left" | "right" | null }) {
@@ -144,7 +102,7 @@ function Row({ channel, lit }: { channel: typeof NOVA; lit?: boolean }) {
         lit && "bg-white/[0.08]",
       )}
     >
-      <Face {...channel} size="size-3" />
+      <DemoFace {...channel} size="size-3" />
       {channel.name}
     </span>
   );
@@ -178,7 +136,7 @@ function Demo({ act }: { act: Act }) {
                 p === ORBIT && "motion-safe:animate-[tab-in_260ms_var(--ease-out-quick),tab-land_700ms_260ms_ease-out]",
               )}
             >
-              <Face {...p} size="size-3" />
+              <DemoFace {...p} size="size-3" />
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
               {p === shown && <Volume2 className="size-2.5 shrink-0 text-signal" />}
             </span>
@@ -281,76 +239,21 @@ const STEPS = [
 
 /** The taskbar menu: SideKick's button right-clicked, a favorite picked, played in a small copy of the desktop, with the steps under it. */
 export function JumpListTip() {
-  const open = useJumpListTip((s) => s.open);
-  const act = useActs(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
+  const open = tip.useOpen();
+  const act = useActs(ACTS, open, "hold");
   if (!open) return null;
-  const step = STEP[act];
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      data-escape-layer
-      aria-label={t("Your channels on the taskbar")}
-      onClick={close}
-      className="fixed inset-0 z-[190] flex items-center justify-center bg-black/75 backdrop-blur-md motion-safe:animate-[fade-in_300ms_ease-out]"
+  return (
+    <TipDialog
+      eyebrow="New in SideKick"
+      title="Your channels on the taskbar"
+      text="Right-click SideKick on the Windows taskbar: your favorites and the channels you watched last are right there, with their avatars. Pick one and it opens in a new panel, even while you watch something else."
+      steps={STEPS}
+      step={STEP[act]}
+      onClose={tip.close}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="@container relative flex max-h-[94vh] w-[640px] max-w-[94vw] flex-col gap-5 overflow-y-auto rounded-3xl bg-graphite p-6 shadow-[0_40px_140px_-20px_color-mix(in_srgb,var(--color-signal)_25%,transparent),0_0_0_1px_rgb(255_255_255/0.06)] motion-safe:animate-[pop-in_420ms_var(--ease-out-quick)] @[560px]:p-8"
-      >
-        <div>
-          <p className="text-xs font-bold tracking-[0.3em] text-signal uppercase">{t("New in SideKick")}</p>
-          <h2 className="mt-1.5 font-display text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-paper">
-            {t("Your channels on the taskbar")}
-          </h2>
-          <p className="mt-2 max-w-[58ch] text-[0.875rem] leading-relaxed text-mist">
-            {t(
-              "Right-click SideKick on the Windows taskbar: your favorites and the channels you watched last are right there, with their avatars. Pick one and it opens in a new panel, even while you watch something else.",
-            )}
-          </p>
-        </div>
-        <Demo act={act} />
-        <ol className="grid gap-2 @[560px]:grid-cols-3">
-          {STEPS.map((line, i) => (
-            <li
-              key={line}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[0.8125rem] leading-snug ring-1 transition-[background-color,color,box-shadow] duration-300",
-                i === step ? "bg-signal-soft text-paper ring-signal/40" : "bg-raised/40 text-mist ring-white/[0.04]",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold transition-colors duration-300",
-                  i === step ? "bg-signal text-signal-ink" : "bg-raised text-fog",
-                )}
-              >
-                {i + 1}
-              </span>
-              {t(line)}
-            </li>
-          ))}
-        </ol>
-        <div className="flex justify-end border-t border-seam pt-5">
-          <Button variant="primary" onClick={close} className="shrink-0 px-6">
-            {t("Got it")}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      <Demo act={act} />
+    </TipDialog>
   );
 }
 
-import { mountLazyOverlay } from "@/app/lazyOverlays";
 mountLazyOverlay("jump-list-tip", JumpListTip);

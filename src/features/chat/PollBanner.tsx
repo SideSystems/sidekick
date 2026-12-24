@@ -4,6 +4,7 @@ import { Check } from "@/components/animate-ui/icons/check";
 import { ChevronUp } from "@/components/animate-ui/icons/chevron-up";
 import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
+import { formatCountdown } from "@/lib/format";
 import { describeError } from "@/kick/errors";
 import type { ChatPoll } from "@/kick/types";
 import { votePoll } from "@/kick/unofficial/poll";
@@ -19,10 +20,6 @@ const OPTION_EDGE_HOVER =
   "hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.22),inset_0_-3px_0_var(--color-seam-strong)] active:translate-y-0.5 active:shadow-[inset_0_0_0_1px_var(--color-seam-strong),inset_0_-1px_0_var(--color-seam-strong)]";
 const OPTION_EDGE_MINE =
   "shadow-[inset_0_0_0_1px_var(--color-signal-line),inset_0_-3px_0_color-mix(in_srgb,var(--color-signal)_35%,transparent)]";
-
-function clock(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
 
 /** The option that clearly won: most votes, no tie. */
 function winnerId(poll: ChatPoll): number | null {
@@ -102,7 +99,9 @@ function PollBannerActive({
         ) : (
           <span className="flex-1 font-semibold tracking-wide uppercase">{active ? t("Poll") : t("Poll ended")}</span>
         )}
-        {active && <span className="font-mono text-mist tabular">{clock(Math.max(0, Math.ceil((poll.endsAt - now) / 1000)))}</span>}
+        {active && (
+          <span className="font-mono text-mist tabular">{formatCountdown(Math.max(0, Math.ceil((poll.endsAt - now) / 1000)))}</span>
+        )}
         {!active && collapsed && <span className="text-fog">{t("Ended")}</span>}
         {active && moderation.can && !collapsed && (
           <button

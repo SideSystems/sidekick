@@ -133,6 +133,8 @@ export class MpvMedia implements MediaPlayer {
   /** The recording can't be played. The position stays where it was, for the next try. */
   private fail(): void {
     if (this.dead) return;
+    // After a refused command the file may play on, and nothing could stop it behind the error.
+    if (this.opened) this.send("set", { paused: true });
     this.stop();
     this.fire("error");
   }
@@ -177,6 +179,8 @@ export class MpvMedia implements MediaPlayer {
     this.settleTimer = undefined;
     const { state, target } = this;
     if (this.dead || target === null || !state || state.timePos === null || state.seeking === true) return;
+    // An end past the target is from before the seek.
+    if (state.eofReached === true && state.timePos > target + SEEK_ARRIVED_S) this.state = { ...state, eofReached: false };
     // Seeks are exact, and the time of a state may be a moment older than the rest of it.
     this.arrive(target);
   };
@@ -360,11 +364,7 @@ export class MpvMedia implements MediaPlayer {
 
   private sendQuality(): void {
     if (this.dead) return;
-    this.handle.send("set_quality", { preference: preferenceHeight(this.preference), audioOnlyHeight: null }).catch(() => {
-      // Refused: the other quality could not be loaded. The last one may play on, and nothing could stop it behind the error.
-      this.send("set", { paused: true });
-      this.fail();
-    });
+    this.handle.send("set_quality", { preference: preferenceHeight(this.preference), audioOnlyHeight: null }).catch(() => this.fail());
   }
 
   /** How the picture fills the player's box. */

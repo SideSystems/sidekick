@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isMainWindow } from "@/app/openInApp";
 import { engineKnownNow } from "./engineChoice";
-import { fallbackStart, MediaView } from "./MediaView";
+import { fallbackStart, lastSpot, MediaView } from "./MediaView";
 
 vi.mock("@/lib/platform", async (original) => ({ ...(await original<object>()), platform: "linux" }));
 vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), isMainWindow: vi.fn() }));
@@ -31,6 +31,20 @@ describe("fallbackStart", () => {
   it("goes on where mpv was, or starts where it should have", () => {
     expect(fallbackStart({ readyState: 0, currentTime: 0 }, 40)).toBe(40);
     expect(fallbackStart({ readyState: 1, currentTime: 90 }, 40)).toBe(90);
+  });
+});
+
+describe("lastSpot", () => {
+  it("is where it plays, also at 0", () => {
+    expect(lastSpot({ readyState: 1, currentTime: 90 }, 40)).toBe(90);
+    expect(lastSpot({ readyState: 4, currentTime: 0 }, 40)).toBe(0);
+  });
+
+  it("is where it was to start while it opens, or where a seek moved that", () => {
+    // A <video> says 0 then, mpv its start or the target.
+    expect(lastSpot({ readyState: 0, currentTime: 0 }, 40)).toBe(40);
+    expect(lastSpot({ readyState: 0, currentTime: 300 }, 40)).toBe(300);
+    expect(lastSpot(null, 40)).toBe(40);
   });
 });
 

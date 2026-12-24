@@ -427,6 +427,32 @@ describe("MpvMedia at the end", () => {
     expect(sent("set")).toEqual([{ paused: false }]);
   });
 
+  it.each([100, 980])("does not take the end from before a seek to %i for a new one when no other state comes", async (target) => {
+    const { media, events, report, sent } = await playing(999);
+    media.currentTime = target;
+    // mpv got to the end just before the command.
+    report({ timePos: 1000, eofReached: true, paused: true });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(events).toContain("seeked");
+    expect(events).not.toContain("error");
+    expect(events).not.toContain("ended");
+    expect(media.currentTime).toBe(target);
+    expect(sent("set")).toEqual([{ paused: false }]);
+  });
+
+  it("seeks back from the end while the next state is late", async () => {
+    const { media, events, report } = await playing(999);
+    report({ timePos: 1000, eofReached: true, paused: true });
+    events.length = 0;
+    media.currentTime = 100;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(events).toContain("seeked");
+    expect(events).not.toContain("error");
+    report({ timePos: 100, paused: true });
+    expect(media.currentTime).toBe(100);
+    expect(media.paused).toBe(true);
+  });
+
   it("ends when a seek goes to the end", async () => {
     const { media, events, report } = await playing();
     media.currentTime = 1000;
@@ -439,11 +465,13 @@ describe("MpvMedia at the end", () => {
 });
 
 describe("MpvMedia failing", () => {
-  it("fires error and keeps the last spot, sending nothing more", async () => {
+  it("fires error and keeps the last spot, sending nothing after a pause", async () => {
     const { media, handle, events, report } = await playing(77);
     handle.emit("failed");
     handle.emit("failed");
     expect(events).toEqual(["error"]);
+    expect(handle.sent).toEqual([["set", { paused: true }]]);
+    handle.sent.length = 0;
     report({ ...GAP, idleActive: true });
     media.setPreference(480);
     await media.play();
@@ -461,6 +489,16 @@ describe("MpvMedia failing", () => {
     media.setPreference(480);
     await settle();
     expect(events).toEqual(["error"]);
+    expect(sent("set")).toEqual([{ paused: true }]);
+  });
+
+  it("is quiet when a seek is refused while it opens", async () => {
+    const { media, events, sent } = create();
+    await settle();
+    FakeHandle.answers.seek = () => Promise.reject(new Error("no"));
+    media.currentTime = 500;
+    await settle();
+    expect(events).toContain("error");
     expect(sent("set")).toEqual([{ paused: true }]);
   });
 

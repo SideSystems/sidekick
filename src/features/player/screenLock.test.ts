@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { logToFile } from "@/lib/logger";
 import { keepScreenOn } from "./screenLock";
+
+vi.mock("@/lib/logger", () => ({ logToFile: vi.fn() }));
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -51,6 +54,41 @@ describe("keepScreenOn", () => {
     doc.dispatchEvent(new Event("visibilitychange"));
     await settle();
     expect(held()).toBe(0);
+  });
+
+  it("asks again at the next click or key when it is refused without one, and logs that once", async () => {
+    const refuse = () => Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+    request.mockImplementationOnce(refuse).mockImplementationOnce(refuse);
+    vi.mocked(logToFile).mockClear();
+    request.mockClear();
+    const stop = keepScreenOn();
+    await settle();
+    doc.dispatchEvent(new Event("pointerdown"));
+    await settle();
+    expect(held()).toBe(0);
+    doc.dispatchEvent(new Event("click"));
+    await settle();
+    expect(held()).toBe(1);
+    expect(logToFile).toHaveBeenCalledTimes(1);
+    // Granted: clicks are left alone.
+    doc.dispatchEvent(new Event("click"));
+    doc.dispatchEvent(new Event("keydown"));
+    expect(request).toHaveBeenCalledTimes(3);
+    stop();
+    expect(held()).toBe(0);
+  });
+
+  it("waits for no click once it is stopped, also when the refusal comes later", async () => {
+    const refuse = () => Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+    request.mockClear();
+    request.mockImplementationOnce(refuse).mockImplementationOnce(refuse);
+    const stop = keepScreenOn();
+    await settle();
+    stop();
+    keepScreenOn()();
+    await settle();
+    doc.dispatchEvent(new Event("click"));
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it("does without where there are no locks, or none is given", async () => {

@@ -20,7 +20,7 @@ import { retryPlayback } from "./retryPlayback";
 import { keepScreenOn } from "./screenLock";
 import type { Quality, QualityPreference } from "./hlsEngine";
 import { seekBy, type MediaPlayer } from "./mediaPlayer";
-import { MediaView, type MediaViewHandle } from "./MediaView";
+import { lastSpot, MediaView, type MediaViewHandle } from "./MediaView";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { BigPictureSong } from "@/features/bigpicture/BigPictureSong";
 import { useNowPlayingDemo } from "@/features/integrations/nowPlayingDemo";
@@ -122,9 +122,9 @@ export function VodPlayer({
   const [retrying, setRetrying] = useState(false);
   /** Where the source is opened. */
   const [start, setStart] = useState(() => startAt ?? (resumeKey ? resumePosition(resumeKey, leftLive) : 0));
-  /** A recording opened again goes on where it was. A `<video>` says 0 until it has got there. */
+  /** A recording opened again goes on where it was. */
   const goOn = () => {
-    if (resumeKey) setStart(media?.currentTime || start);
+    if (resumeKey) setStart(lastSpot(media, start));
   };
   const [openedSrc, setOpenedSrc] = useState(src);
   if (src !== openedSrc) {

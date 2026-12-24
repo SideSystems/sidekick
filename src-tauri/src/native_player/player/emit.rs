@@ -15,6 +15,8 @@ use crate::native_player::players::PlayerId;
 pub const STATE: &str = "native-player://state";
 pub const QUALITIES: &str = "native-player://qualities";
 pub const NEEDS_NEW_SOURCE: &str = "native-player://needs-new-source";
+/// An ad started or ended in the stream.
+pub const AD: &str = "native-player://ad";
 pub const ENDED: &str = "native-player://ended";
 /// Finite media could not be opened or played.
 pub const FAILED: &str = "native-player://failed";
@@ -63,6 +65,13 @@ fn addressed(owners: &Owners, mut payload: Value) -> Option<(String, Value)> {
 #[derive(Serialize)]
 pub(super) struct Whose {
     pub(super) player: PlayerId,
+}
+
+/// `native-player://ad`.
+#[derive(Serialize)]
+pub(super) struct Ad {
+    pub(super) player: PlayerId,
+    pub(super) playing: bool,
 }
 
 #[derive(Serialize)]

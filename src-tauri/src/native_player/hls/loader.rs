@@ -80,6 +80,8 @@ pub enum LoaderEvent {
     LiveEdge {
         pdt_ms: i64,
     },
+    /// Whether the live playlist has an ad stitched in (Twitch): of the first playlist, then when it changes.
+    Ad(bool),
     /// The broadcast is over (live playlist ended, or its master playlist is gone); the queue is
     /// closed after the last segment. A recording that runs out continues on live instead.
     Ended,
@@ -402,6 +404,11 @@ fn whole_packets(carry: &mut Vec<u8>, chunk: Bytes) -> Bytes {
     Bytes::from(std::mem::replace(carry, rest))
 }
 
+/// The event for a playlist with or without an ad, unless `reported` has it already.
+fn ad_change(reported: &mut Option<bool>, ad: bool) -> Option<LoaderEvent> {
+    (reported.replace(ad) != Some(ad)).then_some(LoaderEvent::Ad(ad))
+}
+
 /// What the segments' bytes are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Container {
@@ -488,6 +495,7 @@ struct Loader {
     cut_short: u32,
     live: MediaPlaylist,
     live_refresh_at: Instant,
+    ad_reported: Option<bool>,
     recording: Option<Recording>,
     planner: Planner,
     /// What is in the queue; `None` before the first segment.
@@ -581,6 +589,7 @@ impl Loader {
             cut_short: 0,
             live,
             live_refresh_at,
+            ad_reported: None,
             recording,
             planner: Planner::new(source, cfg.start, offset_s),
             container: None,
@@ -609,6 +618,9 @@ impl Loader {
                     }
                     Err(o) => return Err(o),
                 }
+            }
+            if let Some(event) = ad_change(&mut self.ad_reported, self.live.ad) {
+                self.sink.emit(event);
             }
             let step = match (self.planner.source(), &self.recording) {
                 (Source::Recording, Some(r)) => self.planner.next(&r.playlist, Some(&self.live)),
@@ -1017,6 +1029,15 @@ mod tests {
         assert!(can_skip_rest(Container::Ts, 1));
         assert!(!can_skip_rest(Container::Ts, MAX_CUT_SHORT + 1));
         assert!(!can_skip_rest(Container::Fmp4, 1));
+    }
+
+    #[test]
+    fn an_ad_is_reported_when_it_starts_and_ends() {
+        let mut reported = None;
+        let events: Vec<_> = [false, false, true, true, false].map(|ad| ad_change(&mut reported, ad)).into();
+        // The first playlist's too: a source loaded during an ad may have none.
+        let expected = [Some(LoaderEvent::Ad(false)), None, Some(LoaderEvent::Ad(true)), None, Some(LoaderEvent::Ad(false))];
+        assert_eq!(events, expected);
     }
 
     #[test]

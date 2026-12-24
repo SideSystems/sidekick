@@ -120,6 +120,7 @@ export class MpvEngine implements PlaybackEngine {
       if (this.snapshot.variant !== null) this.handlers.onLevelPlaying(this.snapshot.variant);
     });
     handle.on("needs-new-source", () => this.handlers.onNeedsNewSource());
+    handle.on("ad", ({ playing }) => this.handlers.onAd?.(playing));
     // The stream ended (offline): a fresh source either plays again or tells the player it's offline.
     handle.on("ended", () => this.handlers.onNeedsNewSource());
     handle.on("fatal", () => this.fail());

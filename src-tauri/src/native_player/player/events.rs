@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::emit::{emit, qualities, Qualities, Whose, ENDED, FAILED, NEEDS_NEW_SOURCE, QUALITIES, STATE};
+use super::emit::{emit, qualities, Ad, Qualities, Whose, AD, ENDED, FAILED, NEEDS_NEW_SOURCE, QUALITIES, STATE};
 use super::file::step_down;
 use super::state::{core_of, lock, LIVE, PLAYERS};
 use crate::native_player::file_source::FileNews;
@@ -132,6 +132,10 @@ fn handle_event(player: PlayerId, id: u64, event: LoaderEvent) {
             drop(all);
             refresh_state(player);
         }
+        LoaderEvent::Ad(playing) => {
+            drop(all);
+            emit(AD, Ad { player, playing });
+        }
         LoaderEvent::Ended => {
             drop(all);
             emit(ENDED, Whose { player });
@@ -154,7 +158,8 @@ pub fn is_discontinuity(prev: &SegmentInfo, next: &SegmentInfo) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::with_live;
+    use super::super::emit::AD;
+    use super::super::fixtures::{record_events, sent, with_live};
     use super::super::state::set_session;
     use super::*;
 
@@ -203,6 +208,19 @@ mod tests {
         assert_eq!(with_live(907, |l| l.timeline.wall_ms_at(101.0)), None);
         assert_eq!(with_live(907, |l| l.timeline.wall_ms_at(6.0)), Some(15_000));
         lock(&LIVE).remove(&907);
+    }
+
+    #[test]
+    fn an_ad_reaches_the_page() {
+        record_events();
+        set_session(925, 25);
+        handle_event(925, 24, LoaderEvent::Ad(true));
+        assert!(sent(925, AD).is_empty(), "an earlier session's");
+        handle_event(925, 25, LoaderEvent::Ad(true));
+        handle_event(925, 25, LoaderEvent::Ad(false));
+        let playing: Vec<_> = sent(925, AD).iter().map(|p| p["playing"].clone()).collect();
+        assert_eq!(playing, [true, false]);
+        lock(&LIVE).remove(&925);
     }
 
     #[test]

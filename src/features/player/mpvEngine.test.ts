@@ -110,6 +110,16 @@ describe("MpvEngine", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("reports an ad once per change", async () => {
+    const h = handlers();
+    const engine = new MpvEngine(h, { preference: "auto", lowLatency: false });
+    await vi.waitFor(() => expect(listeners.size).toBe(6));
+    emit(engine, "native-player://ad", { playing: true });
+    emit(engine, "native-player://state", state());
+    emit(engine, "native-player://ad", { playing: false });
+    expect(h.onAd.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("without autoplay pauses as soon as the open is made", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true, autoplay: false });
     engine.load("https://example.invalid/master.m3u8");
@@ -122,7 +132,7 @@ describe("MpvEngine", () => {
     it(`seekBy(-10) at live targets position − 10 s and stays rewound (${lowLatency ? "low latency" : "normal"})`, async () => {
       const offsetMs = lowLatency ? 4_500 : 9_000;
       const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency });
-      await vi.waitFor(() => expect(listeners.size).toBe(5));
+      await vi.waitFor(() => expect(listeners.size).toBe(6));
       // Live: the frame on screen is the live offset behind the playlist's end.
       const position = Date.now() - offsetMs;
       emit(engine, "native-player://state", state({ wallMs: position, liveEdgeMs: position + offsetMs }));
@@ -189,7 +199,7 @@ describe("MpvEngine", () => {
   it("ignores another player's events", async () => {
     const h = handlers();
     const engine = new MpvEngine(h, { preference: "auto", lowLatency: true });
-    await vi.waitFor(() => expect(listeners.size).toBe(5));
+    await vi.waitFor(() => expect(listeners.size).toBe(6));
     listeners.get("native-player://state")?.({ payload: state({ player: engine.player + 1 }) });
     listeners.get("native-player://fatal")?.({ payload: { player: engine.player + 1, message: "gone" } });
     expect(engine.position).toBeNull();
@@ -198,7 +208,7 @@ describe("MpvEngine", () => {
 
   it("sets volume on mpv's 0–100 scale and the picture's fit, and unlistens on destroy", async () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
-    await vi.waitFor(() => expect(listeners.size).toBe(5));
+    await vi.waitFor(() => expect(listeners.size).toBe(6));
     engine.setVolume(0.4, true);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("native_player_set", { player: engine.player, volume: 40, muted: true }));
     engine.setFit("zoom");

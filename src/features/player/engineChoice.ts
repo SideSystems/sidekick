@@ -6,16 +6,11 @@ export type EngineKind = "hls" | "mpv";
 export type VideoEngineSetting = "native" | "webkit";
 
 /**
- * Which engine plays a live stream in the main player: the native one (libmpv, Linux only) for Kick when it can run and the
- * setting allows it; hls.js in a `<video>` everywhere else (Twitch, Windows, no libmpv).
+ * Which engine plays a live stream in the main player: the native one (libmpv, Linux only) when it can run and the setting
+ * allows it; hls.js in a `<video>` everywhere else (Windows, macOS, no libmpv).
  */
-export function chooseEngine(o: {
-  platform: Platform;
-  isKick: boolean;
-  nativeAvailable: boolean;
-  setting: VideoEngineSetting;
-}): EngineKind {
-  return o.platform === "linux" && o.isKick && o.nativeAvailable && o.setting === "native" ? "mpv" : "hls";
+export function chooseEngine(o: { platform: Platform; nativeAvailable: boolean; setting: VideoEngineSetting }): EngineKind {
+  return o.platform === "linux" && o.nativeAvailable && o.setting === "native" ? "mpv" : "hls";
 }
 
 /** Which engine plays finite media: as for a live stream, with `native` for a source mpv may open. */
@@ -28,7 +23,7 @@ export function chooseMediaKind({
   nativeAvailable: boolean;
   setting: VideoEngineSetting;
 }): EngineKind {
-  return chooseEngine({ ...o, isKick: native });
+  return native ? chooseEngine(o) : "hls";
 }
 
 /**
@@ -70,15 +65,14 @@ export function markNativePlayerFailed(): void {
 }
 
 /**
- * The engine right away when it doesn't wait on the backend's (async) answer, else null. Off Linux, for Twitch or with the
- * setting on WebKit it is "hls" without asking anything. `many` as in `nativePlayerAvailable`.
+ * The engine right away when it doesn't wait on the backend's (async) answer, else null. Off Linux or with the setting on
+ * WebKit it is "hls" without asking anything. `many` as in `nativePlayerAvailable`.
  */
 export function engineKnownNow({
   many = false,
   ...o
 }: {
   platform: Platform;
-  isKick: boolean;
   setting: VideoEngineSetting;
   many?: boolean;
 }): EngineKind | null {

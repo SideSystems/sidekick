@@ -39,6 +39,8 @@ export interface NativeEvents {
   state: NativeStatePayload;
   qualities: { player: number; qualities: Quality[] };
   "needs-new-source": { player: number };
+  /** Whether an ad is stitched into the stream: once when it loads, then on every change. */
+  ad: { player: number; playing: boolean };
   ended: { player: number };
   /** The recording could not be opened or played. */
   failed: { player: number };

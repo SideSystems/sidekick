@@ -57,7 +57,7 @@ const RESYNC_AFTER_HIDDEN_S = 15;
 const REWIND_CHAT_S = 5;
 
 /**
- * Own player: hls.js on the stream's HLS ladder (up to source 1080p60), or on Linux for Kick the native player (libmpv drawn
+ * Own player: hls.js on the stream's HLS ladder (up to source 1080p60), or on Linux the native player (libmpv drawn
  * under the page, see `MpvEngine` and the "Video engine" setting). Volume, mute and quality preference persist in settings. As
  * the mini player (`mini`) it drops its controls; the mini player draws its own.
  */
@@ -88,7 +88,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     setContainer(element);
   }, []);
   // A native player that fails to start falls back to hls.js for the rest of the session.
-  const { kind: engineKind, giveUp } = useEngineKind(isKick);
+  const { kind: engineKind, giveUp } = useEngineKind();
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlaybackEngine | null>(null);
   // A drop that makes a multistream skips the glide for it (there is no <video> to glide into the tile).
@@ -177,11 +177,20 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     // Twitch has no low-latency parts: its playlist is played at the normal live offset.
     const options = { preference: useSettings.getState().quality, lowLatency: lowLatency && isKick };
     let created: PlaybackEngine;
+    const onAd = isKick
+      ? undefined
+      : twitchAdHandler(
+          parseChannelKey(slug).slug,
+          setAd,
+          (url) => created.load(url),
+          () => !disposed,
+        );
     if (engineKind === "mpv") {
       const handlers: EngineHandlers = {
         onQualities: setQualities,
         onLevelPlaying: setPlayingLevel,
         onNeedsNewSource: connection.reload,
+        onAd,
         onFatal: () => {
           if (!disposed) giveUp("session");
         },
@@ -192,12 +201,6 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
     } else {
       const video = hlsVideo;
       if (!video) return;
-      const onTwitchAd = twitchAdHandler(
-        parseChannelKey(slug).slug,
-        setAd,
-        (url) => created.load(url),
-        () => !disposed,
-      );
       created = new HlsEngine(
         video,
         {
@@ -207,7 +210,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
           },
           onLevelPlaying: setPlayingLevel,
           onNeedsNewSource: connection.reload,
-          onAd: isKick ? undefined : onTwitchAd,
+          onAd,
         },
         options,
       );

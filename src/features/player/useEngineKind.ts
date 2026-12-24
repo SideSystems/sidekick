@@ -18,25 +18,24 @@ export function openFailure(message: string): "player" | "source" {
  * `taken`: the engine taken over from another player, whatever would be chosen now.
  */
 export function useEngineKind(
-  isKick: boolean,
   many = false,
   taken: EngineKind | null = null,
 ): { kind: EngineKind | null; giveUp(scope: "player" | "session"): void } {
-  const [mayBeNative] = useState(() => isKick && mayHaveNativePlayers());
+  const [mayBeNative] = useState(mayHaveNativePlayers);
   const [kind, setKind] = useState<EngineKind | null>(
-    () => taken ?? engineKnownNow({ platform, isKick: mayBeNative, setting: useSettings.getState().videoEngine, many }),
+    () => taken ?? (mayBeNative ? engineKnownNow({ platform, setting: useSettings.getState().videoEngine, many }) : "hls"),
   );
   useEffect(() => {
     if (kind !== null) return;
     let cancelled = false;
     void nativePlayerAvailable(many).then((nativeAvailable) => {
       if (cancelled) return;
-      setKind(chooseEngine({ platform, isKick: mayBeNative, nativeAvailable, setting: useSettings.getState().videoEngine }));
+      setKind(chooseEngine({ platform, nativeAvailable, setting: useSettings.getState().videoEngine }));
     });
     return () => {
       cancelled = true;
     };
-  }, [kind, mayBeNative, many]);
+  }, [kind, many]);
   const giveUp = useCallback((scope: "player" | "session") => {
     if (scope === "session") markNativePlayerFailed();
     setKind("hls");

@@ -103,7 +103,7 @@ export function MultiPlayer({
     if (adoptedVideo.nextSibling !== ownVideoRef.current) ownVideoRef.current?.before(adoptedVideo);
     setVideo(adoptedVideo);
   }, [adoptedVideo]);
-  const { kind: engineKind, giveUp } = useEngineKind(isKick, true, adopted?.engine.kind);
+  const { kind: engineKind, giveUp } = useEngineKind(true, adopted?.engine.kind);
   // A native player taken over shows from the first moment: its picture only moves here.
   const [engine, setEngine] = useState<PlaybackEngine | null>(() => (adopted?.engine.kind === "mpv" ? adopted.engine : null));
   /** What was taken over is gone: another engine plays here since. */

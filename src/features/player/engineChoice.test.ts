@@ -5,12 +5,11 @@ import { chooseEngine, chooseMediaKind, reducerModeFor } from "./engineChoice";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe("chooseEngine", () => {
-  const base = { platform: "linux", isKick: true, nativeAvailable: true, setting: "native" } as const;
+  const base = { platform: "linux", nativeAvailable: true, setting: "native" } as const;
 
-  it("chooses mpv only on linux kick with native available and setting native", () => {
+  it("chooses mpv only on linux with native available and setting native", () => {
     expect(chooseEngine(base)).toBe("mpv");
     expect(chooseEngine({ ...base, platform: "windows" })).toBe("hls");
-    expect(chooseEngine({ ...base, isKick: false })).toBe("hls");
     expect(chooseEngine({ ...base, nativeAvailable: false })).toBe("hls");
     expect(chooseEngine({ ...base, setting: "webkit" })).toBe("hls");
   });
@@ -39,7 +38,7 @@ describe("reducerModeFor", () => {
 });
 
 describe("nativePlayerAvailable", () => {
-  const linux = { platform: "linux", isKick: true, setting: "native" } as const;
+  const linux = { platform: "linux", setting: "native" } as const;
   /** What the backend says to one player and to several beside each other. */
   let backend: { native_player_available: boolean; native_player_many: boolean };
 

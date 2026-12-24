@@ -67,9 +67,7 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
   // Which engine plays what mpv may open: read once (the setting applies to the next player); null while the backend is asked. Only
   // a window with a surface for them may have native players.
   const mayBeNative = native && mayHaveNativePlayers();
-  const [choice, setChoice] = useState<EngineKind | null>(() =>
-    engineKnownNow({ platform, isKick: true, setting: useSettings.getState().videoEngine }),
-  );
+  const [choice, setChoice] = useState<EngineKind | null>(() => engineKnownNow({ platform, setting: useSettings.getState().videoEngine }));
   const kind = mayBeNative ? choice : "hls";
   useEffect(() => {
     if (kind !== null) return;

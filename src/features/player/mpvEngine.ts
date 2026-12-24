@@ -222,6 +222,11 @@ export class MpvEngine implements PlaybackEngine {
     this.send("set", { paused: true });
   }
 
+  /** A frame is moving, not only wanted to. */
+  get playing(): boolean {
+    return playing(this.snapshot);
+  }
+
   get paused(): boolean {
     return this.snapshot.paused;
   }

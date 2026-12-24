@@ -15,7 +15,7 @@ import { setPlaying } from "./panelSound";
 import { useVideoHole } from "./videoHole";
 import { useEngineKind } from "./useEngineKind";
 import type { EngineHandlers, PlaybackEngine, Quality } from "./playbackEngine";
-import { holdUntilTilePlays, parkPlayer, registerNativePlayer, releaseHeldPlayer } from "./playerHandoff";
+import { parkPlayer, registerNativePlayer } from "./playerHandoff";
 import { useVideoFullscreen } from "./useVideoFullscreen";
 import { useIdleControls } from "./useIdleControls";
 import { LiveSource, type SourceConnection } from "./liveSource";
@@ -144,16 +144,15 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
   // Going on in a multistream tile: the video and engine are parked before React takes the player out of the page (a layout cleanup
   // runs while the elements are still in it, so the video never stops), and the engine's own cleanup then leaves them alone.
-  // The native player has no <video> a tile could take: it is held, still playing, until the tile's own video plays, then closed
-  // (see playerHandoff). Its hole closes with this box, so meanwhile it is heard, not seen: the tile shows its spinner there.
+  // The native player has no <video>: the tile gets the engine alone, and opens a hole of its own for it.
   const engineRef = useRef<PlaybackEngine | null>(null);
   const handedOn = useRef(false);
   useLayoutEffect(
     () => () => {
       const current = engineRef.current;
       if (!current) return;
-      const handed = current.kind === "mpv" ? holdUntilTilePlays(slug, current) : video !== null && parkPlayer(slug, current, video);
-      if (handed) handedOn.current = true;
+      const native = current.kind === "mpv";
+      if ((native || video) && parkPlayer(slug, current, native ? null : video)) handedOn.current = true;
     },
     [video, slug],
   );
@@ -180,8 +179,6 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
         },
         onRefused: () => giveUp("player"),
       };
-      // One still playing on for a multistream tile closes now, before this one opens: two streams would be heard.
-      releaseHeldPlayer();
       // Without autoplay the native player's first open starts paused.
       created = new MpvEngine(handlers, { ...options, autoplay });
     } else {

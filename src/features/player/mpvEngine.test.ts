@@ -222,6 +222,18 @@ describe("MpvEngine", () => {
   });
 });
 
+describe("MpvEngine changing hands", () => {
+  it("says whether a frame is moving: who takes it over missed its events", async () => {
+    const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
+    await vi.waitFor(() => expect(listeners.has("native-player://state")).toBe(true));
+    expect(engine.playing).toBe(false);
+    emit(engine, "native-player://state", state());
+    expect(engine.playing).toBe(true);
+    emit(engine, "native-player://state", state({ pausedForCache: true }));
+    expect(engine.playing).toBe(false);
+  });
+});
+
 describe("pictureHole", () => {
   it("shows mpv's picture at its level, but none in audio only mode", () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });

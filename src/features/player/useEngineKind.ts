@@ -15,12 +15,17 @@ export function openFailure(message: string): "player" | "source" {
 /**
  * Which engine plays a live stream: read once per stream load (the setting applies to the next one); null while the backend is
  * asked whether the native player can run (`many`: beside others, as a multistream's tiles). `giveUp` moves this player to hls.js, with `"session"` every later one too.
+ * `taken`: the engine taken over from another player, whatever would be chosen now.
  */
-export function useEngineKind(isKick: boolean, many = false): { kind: EngineKind | null; giveUp(scope: "player" | "session"): void } {
+export function useEngineKind(
+  isKick: boolean,
+  many = false,
+  taken: EngineKind | null = null,
+): { kind: EngineKind | null; giveUp(scope: "player" | "session"): void } {
   // Native players belong to the main window.
   const [mayBeNative] = useState(() => isKick && isMainWindow());
-  const [kind, setKind] = useState<EngineKind | null>(() =>
-    engineKnownNow({ platform, isKick: mayBeNative, setting: useSettings.getState().videoEngine, many }),
+  const [kind, setKind] = useState<EngineKind | null>(
+    () => taken ?? engineKnownNow({ platform, isKick: mayBeNative, setting: useSettings.getState().videoEngine, many }),
   );
   useEffect(() => {
     if (kind !== null) return;

@@ -3,16 +3,14 @@ import type { PlaybackEngine } from "./playbackEngine";
 /**
  * Hands the live player on without stopping it: a channel dropped onto the stream makes a multistream, and the stream that was
  * playing goes on in its tile instead of loading again. The leaving player parks its <video> (still playing, still in the page)
- * and its engine here; the tile for the same channel takes them over.
- *
- * The native player (mpv, Linux) has no <video> a tile could take: it is held instead, still playing, until the tile's own video
- * plays (or a timeout), and only then closed, so the sound goes on without a gap. Its picture is hidden meanwhile (see NativePlayer).
+ * and its engine here; the tile for the same channel takes them over. The native player (mpv, Linux) has no <video>, only its engine:
+ * it draws where the tile then tells it to.
  */
 
 /** A parked player nobody takes over is let go after this long. */
 const HOLD_MS = 5_000;
 
-type Parked = { key: string; engine: PlaybackEngine; video: HTMLVideoElement; timer: ReturnType<typeof setTimeout> };
+type Parked = { key: string; engine: PlaybackEngine; video: HTMLVideoElement | null; timer: ReturnType<typeof setTimeout> };
 
 let wanted: string | null = null;
 let parked: Parked | null = null;
@@ -37,19 +35,18 @@ export function requestHandoff(key: string): void {
 
 /**
  * Called by a leaving player before its elements leave the page: true when it was asked to go on in the multistream and has been
- * parked (the caller must then not destroy its engine).
+ * parked (the caller must then not destroy its engine). `video`: null for the native player.
  */
-export function parkPlayer(key: string, engine: PlaybackEngine, video: HTMLVideoElement): boolean {
-  // A native player can't go on in a tile: it is held instead (`holdUntilTilePlays`), so the request is left for that.
-  if (engine.kind === "mpv" || wanted !== key.toLowerCase()) return false;
+export function parkPlayer(key: string, engine: PlaybackEngine, video: HTMLVideoElement | null): boolean {
+  if (wanted !== key.toLowerCase()) return false;
   wanted = null;
   release();
-  parkingSpot().appendChild(video);
+  if (video) parkingSpot().appendChild(video);
   parked = { key: key.toLowerCase(), engine, video, timer: setTimeout(release, HOLD_MS) };
   return true;
 }
 
-type Adopted = { engine: PlaybackEngine; video: HTMLVideoElement };
+type Adopted = { engine: PlaybackEngine; video: HTMLVideoElement | null };
 /** What was taken last, given again for a moment: React's development mode runs a new component's setup twice. */
 let taken: { key: string; player: Adopted; at: number } | null = null;
 const RETAKE_MS = 1_000;
@@ -95,64 +92,8 @@ function release(): void {
   if (!parked) return;
   clearTimeout(parked.timer);
   parked.engine.destroy();
-  parked.video.remove();
+  parked.video?.remove();
   parked = null;
-}
-
-/** The tile's own video playing, by channel: what a held native player waits for. */
-const tileWaiters = new Map<string, Set<() => void>>();
-
-/** Called by a multistream tile when its own video plays: a native player held for it can close now. */
-export function markTilePlaying(key: string): void {
-  const waiting = tileWaiters.get(key.toLowerCase());
-  if (!waiting) return;
-  tileWaiters.delete(key.toLowerCase());
-  for (const resolve of waiting) resolve();
-}
-
-/** Resolves when the tile of this channel plays (`markTilePlaying`), or after `timeoutMs` whatever happened. */
-export function whenTilePlaying(key: string, timeoutMs = 8_000): Promise<void> {
-  const name = key.toLowerCase();
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      tileWaiters.get(name)?.delete(done);
-      if (tileWaiters.get(name)?.size === 0) tileWaiters.delete(name);
-      resolve();
-    };
-    const timer = setTimeout(done, timeoutMs);
-    const waiting = tileWaiters.get(name) ?? new Set();
-    waiting.add(done);
-    tileWaiters.set(name, waiting);
-  });
-}
-
-/** The native player held for a tile. One at most: the next one held, or a live player that opens, closes it. */
-let held: PlaybackEngine | null = null;
-
-/**
- * Called by a leaving native player (instead of `parkPlayer`): true when it was asked to go on in the multistream; it then keeps
- * playing until the tile of its channel plays, and is closed here (the caller must not destroy it).
- */
-export function holdUntilTilePlays(key: string, engine: PlaybackEngine): boolean {
-  if (wanted !== key.toLowerCase()) return false;
-  wanted = null;
-  releaseHeldPlayer();
-  held = engine;
-  void whenTilePlaying(key).then(() => {
-    // Closed already when another native player opened since.
-    if (held !== engine) return;
-    held = null;
-    engine.destroy();
-  });
-  return true;
-}
-
-/** Closes a held native player at once; called before a live player opens another, so that two streams are not heard. */
-export function releaseHeldPlayer(): void {
-  const engine = held;
-  held = null;
-  engine?.destroy();
 }
 
 /** Channels whose player plays in the native player right now (they hand over without a glide). */

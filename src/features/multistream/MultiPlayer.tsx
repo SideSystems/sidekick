@@ -14,7 +14,7 @@ import { MpvEngine, pictureHole } from "@/features/player/mpvEngine";
 import type { EngineHandlers, PlaybackEngine } from "@/features/player/playbackEngine";
 import { useEngineKind } from "@/features/player/useEngineKind";
 import { useVideoHole } from "@/features/player/videoHole";
-import { adoptPlayer, destroySoon, keepEngine, markTilePlaying } from "@/features/player/playerHandoff";
+import { adoptPlayer, destroySoon, keepEngine } from "@/features/player/playerHandoff";
 import { setMediaSound, useAudioEnhancer, useNativeAudioEnhancer } from "@/features/player/audioEnhancer";
 import { reducerModeFor } from "@/features/player/engineChoice";
 import { reportWatching } from "./multiWatch";
@@ -87,26 +87,27 @@ export function MultiPlayer({
   }, []);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   // The stream that was playing on the channel page goes on here, its video and engine taken over (see playerHandoff), instead of
-  // loading again. The tile's own <video> then stays empty and hidden.
+  // loading again. The tile's own <video> then stays empty and hidden. The native player has no video to take, only its engine.
   const [adopted] = useState(() => adoptPlayer(slug));
+  const adoptedVideo = adopted?.video ?? null;
   const ownVideoRef = useRef<HTMLVideoElement | null>(null);
   const ownVideo = useCallback(
     (element: HTMLVideoElement | null) => {
       ownVideoRef.current = element;
-      if (!adopted) setVideo(element);
+      if (!adoptedVideo) setVideo(element);
     },
-    [adopted],
+    [adoptedVideo],
   );
   useLayoutEffect(() => {
-    if (!adopted) return;
-    if (adopted.video.nextSibling !== ownVideoRef.current) ownVideoRef.current?.before(adopted.video);
-    setVideo(adopted.video);
-  }, [adopted]);
-  const chosen = useEngineKind(isKick, true);
-  const { giveUp } = chosen;
-  // One taken over goes on in its <video>.
-  const engineKind = adopted ? "hls" : chosen.kind;
-  const [engine, setEngine] = useState<PlaybackEngine | null>(null);
+    if (!adoptedVideo) return;
+    if (adoptedVideo.nextSibling !== ownVideoRef.current) ownVideoRef.current?.before(adoptedVideo);
+    setVideo(adoptedVideo);
+  }, [adoptedVideo]);
+  const { kind: engineKind, giveUp } = useEngineKind(isKick, true, adopted?.engine.kind);
+  // A native player taken over shows from the first moment: its picture only moves here.
+  const [engine, setEngine] = useState<PlaybackEngine | null>(() => (adopted?.engine.kind === "mpv" ? adopted.engine : null));
+  /** What was taken over is gone: another engine plays here since. */
+  const adoptedGone = useRef(false);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [paused, setPaused] = useState(true);
@@ -153,7 +154,13 @@ export function MultiPlayer({
   useEffect(() => {
     if (engineKind === null || (engineKind === "hls" && !hlsVideo)) return;
     let disposed = false;
-    const reuse = adopted && adopted.video === hlsVideo && adopted.engine.isLowLatency === (lowLatency && isKick) ? adopted.engine : null;
+    const taken = adoptedGone.current ? null : adopted;
+    const fits = taken?.engine.kind === engineKind && taken.video === hlsVideo && taken.engine.isLowLatency === (lowLatency && isKick);
+    const reuse = fits ? taken.engine : null;
+    if (taken && !reuse) {
+      adoptedGone.current = true;
+      destroySoon(taken.engine);
+    }
     // One taken over plays its stream already: nothing to load.
     const connection = liveSource.connect((url) => created.load(url), { playing: reuse !== null });
     connectionRef.current = connection;
@@ -272,16 +279,15 @@ export function MultiPlayer({
       setBuffering(false);
       setReconnecting(false);
       liveSource.played();
-      // The channel page's native player plays on until this tile plays (see playerHandoff).
-      markTilePlaying(slug);
     };
     const onPause = () => setPaused(true);
     const onWaiting = () => setBuffering(true);
     const offs = [engine.on("playing", onPlaying), engine.on("pause", onPause), engine.on("waiting", onWaiting)];
-    // A taken-over video is playing already: its "playing" came before anyone here listened.
-    if (video && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) onPlaying();
+    // One taken over is playing already: its "playing" came before anyone here listened.
+    if (engine instanceof MpvEngine ? engine.playing : video && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+      onPlaying();
     return () => offs.forEach((off) => off());
-  }, [engine, video, slug, liveSource]);
+  }, [engine, video, liveSource]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -309,13 +315,13 @@ export function MultiPlayer({
   const toggleFullscreenRef = useRef(toggleFullscreen);
   toggleFullscreenRef.current = toggleFullscreen;
   useLayoutEffect(() => {
-    if (!adopted) return;
-    adopted.video.className = cn("size-full", fitClass, (offline || audioOnly) && "invisible");
-    adopted.video.playsInline = true;
+    if (!adoptedVideo) return;
+    adoptedVideo.className = cn("size-full", fitClass, (offline || audioOnly) && "invisible");
+    adoptedVideo.playsInline = true;
     const onDoubleClick = () => toggleFullscreenRef.current();
-    adopted.video.addEventListener("dblclick", onDoubleClick);
-    return () => adopted.video.removeEventListener("dblclick", onDoubleClick);
-  }, [adopted, fitClass, offline, audioOnly]);
+    adoptedVideo.addEventListener("dblclick", onDoubleClick);
+    return () => adoptedVideo.removeEventListener("dblclick", onDoubleClick);
+  }, [adoptedVideo, fitClass, offline, audioOnly]);
 
   return (
     <div
@@ -333,7 +339,7 @@ export function MultiPlayer({
           ref={ownVideo}
           playsInline
           onDoubleClick={toggleFullscreen}
-          className={cn("size-full", fitClass, (offline || audioOnly) && "invisible", adopted && "hidden")}
+          className={cn("size-full", fitClass, (offline || audioOnly) && "invisible", adoptedVideo && "hidden")}
         />
       )}
       {audioOnly && !offline && (

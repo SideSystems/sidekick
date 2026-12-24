@@ -61,3 +61,14 @@ expected, not a failure.
 | "Open log folder" opens the file manager (Dolphin) | [ ] | [ ] |
 | Window size and position remembered after restart | [ ] | [ ] |
 | Settings, Player: choices take effect after "Restart" (both GPUs listed) | [ ] | [ ] |
+| Recording in mpv (Settings, Player: engine on Native; AppImage: mpv 0.37): a Kick recording plays, with no `<video>` in its player | [ ] | [ ] |
+| Recording in mpv: volume and mute, with the audio enhancer on and off | [ ] | [ ] |
+| Recording with the engine on WebKit: plays in a `<video>`; volume and mute follow the slider at every step, with the audio enhancer on and off | [ ] | [ ] |
+| Recording in mpv: seek by click, drag, arrow keys and ±10 s; the chat follows | [ ] | [ ] |
+| Recording in mpv: speed 0.5x to 2x | [ ] | [ ] |
+| Recording in mpv: quality switch while playing and while paused | [ ] | [ ] |
+| Recording in mpv: closed and opened again, it goes on at the saved second | [ ] | [ ] |
+| Recording in mpv: fullscreen, theatre mode, picture fit / zoom / fill | [ ] | [ ] |
+| Recording in mpv: the live mini player over it shows its own picture, and both keep playing | [ ] | [ ] |
+| Recording in mpv: reloading the window stops all sound | [ ] | [ ] |
+| Recording in mpv with `SIDEKICK_SUBSURFACE=0`: picture, controls and mini player as without it | [ ] | n/a |

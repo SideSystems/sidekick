@@ -1,0 +1,141 @@
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { isMainWindow } from "@/app/openInApp";
+import { useSettings } from "@/features/settings/settings";
+import { cn } from "@/lib/cn";
+import { platform } from "@/lib/platform";
+import { useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
+import { chooseMediaKind, engineKnownNow, markNativePlayerFailed, nativePlayerAvailable, type EngineKind } from "./engineChoice";
+import { loadHlsMedia } from "./hlsMedia";
+import type { MediaPlayer } from "./mediaPlayer";
+import { MpvMedia } from "./mpvMedia";
+import type { Quality, QualityPreference } from "./playbackEngine";
+import { useVideoFitClass } from "./PlayerControls";
+import { useVideoHole } from "./videoHole";
+
+export interface MediaViewProps {
+  src: string;
+  /** Seconds; read when `src` is opened. */
+  startAt: number;
+  /** Only for sources mpv may open in this stage. */
+  native: boolean;
+  /**
+   * The player's box, the one with the controls: mpv's picture lies behind it, and it is cut around the mini player. It needs
+   * `data-hole-path`. The view's own box when missing.
+   */
+  box?: HTMLElement | null;
+  /** What plays, again with every engine and every native source; null when it is gone. `video`: the `<video>`, if it is one. */
+  onMedia(media: MediaPlayer | null, video: HTMLVideoElement | null): void;
+  onQualities(list: Quality[]): void;
+  onLevel(level: number): void;
+  onFailed(): void;
+  onClick?(): void;
+  onDoubleClick?(): void;
+}
+
+export interface MediaViewHandle {
+  setPreference(p: QualityPreference): void;
+}
+
+/** Where hls.js goes on for a native player that broke. */
+export function fallbackStart(media: Pick<MediaPlayer, "currentTime" | "readyState">, startAt: number): number {
+  return media.readyState === 0 ? startAt : media.currentTime;
+}
+
+/** The picture of a recording or a clip: played by mpv where it can be, else by hls.js in a `<video>`. */
+export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaViewHandle> }) {
+  const { src, native, box, onClick, onDoubleClick } = props;
+  // Read when something is opened or happens: a change of these alone reopens nothing.
+  const latest = useRef(props);
+  latest.current = props;
+
+  // Which engine plays what mpv may open: read once (the setting applies to the next player); null while the backend is asked. Only
+  // the main window may have native players.
+  const mayBeNative = native && isMainWindow();
+  const [choice, setChoice] = useState<EngineKind | null>(() =>
+    engineKnownNow({ platform, isKick: true, setting: useSettings.getState().videoEngine }),
+  );
+  const kind = mayBeNative ? choice : "hls";
+  useEffect(() => {
+    if (kind !== null) return;
+    let cancelled = false;
+    void nativePlayerAvailable().then((nativeAvailable) => {
+      if (cancelled) return;
+      setChoice(chooseMediaKind({ platform, native: true, nativeAvailable, setting: useSettings.getState().videoEngine }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind]);
+
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  // The last <video> is still known for a moment when mpv takes over, which must not be opened twice for it.
+  const hlsVideo = kind === "hls" ? video : null;
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [mpv, setMpv] = useState<MpvMedia | null>(null);
+  const loaded = useRef<{ setPreference(p: QualityPreference): void } | null>(null);
+  useImperativeHandle(ref, () => ({ setPreference: (p) => loaded.current?.setPreference(p) }), []);
+  /** Where hls.js takes `src` over from mpv. */
+  const takeover = useRef<{ src: string; at: number; paused: boolean } | null>(null);
+
+  // Layout effects: the parent listens to the new player before it can fire anything.
+  useLayoutEffect(() => {
+    if (!hlsVideo) return;
+    latest.current.onMedia(hlsVideo, hlsVideo);
+    return () => latest.current.onMedia(null, null);
+  }, [hlsVideo]);
+
+  useLayoutEffect(() => {
+    const { startAt } = latest.current;
+    const callbacks = {
+      onQualities: (list: Quality[]) => latest.current.onQualities(list),
+      onLevel: (level: number) => latest.current.onLevel(level),
+    };
+    const onFailed = () => latest.current.onFailed();
+    if (kind === "mpv") {
+      const media = new MpvMedia({
+        src,
+        startAt,
+        preference: useSettings.getState().quality,
+        ...callbacks,
+        onFatal: () => {
+          markNativePlayerFailed();
+          takeover.current = { src, at: fallbackStart(media, startAt), paused: media.readyState > 0 && media.paused };
+          setChoice("hls");
+        },
+      });
+      media.addEventListener("error", onFailed);
+      loaded.current = media;
+      setMpv(media);
+      latest.current.onMedia(media, null);
+      return () => {
+        media.destroy();
+        loaded.current = null;
+        setMpv(null);
+        latest.current.onMedia(null, null);
+        latest.current.onQualities([]);
+      };
+    }
+    if (!hlsVideo) return;
+    const from = takeover.current?.src === src ? takeover.current : { at: startAt, paused: false };
+    const media = loadHlsMedia(hlsVideo, { src, startAt: from.at, autoplay: !from.paused, ...callbacks, onFailed });
+    loaded.current = media;
+    return () => {
+      media.destroy();
+      loaded.current = null;
+      // Opened again later, it starts where the parent says.
+      takeover.current = null;
+      latest.current.onQualities([]);
+    };
+  }, [kind, src, hlsVideo]);
+
+  useAudioEnhancer(hlsVideo);
+  useNativeAudioEnhancer(mpv);
+  const fitClass = useVideoFitClass();
+  const videoFit = useSettings((s) => s.videoFit);
+  useEffect(() => mpv?.setFit(videoFit), [mpv, videoFit]);
+  useVideoHole(box ?? slot, mpv ? { player: mpv.player, radius: 0, z: 0 } : null);
+
+  // mpv draws the picture under the page, behind this box.
+  if (kind !== "hls") return <div ref={setSlot} onClick={onClick} onDoubleClick={onDoubleClick} className="size-full" />;
+  return <video ref={setVideo} playsInline onClick={onClick} onDoubleClick={onDoubleClick} className={cn("size-full", fitClass)} />;
+}

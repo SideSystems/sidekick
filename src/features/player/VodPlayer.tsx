@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useAudioEnhancer } from "./audioEnhancer";
 import { hotkeyPressed } from "@/app/hotkeys";
 import { useUi } from "@/app/ui";
 import { playerVerticalNav, seekSeconds } from "@/features/bigpicture/playerNav";
-import Hls, { ErrorTypes, Events } from "hls.js";
 import { PictureInPicture2, RotateCcw, RotateCw } from "lucide-react";
 import { Clapperboard } from "@/components/animate-ui/icons/clapperboard";
 import { Maximize } from "@/components/animate-ui/icons/maximize";
@@ -17,7 +16,8 @@ import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { enterVideoFullscreen, exitVideoFullscreen } from "./fullscreen";
 import { resumePosition, savePosition } from "./resumePosition";
-import { pickLevel, type Quality, type QualityPreference } from "./hlsEngine";
+import type { Quality, QualityPreference } from "./hlsEngine";
+import { loadHlsMedia } from "./hlsMedia";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { BigPictureSong } from "@/features/bigpicture/BigPictureSong";
 import { useNowPlayingDemo } from "@/features/integrations/nowPlayingDemo";
@@ -38,15 +38,9 @@ import {
   type OwnVolume,
 } from "./PlayerControls";
 import { t } from "@/i18n";
-import { isMp4, vodLoaderConfig } from "./vodSource";
 
 const CONTROLS_IDLE_MS = 2_500;
 const SEEK_STEP_S = 10;
-
-function labelFor(height: number, frameRate: number | undefined): string {
-  const fps = frameRate ? Math.round(frameRate) : 0;
-  return fps > 30 ? `${height}p${fps}` : `${height}p`;
-}
 
 /**
  * Player for recordings and clips (HLS from Kick's VOD and clip hosts): seek
@@ -107,7 +101,7 @@ export function VodPlayer({
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   useEffect(() => onVideo?.(video), [video, onVideo]);
   useAudioEnhancer(video);
-  const [hls, setHls] = useState<Hls | null>(null);
+  const loaded = useRef<ReturnType<typeof loadHlsMedia> | null>(null);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [speed, setSpeed] = useState(1);
@@ -134,51 +128,17 @@ export function VodPlayer({
     setFailed(false);
     const start = startAt ?? (resumeKey ? resumePosition(resumeKey, leftLiveOnce) : 0);
     setResumedAt(startAt === undefined ? start : 0);
-    // A Twitch clip is a plain mp4. shortcut: one quality (the best), add a quality menu if anyone asks.
-    if (isMp4(src)) {
-      // Its CDN allows any origin: with CORS on, the audio enhancer can still hear it.
-      video.crossOrigin = "anonymous";
-      video.src = src;
-      if (start > 0) video.currentTime = start;
-      const onError = () => setFailed(true);
-      video.addEventListener("error", onError);
-      void video.play().catch(() => undefined);
-      return () => {
-        video.removeEventListener("error", onError);
-        video.removeAttribute("src");
-        video.load();
-      };
-    }
-    const instance = new Hls({
-      enableWorker: true,
-      maxBufferLength: 30,
-      backBufferLength: 60,
-      startLevel: -1,
-      ...(start > 0 && { startPosition: start }),
-      ...vodLoaderConfig(src),
+    const media = loadHlsMedia(video, {
+      src,
+      startAt: start,
+      onQualities: setQualities,
+      onLevel: setPlayingLevel,
+      onFailed: () => setFailed(true),
     });
-    let mediaRecoveries = 0;
-    instance.on(Events.MANIFEST_PARSED, (_event, data) => {
-      const list = data.levels
-        .map((level, index) => ({ level: index, height: level.height, label: labelFor(level.height, level.frameRate) }))
-        .filter((q) => q.height > 0)
-        .sort((a, b) => b.height - a.height);
-      setQualities(list);
-      instance.loadLevel = pickLevel(list, useSettings.getState().quality);
-      void video.play().catch(() => undefined);
-    });
-    instance.on(Events.LEVEL_SWITCHED, (_event, data) => setPlayingLevel(data.level));
-    instance.on(Events.ERROR, (_event, data) => {
-      if (!data.fatal) return;
-      if (data.type === ErrorTypes.MEDIA_ERROR && mediaRecoveries++ < 2) instance.recoverMediaError();
-      else setFailed(true);
-    });
-    instance.loadSource(src);
-    instance.attachMedia(video);
-    setHls(instance);
+    loaded.current = media;
     return () => {
-      instance.destroy();
-      setHls(null);
+      media.destroy();
+      loaded.current = null;
       setQualities([]);
     };
   }, [video, src, attempt, resumeKey, startAt, leftLiveOnce]);
@@ -268,12 +228,7 @@ export function VodPlayer({
     clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_IDLE_MS);
   };
-  const choose = useCallback(
-    (value: QualityPreference) => {
-      if (hls) hls.loadLevel = pickLevel(qualities, value);
-    },
-    [hls, qualities],
-  );
+  const choose = (value: QualityPreference) => loaded.current?.setPreference(value);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (playerVerticalNav(event, containerRef.current)) return;

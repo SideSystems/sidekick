@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { isMainWindow } from "@/app/openInApp";
+import { engineKnownNow } from "./engineChoice";
+import { fallbackStart, MediaView } from "./MediaView";
+
+vi.mock("@/lib/platform", async (original) => ({ ...(await original<object>()), platform: "linux" }));
+vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), isMainWindow: vi.fn() }));
+vi.mock("./engineChoice", async (original) => ({ ...(await original<object>()), engineKnownNow: vi.fn() }));
+
+const nothing = () => undefined;
+const markup = (native: boolean) =>
+  renderToStaticMarkup(
+    <MediaView
+      src="https://example.invalid/master.m3u8"
+      startAt={0}
+      native={native}
+      onMedia={nothing}
+      onQualities={nothing}
+      onLevel={nothing}
+      onFailed={nothing}
+    />,
+  );
+
+beforeEach(() => {
+  vi.mocked(isMainWindow).mockReturnValue(true);
+  vi.mocked(engineKnownNow).mockReturnValue("mpv");
+});
+
+describe("fallbackStart", () => {
+  it("goes on where mpv was, or starts where it should have", () => {
+    expect(fallbackStart({ readyState: 0, currentTime: 0 }, 40)).toBe(40);
+    expect(fallbackStart({ readyState: 1, currentTime: 90 }, 40)).toBe(90);
+  });
+});
+
+describe("MediaView", () => {
+  it("plays in a <video> what mpv may not open", () => {
+    expect(markup(false)).toContain("<video");
+  });
+
+  it("has no <video> when mpv plays", () => {
+    expect(markup(true)).not.toContain("<video");
+  });
+
+  it("has no <video> either while the backend is asked", () => {
+    vi.mocked(engineKnownNow).mockReturnValue(null);
+    expect(markup(true)).not.toContain("<video");
+  });
+
+  it("leaves the native player to the main window", () => {
+    vi.mocked(isMainWindow).mockReturnValue(false);
+    expect(markup(true)).toContain("<video");
+  });
+});

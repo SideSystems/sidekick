@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useSettings, type Settings } from "@/features/settings/settings";
 import { t } from "@/i18n";
 import { platform, type Platform } from "@/lib/platform";
-import type { MpvEngine, NativeAudioShape } from "./mpvEngine";
+import type { NativeAudioShape } from "./mpvEngine";
 
 /** How a stream's sound is shaped: bass and treble in dB, and how hard loud parts are pulled towards quiet ones (0–1). */
 export interface AudioValues {
@@ -334,7 +334,7 @@ const NATIVE_SEND_DELAY_MS = 150;
  * The enhancer for the native player (Linux, mpv: no `<video>` for Web Audio to wire): the settings become mpv's audio filters.
  * Off removes them, so unlike the Web Audio path it leaves the sound exactly as it was.
  */
-export function useNativeAudioEnhancer(engine: MpvEngine | null): void {
+export function useNativeAudioEnhancer(player: { setAudio(shape: NativeAudioShape | null): void } | null): void {
   const on = useSettings((s) => s.audioOn);
   const preset = useSettings((s) => s.audioPreset);
   const bass = useSettings((s) => s.audioBass);
@@ -344,19 +344,19 @@ export function useNativeAudioEnhancer(engine: MpvEngine | null): void {
 
   useEffect(() => {
     sent.current = null;
-  }, [engine]);
+  }, [player]);
 
   useEffect(() => {
-    if (!engine) return;
+    if (!player) return;
     const shape = on ? nativeAudioShape(audioValues(preset, { bass, treble, compression })) : null;
     const key = JSON.stringify(shape);
     if (key === sent.current) return;
-    // The first send for an engine (and turning it on or off) goes at once; only slider moves wait.
+    // The first send for a player (and turning it on or off) goes at once; only slider moves wait.
     const delay = sent.current === null || (sent.current === "null") !== (shape === null) ? 0 : NATIVE_SEND_DELAY_MS;
     const timer = setTimeout(() => {
       sent.current = key;
-      engine.setAudio(shape);
+      player.setAudio(shape);
     }, delay);
     return () => clearTimeout(timer);
-  }, [engine, on, preset, bass, treble, compression]);
+  }, [player, on, preset, bass, treble, compression]);
 }

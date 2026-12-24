@@ -18,6 +18,19 @@ export function chooseEngine(o: {
   return o.platform === "linux" && o.isKick && o.nativeAvailable && o.setting === "native" ? "mpv" : "hls";
 }
 
+/** Which engine plays finite media: as for a live stream, with `native` for a source mpv may open. */
+export function chooseMediaKind({
+  native,
+  ...o
+}: {
+  platform: Platform;
+  native: boolean;
+  nativeAvailable: boolean;
+  setting: VideoEngineSetting;
+}): EngineKind {
+  return chooseEngine({ ...o, isKick: native });
+}
+
 /**
  * How the latency reducer steers each engine. hls.js on Linux/macOS only skips (rate stays 1×): each `playbackRate` write is a flushing
  * MSE seek in WebKit's media stack. mpv changes its speed without a flush, so it catches up continuously like WebView2 does.

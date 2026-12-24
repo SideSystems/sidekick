@@ -15,10 +15,12 @@ export function useVideoFullscreen(container: () => HTMLElement | null) {
       sync();
       let disposed = false;
       let stopResize: (() => void) | undefined;
-      void win.onResized(() => sync()).then((stop) => {
-        if (disposed) void stop();
-        else stopResize = stop;
-      });
+      void win
+        .onResized(() => sync())
+        .then((stop) => {
+          if (disposed) void stop();
+          else stopResize = stop;
+        });
       return () => {
         disposed = true;
         stopResize?.();

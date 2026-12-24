@@ -110,6 +110,16 @@ mod tests {
         assert!(include_str!("surface.rs").contains("area.set_direction(gtk::TextDirection::Ltr)"));
     }
 
+    /// One GL area makes GTK draw the whole window with OpenGL, which "Graphics acceleration: off" promises not to do.
+    #[test]
+    fn no_gl_area_without_graphics_acceleration() {
+        let source = include_str!("surface.rs");
+        let body = source.split("    fn add_area() {").nth(1).unwrap().split("\n    }").next().unwrap();
+        let guard = body.find("if !crate::browser::active_acceleration()").expect("add_area must check the setting");
+        assert!(guard < body.find("gtk::GLArea::new()").unwrap(), "the check must come before the area is made");
+        assert_eq!(source.matches("GLArea::new()").count(), 1, "every GL area must come from add_area");
+    }
+
     #[test]
     fn native_player_shutdown_is_idempotent_without_surface() {
         super::shutdown();

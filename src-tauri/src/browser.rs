@@ -61,6 +61,12 @@ pub(crate) fn active_decode() -> VideoDecode {
     *ACTIVE.get_or_init(VideoDecode::default)
 }
 
+/// Whether this run may draw with the GPU (the "Graphics acceleration" setting it started with).
+#[cfg(target_os = "linux")]
+pub(crate) fn active_acceleration() -> bool {
+    *ACTIVE_ACCELERATION.get_or_init(|| true)
+}
+
 /// The graphics adapters the system lists, read once at startup.
 static GPUS: OnceLock<Vec<String>> = OnceLock::new();
 

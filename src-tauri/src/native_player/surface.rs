@@ -984,7 +984,15 @@ mod imp {
     /// Builds a GL area as the overlay's lowest child, under the WebView, for the next player (`place_area` puts it at its
     /// box). Showing it (now, if the window is up) realizes it, which creates the core with its render context. Main thread,
     /// with no borrow of the surface held and no spare screen.
+    ///
+    /// With graphics acceleration off there is no area, so no native player here and the page plays with hls.js: from the
+    /// first GL area on, GTK draws the whole window with OpenGL, hidden area or not. That is what the setting is turned off
+    /// to avoid (black, flickering window on X11 with an Intel HD 520, issue #36).
     fn add_area() {
+        if !crate::browser::active_acceleration() {
+            log::info!("native player: no GL area, graphics acceleration is off");
+            return;
+        }
         let area = gtk::GLArea::new();
         area.set_auto_render(false);
         area.set_has_alpha(true);
@@ -1127,6 +1135,13 @@ mod imp {
             .ok_or("the video surface is not installed")?;
         match spare_area {
             None if backend() == Backend::GlArea => {
+                if !crate::browser::active_acceleration() {
+                    // For good, unlike a hidden window. The page may still think it can play here (the subsurface failed with
+                    // nothing open), and the player being opened only goes to hls.js on a fatal event.
+                    let e = "no renderer while graphics acceleration is off".to_string();
+                    fail(e.clone());
+                    return Err(e);
+                }
                 // Realizing the new area creates the core on it (`on_realize` → here again).
                 add_area();
                 if has_spare_core() {

@@ -66,7 +66,7 @@ pub fn ca_file() -> Option<&'static str> {
 }
 
 /// What mpv must know before it loads a file: properties, since `loadfile`'s options argument moved in mpv 0.38.
-/// [`live_properties`] takes back what a live stream can't have.
+/// [`live_properties`] takes all of it back.
 pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str, String)> {
     let mut list = vec![
         ("rebase-start-time", "yes".into()),
@@ -74,6 +74,11 @@ pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str
         ("hr-seek", "yes".into()),
         ("user-agent", crate::kick::USER_AGENT.into()),
         ("tls-verify", "yes".into()),
+        // Only lavf reads the playlist. Where it gives up, mpv would play the segments as files of their own, without the
+        // whitelist below.
+        ("demuxer", "lavf".into()),
+        // No full guarantee: a redirect from https to http is followed all the same, and no option of mpv's stops that.
+        // Accepted, since only Kick's CDN could send one.
         ("demuxer-lavf-o", "protocol_whitelist=[https,tls,tcp,crypto]".into()),
     ];
     if let Some(path) = ca_file {
@@ -82,11 +87,18 @@ pub fn file_properties(start_s: f64, ca_file: Option<&str>) -> Vec<(&'static str
     list
 }
 
-/// What a live stream needs: the core may have played a file before.
+/// What a live stream needs, as the core may have played a file before: each of [`file_properties`]' values as a new core
+/// has it (`mpv_options`, else mpv's default).
 pub fn live_properties() -> Vec<(&'static str, String)> {
     vec![
         ("rebase-start-time", "no".into()),
         ("start", "none".into()),
+        ("hr-seek", "default".into()),
+        ("user-agent", "libmpv".into()),
+        // mpv 0.37's default is "no"; the loader does the live requests, so nothing depends on it.
+        ("tls-verify", "yes".into()),
+        ("tls-ca-file", String::new()),
+        ("demuxer", String::new()),
         ("demuxer-lavf-o", String::new()),
     ]
 }
@@ -228,22 +240,21 @@ mod tests {
         let value = |list: &[(&str, String)], name: &str| list.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone());
         let file = file_properties(812.4, Some("/etc/ssl/ca-bundle.pem"));
         let live = live_properties();
-        for (name, of_file, of_live) in [
+        let expected = [
             ("rebase-start-time", "yes", "no"),
             ("start", "812.4", "none"),
+            ("hr-seek", "yes", "default"),
+            ("user-agent", crate::kick::USER_AGENT, "libmpv"),
+            ("tls-verify", "yes", "yes"),
+            ("tls-ca-file", "/etc/ssl/ca-bundle.pem", ""),
+            ("demuxer", "lavf", ""),
             ("demuxer-lavf-o", "protocol_whitelist=[https,tls,tcp,crypto]", ""),
-        ] {
-            assert_eq!(value(&file, name).as_deref(), Some(of_file));
-            assert_eq!(value(&live, name).as_deref(), Some(of_live));
+        ];
+        for (name, of_file, of_live) in expected {
+            assert_eq!(value(&file, name).as_deref(), Some(of_file), "{name}");
+            assert_eq!(value(&live, name).as_deref(), Some(of_live), "{name}");
         }
-        for (name, expected) in [
-            ("hr-seek", "yes"),
-            ("user-agent", crate::kick::USER_AGENT),
-            ("tls-verify", "yes"),
-            ("tls-ca-file", "/etc/ssl/ca-bundle.pem"),
-        ] {
-            assert_eq!(value(&file, name).as_deref(), Some(expected));
-        }
+        assert_eq!((file.len(), live.len()), (expected.len(), expected.len()), "a key this test does not know");
         assert_eq!(value(&file_properties(0.0, None), "tls-ca-file"), None);
     }
 

@@ -35,6 +35,8 @@ pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
 
 /// `mpv_end_file_reason`: the file could not be opened or played.
 pub const MPV_END_FILE_REASON_ERROR: c_int = 4;
+/// The file was a playlist: mpv goes on with its entries, as files of their own.
+pub const MPV_END_FILE_REASON_REDIRECT: c_int = 5;
 
 pub const MPV_RENDER_PARAM_INVALID: c_int = 0;
 pub const MPV_RENDER_PARAM_API_TYPE: c_int = 1;

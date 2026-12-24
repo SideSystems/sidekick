@@ -142,6 +142,7 @@ unsafe extern "C" fn close_fn(cookie: *mut c_void) {
 mod tests {
     use super::*;
     use crate::browser::VideoDecode;
+    use crate::native_player::file_source::{file_properties, live_properties};
     use crate::native_player::mpv::{mpv_options, MpvState};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
@@ -194,6 +195,10 @@ mod tests {
         options.push(("ao", "null"));
         let session = MpvSession::with_options(&options).expect("mpv session");
         register(&session).expect("protocol registered");
+        // A core that played a recording before.
+        for (name, value) in file_properties(20.0, None).into_iter().chain(live_properties()) {
+            session.set(name, &value).unwrap();
+        }
 
         let queue = ByteQueue::new(1 << 20);
         open_session(1, queue.clone());

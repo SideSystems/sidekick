@@ -551,8 +551,14 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
             ffi::MPV_EVENT_END_FILE if !event.data.is_null() => {
                 // SAFETY: an end-file event carries an mpv_event_end_file.
                 let end = unsafe { &*(event.data as *const mpv_event_end_file) };
-                if end.reason == ffi::MPV_END_FILE_REASON_ERROR {
-                    log::warn!("mpv: file failed: {}", error_string(lib, end.error));
+                let failure = match end.reason {
+                    ffi::MPV_END_FILE_REASON_ERROR => Some(error_string(lib, end.error)),
+                    // Nobody loads such a list, and its entries would report to nobody.
+                    ffi::MPV_END_FILE_REASON_REDIRECT => Some("read as a list of files".into()),
+                    _ => None,
+                };
+                if let Some(failure) = failure {
+                    log::warn!("mpv: file failed: {failure}");
                     shared.tell(&shared.on_failed, end.playlist_entry_id);
                 }
             }

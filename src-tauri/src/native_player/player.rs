@@ -1437,6 +1437,58 @@ mod tests {
     }
 
     #[test]
+    fn a_live_stream_gets_the_core_as_it_was_before_the_file() {
+        if super::super::ffi::libmpv().is_none() {
+            eprintln!("skipped: no system libmpv");
+            return;
+        }
+        let core = silent_core();
+        let live = file_source::live_properties();
+        // mpv's own default for tls-verify depends on its version.
+        let values = || -> Vec<_> {
+            live.iter().filter(|(name, _)| *name != "tls-verify").map(|(name, _)| (*name, core.get(name))).collect()
+        };
+        let fresh = values();
+        for (name, value) in file_source::file_properties(20.0, Some("/etc/ssl/ca-bundle.pem")) {
+            core.set(name, &value).unwrap();
+        }
+        assert!(values().iter().zip(&fresh).all(|(file, fresh)| file != fresh), "{:?}", values());
+        for (name, value) in &live {
+            core.set(name, value).unwrap();
+        }
+        assert_eq!(values(), fresh);
+    }
+
+    #[test]
+    fn a_playlist_that_cannot_be_read_fails() {
+        if super::super::ffi::libmpv().is_none() {
+            eprintln!("skipped: no system libmpv");
+            return;
+        }
+        record_events();
+        let core = silent_core();
+        attach(&core, 918);
+        // Its segments are not https, so lavf gives up; mpv's own playlist reader would then play them one by one.
+        let path = std::env::temp_dir().join(format!("sidekick-{}.m3u8", std::process::id()));
+        let segments = "#EXTINF:2,\nmissing-1.ts\n#EXTINF:2,\nmissing-2.ts\n";
+        std::fs::write(&path, format!("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n{segments}#EXT-X-ENDLIST\n")).unwrap();
+        for (name, value) in file_source::file_properties(0.0, None) {
+            core.set(name, &value).unwrap();
+        }
+        core.load(path.to_str().unwrap(), file_session(918, None)).unwrap();
+        wait_for(5, &|| sent(918, FAILED).len() == 1);
+        assert_eq!(core.get("playlist/count").as_deref(), Some("1"), "mpv took the segments for files");
+
+        // Should mpv read it as a list of files after all, that is a failure too.
+        core.set("demuxer", "").unwrap();
+        core.load(path.to_str().unwrap(), file_session(918, None)).unwrap();
+        wait_for(5, &|| sent(918, FAILED).len() == 2);
+        core.shutdown();
+        lock(&LIVE).remove(&918);
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
     #[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
     fn opens_a_real_recording() {
         let raw = std::env::var("SIDEKICK_TEST_RECORDING").expect("SIDEKICK_TEST_RECORDING");

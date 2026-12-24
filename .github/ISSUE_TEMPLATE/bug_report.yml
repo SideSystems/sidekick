@@ -43,5 +43,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Settings → Advanced → Logs & diagnostics → Copy report. Tokens are already masked.
+      description: >-
+        Settings → Advanced → Logs & diagnostics. If you can repeat the problem, turn on Detailed logging, restart, repeat it, then
+        Copy report. Tokens are already masked.
       render: text

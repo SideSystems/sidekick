@@ -4,6 +4,11 @@ export const texts: Readonly<Record<string, string>> = {
   "Report copied. Paste it into your message.": "Hlášení zkopírováno. Vlož ho do své zprávy.",
   "Report saved as diagnostics.txt in the log folder.": "Hlášení uloženo jako diagnostics.txt ve složce s logy.",
   "Save report as file": "Uložit hlášení do souboru",
+  "Detailed logging": "Podrobné logování",
+  "Records more about the player, graphics and performance. Turn it on, restart, repeat the problem and send the report. Then turn it off again.":
+    "Zaznamenává víc o přehrávači, grafice a výkonu. Zapni ho, restartuj aplikaci, zopakuj problém a pošli hlášení. Pak ho zase vypni.",
+  "Restart the app to record everything.": "Restartuj aplikaci, aby se zaznamenávalo všechno.",
+  "Restart the app to stop recording the details.": "Restartuj aplikaci, aby se podrobnosti přestaly zaznamenávat.",
   "Clear browser cache": "Vyčistit cache prohlížeče",
   "Confirm cache reset & restart": "Potvrdit vyčištění cache a restart",
   "Clearing browser cache and restarting…": "Čistím cache prohlížeče a restartuji…",

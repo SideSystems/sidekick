@@ -38,6 +38,7 @@ import { closeSettings, openSettings, useSettingsDialog, useUi } from "@/app/ui"
 import { TEXT_SCALES, UI_SCALES } from "@/app/appearance";
 import { AppCredentialsForm } from "@/features/auth/AppCredentialsForm";
 import { CopyField } from "@/features/auth/CopyField";
+import { DetailedLogSetting } from "@/features/diagnostics/DetailedLogSetting";
 import { DiagnosticsActions } from "@/features/diagnostics/DiagnosticsActions";
 import { cancelSignIn, clearAppCredentials, signIn, signOut, useSession } from "@/features/auth/session";
 import { useFinishSigningInHint, useKickSessionPossible, noFollowsOnLinuxHint, useKickSession } from "@/features/auth/kickSession";
@@ -595,7 +596,7 @@ const KEYWORDS: Record<string, string> = {
   "kick-account": "sign in sign out follows sync login",
   "partner-card": "partner sidekick partner streamer badge apply application spotify discord lanyard music approve",
   "kick-app": "developer app client id secret credentials",
-  logs: "diagnostics log errors report copy",
+  logs: "diagnostics log errors report copy detailed verbose debug",
   "about-sidekick": "version update integrations how it connects",
 };
 
@@ -1328,6 +1329,7 @@ function DiagnosticsSection() {
       <p className="text-xs text-fog">
         {t("The app keeps a log of errors and events (tokens are masked). If something breaks, send the report to the developer.")}
       </p>
+      <DetailedLogSetting />
       <DiagnosticsActions />
     </Section>
   );

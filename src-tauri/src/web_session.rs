@@ -12,8 +12,12 @@
 //!   it's handed back is a kick.com page window (subscribe/gift): an InPrivate
 //!   window showing kick.com itself, with no IPC, as if signed in there.
 
+#[cfg(any(not(target_os = "linux"), test))]
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(any(not(target_os = "linux"), test))]
+use std::path::Path;
+#[cfg(not(target_os = "linux"))]
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 #[cfg(not(target_os = "linux"))]
@@ -181,10 +185,12 @@ static POPUP_COUNTER: AtomicU32 = AtomicU32::new(0);
 static LOGIN_PROFILE_COUNTER: AtomicU32 = AtomicU32::new(0);
 /// Per-attempt WebView2 profiles for `kick-login` (and its popups), kept out of the main `EBWebView` folder so stale
 /// browser cache, HSTS or shared InPrivate sessions from other windows cannot break sign-in.
+#[cfg(any(not(target_os = "linux"), test))]
 const LOGIN_PROFILES_DIR: &str = "login-profiles";
 
 /// Removes leftover sign-in profiles from a previous run that crashed or was killed mid-login.
 /// Call on startup before any windows are built.
+#[cfg(any(not(target_os = "linux"), test))]
 pub fn remove_stale_login_profiles(local_data_dir: &Path) {
     let dir = local_data_dir.join(LOGIN_PROFILES_DIR);
     if !dir.exists() {

@@ -56,10 +56,16 @@ function Label({ label, hint }: { label: string; hint?: string }) {
 
 export function Toggle({ setting, label, hint }: { setting: BooleanSetting; label: string; hint?: string }) {
   const value = useSettings((s) => s[setting]);
+  return <SwitchRow label={label} hint={hint} checked={value} onChange={(on) => updateSettings({ [setting]: on })} />;
+}
+
+/** A switch with its name, for a value kept anywhere. */
+export function SwitchRow(props: { label: string; hint?: string; checked: boolean; onChange(checked: boolean): void }) {
+  const { label, hint, checked, onChange } = props;
   return (
     <label className="flex items-center @max-2xl:flex-wrap justify-between gap-x-4 gap-y-2 text-[0.8125rem] text-mist">
       <Label label={label} hint={hint} />
-      <Switch checked={value} onChange={(checked) => updateSettings({ [setting]: checked })} />
+      <Switch checked={checked} onChange={onChange} />
     </label>
   );
 }

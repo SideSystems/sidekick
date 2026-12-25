@@ -6,6 +6,7 @@ mod browser;
 mod cache_reset;
 mod clip_download;
 mod emote_cache;
+mod detailed_log;
 mod diagnostics;
 #[cfg(windows)]
 mod fullscreen_fix;
@@ -22,6 +23,7 @@ mod native_player;
 mod jump_list;
 mod open_in_app;
 mod page_title;
+mod page_watch;
 mod pip;
 mod blerp;
 mod popout;
@@ -32,6 +34,9 @@ mod secrets;
 mod service_status;
 mod shazam;
 mod partners;
+#[cfg(target_os = "linux")]
+mod stderr_log;
+mod system_info;
 mod telemetry;
 mod twitch;
 mod twitch_web;
@@ -417,18 +422,30 @@ pub fn run() {
         // A page that (re)loads starts with no sockets and no native player; the ones its previous page opened are closed.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
+                if is_app_url(payload.url()) {
+                    page_watch::started(webview);
+                }
                 realtime_socket::close_for_webview(&webview.state::<realtime_socket::RealtimeSockets>(), webview.label());
                 #[cfg(target_os = "linux")]
                 native_player::stop_for_dead_page(webview.label());
             }
         })
         .setup(|app| {
+            detailed_log::init(app.handle());
+            // First, so a report that starts with this run has everything below.
+            diagnostics::log_startup(app.handle());
+            #[cfg(target_os = "linux")]
+            if detailed_log::at_start() {
+                if let Err(e) = stderr_log::start() {
+                    log::warn!("could not record stderr: {e}");
+                }
+            }
             // Decides the video backend here, on the main thread: the first main window may be built on another one.
             #[cfg(target_os = "linux")]
             let _ = native_player::backend::wants_transparent_window();
-            diagnostics::log_startup(app.handle());
             log::info!("native player: libmpv {}", if native_player::libmpv_loaded() { "available" } else { "unavailable" });
             browser::init(app.handle());
+            diagnostics::log_system(app.handle());
             // After `browser::init`: on Linux it sets the environment WebKit reads when it is first used.
             let clear_browser_data = cache_reset::take_pending(app.handle());
             #[cfg(windows)]
@@ -615,12 +632,19 @@ pub fn run() {
             updater::update_install,
             updater::nightly_install,
             diagnostics::perf_log_enabled,
+            page_watch::page_stage,
+            detailed_log::detailed_log_status,
+            detailed_log::detailed_log_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building SideKick")
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
                 native_player::shutdown();
+                // A run without this line crashed or was killed.
+                log::info!("SideKick stopped");
+                #[cfg(target_os = "linux")]
+                stderr_log::stop();
             }
         });
 }

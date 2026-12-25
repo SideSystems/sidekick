@@ -191,7 +191,7 @@ fn read_nvidia_device_ids() -> Vec<u32> {
 /// A PCI vendor ID as `/sys/class/drm/card<N>/device/vendor` gives it, named the way the user knows the card. Linux exposes no
 /// model name without extra tools, so the vendor is what the settings can show.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn vendor_name(vendor_hex: &str) -> String {
+pub(crate) fn vendor_name(vendor_hex: &str) -> String {
     match vendor_hex.trim() {
         "0x10de" => "NVIDIA".into(),
         "0x1002" => "AMD".into(),
@@ -227,9 +227,10 @@ fn read_adapters() -> Vec<String> {
     output.map(|out| parse_adapters(&String::from_utf8_lossy(&out.stdout))).unwrap_or_default()
 }
 
-/// One vendor per graphics card the kernel drives. `card<N>` is a card; `card<N>-<connector>` entries are its outputs.
+/// The sysfs directory of every graphics card the kernel drives. `card<N>` is a card; `card<N>-<connector>` entries are its
+/// outputs.
 #[cfg(target_os = "linux")]
-fn read_adapters() -> Vec<String> {
+pub(crate) fn drm_cards() -> Vec<std::path::PathBuf> {
     let Ok(entries) = fs::read_dir("/sys/class/drm") else { return Vec::new() };
     let mut cards: Vec<(u32, std::path::PathBuf)> = entries
         .flatten()
@@ -241,8 +242,14 @@ fn read_adapters() -> Vec<String> {
         .collect();
     // read_dir has no order; card0 first keeps the list the same on every start.
     cards.sort();
+    cards.into_iter().map(|(_, path)| path).collect()
+}
+
+/// One vendor per graphics card.
+#[cfg(target_os = "linux")]
+fn read_adapters() -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for (_, card) in cards {
+    for card in drm_cards() {
         let Ok(vendor) = fs::read_to_string(card.join("device/vendor")) else { continue };
         let name = vendor_name(&vendor);
         if !names.contains(&name) {
@@ -341,6 +348,11 @@ const GST_NO_NVDEC_DECODERS: &str = "nvh264dec:0,nvh265dec:0,nvh264sldec:0,nvh26
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const FREETYPE_SKIA_PROPERTIES: &str = "cff:no-stem-darkening=1 autofitter:no-stem-darkening=1";
 
+/// What GStreamer prints with detailed logging: errors and warnings, from the video parsers errors only. Those warn three
+/// times per frame about a harmless field in some Kick streams (thousands of lines in 10 s, 2026-12-25).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const GST_WARNINGS: &str = "2,codecparsers_h264:1,codecparsers_h265:1,h264parse:1,h265parse:1";
+
 /// The WebKitGTK and GStreamer counterparts of `args_for`: the environment the windows start with. `mode` is the decoding
 /// already in effect (see `effective_decode`). A variable the user set themselves is theirs and is left out, so a workaround
 /// they found keeps working.
@@ -350,6 +362,7 @@ fn linux_env_for(
     compatible: bool,
     disable_nvdec: bool,
     accelerated: bool,
+    detailed: bool,
     already_set: impl Fn(&str) -> bool,
 ) -> Vec<(&'static str, String)> {
     let mut env: Vec<(&'static str, String)> = Vec::new();
@@ -367,19 +380,28 @@ fn linux_env_for(
     if compatible || !accelerated {
         env.push(("WEBKIT_DISABLE_DMABUF_RENDERER", "1".to_owned()));
     }
+    if detailed {
+        // Errors and warnings, which `stderr_log` puts in the log. A higher GStreamer level slows playback down.
+        env.push(("GST_DEBUG", GST_WARNINGS.to_owned()));
+        env.push(("GST_DEBUG_NO_COLOR", "1".to_owned()));
+        env.push(("LIBGL_DEBUG", "verbose".to_owned()));
+    }
     env.retain(|(name, _)| !already_set(name));
     env
 }
 
 /// Every variable `linux_env_for` can set.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const LINUX_ENV_NAMES: [&str; 6] = [
+const LINUX_ENV_NAMES: [&str; 9] = [
     "FREETYPE_PROPERTIES",
     "GST_PLUGIN_FEATURE_RANK",
     "WEBKIT_DISABLE_COMPOSITING_MODE",
     "WEBKIT_DISABLE_DMABUF_RENDERER",
     "WEBKIT_SKIA_GPU_PAINTING_THREADS",
     "__NV_DISABLE_EXPLICIT_SYNC",
+    "GST_DEBUG",
+    "GST_DEBUG_NO_COLOR",
+    "LIBGL_DEBUG",
 ];
 
 /// The comma-separated names `init` set. An in-app restart inherits this process's environment, so without it the next run
@@ -412,13 +434,14 @@ fn linux_env_plan(
     compatible: bool,
     nvidia: bool,
     accelerated: bool,
+    detailed: bool,
     env_has: impl Fn(&str) -> bool,
     set_by_us: &str,
 ) -> LinuxEnvPlan {
     let set_by_us: Vec<&str> = set_by_us.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
     let remove = LINUX_ENV_NAMES.into_iter().filter(|n| env_has(n) && set_by_us.contains(n)).collect();
     let kept = LINUX_ENV_NAMES.into_iter().filter(|n| user_set(n, &env_has, &set_by_us)).collect();
-    let set = linux_env_for(mode, compatible, nvidia, accelerated, |n| user_set(n, &env_has, &set_by_us));
+    let set = linux_env_for(mode, compatible, nvidia, accelerated, detailed, |n| user_set(n, &env_has, &set_by_us));
     LinuxEnvPlan { remove, set, kept }
 }
 
@@ -478,10 +501,23 @@ pub fn configure_webview<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     {
         let accelerated = *ACTIVE_ACCELERATION.get_or_init(|| true);
         let label = window.label().to_owned();
+        let label_of_load = label.clone();
         let applied = window.with_webview(move |webview| {
             use webkit2gtk::{SettingsExt, WebContextExt, WebViewExt, WebsiteDataManager};
             let inner = webview.inner();
             inner.connect_web_process_terminated(move |wv, reason| crate::webview_recovery::on_terminated(wv, reason, &label));
+            let name = label_of_load;
+            inner.connect_load_failed(move |_, _, uri, error| {
+                let uri = crate::diagnostics::redact_urls(uri);
+                // Cancelled: the page went elsewhere before it was loaded.
+                if error.matches(webkit2gtk::NetworkError::Cancelled) {
+                    log::debug!("page '{name}': {uri} was cancelled");
+                } else {
+                    log::warn!("page '{name}': {uri} did not load: {error}");
+                }
+                // WebKit shows its own error page.
+                false
+            });
             if let Some(settings) = inner.settings() {
                 settings.set_hardware_acceleration_policy(hardware_acceleration_policy_for(accelerated));
                 settings.set_enable_smooth_scrolling(true);
@@ -649,7 +685,9 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
         let disable_nvdec = needs_nvdec_workaround(&read_nvidia_device_ids());
         let compatible = needs_dmabuf_workaround(adapters(), read_nvidia_driver_major());
         let set_by_us = std::env::var(SET_ENV_MARKER).unwrap_or_default();
-        let plan = linux_env_plan(mode, compatible, disable_nvdec, accelerated, |n| std::env::var_os(n).is_some(), &set_by_us);
+        let detailed = crate::detailed_log::at_start();
+        let env_has = |n: &str| std::env::var_os(n).is_some();
+        let plan = linux_env_plan(mode, compatible, disable_nvdec, accelerated, detailed, env_has, &set_by_us);
         // `set_var` is only sound while no other thread reads the environment: this runs in setup, before any window and
         // so before any WebKit or GStreamer thread exists.
         for name in &plan.remove {
@@ -687,18 +725,20 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
         }
     }
     #[cfg(windows)]
-    log::info!(
-        "graphics acceleration: {}; video decoding: {mode:?}; media keys: {}",
-        if accelerated { "on" } else { "off" },
-        if media_keys { "on" } else { "off" }
-    );
+    log::info!("{}", settings_summary());
     #[cfg(not(windows))]
-    log::info!(
-        "graphics acceleration: {}; video decoding: {mode:?}; media keys: {}; graphics: {}",
-        if accelerated { "on" } else { "off" },
-        if media_keys { "on" } else { "off" },
-        gpu_summary()
-    );
+    log::info!("{}; graphics: {}", settings_summary(), gpu_summary());
+}
+
+/// The graphics settings this run uses.
+pub fn settings_summary() -> String {
+    let switch = |on: bool| if on { "on" } else { "off" };
+    format!(
+        "graphics acceleration: {}; video decoding: {:?}; media keys: {}",
+        switch(*ACTIVE_ACCELERATION.get_or_init(|| true)),
+        *ACTIVE.get_or_init(VideoDecode::default),
+        switch(*ACTIVE_MEDIA_KEYS.get_or_init(|| true))
+    )
 }
 
 #[derive(Serialize)]
@@ -791,6 +831,7 @@ pub fn app_restart<R: Runtime>(app: AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::{
+        GST_WARNINGS, LINUX_ENV_NAMES,
         args_for, effective_decode, has_choice_of_gpu, is_nvidia, linux_env_for, linux_env_plan, needs_dmabuf_workaround,
         needs_nvdec_workaround, nvidia_driver_major, parse_adapters, parse_pci_id, vendor_name, VideoDecode, BASE_DISABLED_FEATURES,
         BASE_FLAGS,
@@ -917,12 +958,12 @@ mod tests {
     fn linux_env_matches_the_choices() {
         let none = |_: &str| false;
         // Hardware decode + acceleration on + modern GPU (AMD or RTX 30/40/50): only disable FreeType stem darkening.
-        let modern = linux_env_for(VideoDecode::Hardware, false, false, true, none);
+        let modern = linux_env_for(VideoDecode::Hardware, false, false, true, false, none);
         assert_eq!(modern.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["FREETYPE_PROPERTIES", "WEBKIT_SKIA_GPU_PAINTING_THREADS"]);
         assert_eq!(modern[0].1, "cff:no-stem-darkening=1 autofitter:no-stem-darkening=1");
 
         // Pre-Ampere NVIDIA GPU (e.g. GTX 1650): rank out buggy GStreamer nvcodec decoders while keeping GPU compositing on.
-        let legacy_nv = linux_env_for(VideoDecode::Hardware, false, true, true, none);
+        let legacy_nv = linux_env_for(VideoDecode::Hardware, false, true, true, false, none);
         assert_eq!(
             legacy_nv.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
             ["FREETYPE_PROPERTIES", "GST_PLUGIN_FEATURE_RANK", "WEBKIT_SKIA_GPU_PAINTING_THREADS"]
@@ -932,7 +973,7 @@ mod tests {
         assert!(!legacy_nv[1].1.contains("vah264dec:0"));
 
         // Software decode with acceleration on: disable HW decoders in GStreamer.
-        let sw = linux_env_for(VideoDecode::Software, false, false, true, none);
+        let sw = linux_env_for(VideoDecode::Software, false, false, true, false, none);
         assert_eq!(
             sw.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
             ["FREETYPE_PROPERTIES", "GST_PLUGIN_FEATURE_RANK", "WEBKIT_SKIA_GPU_PAINTING_THREADS"]
@@ -940,7 +981,7 @@ mod tests {
         assert!(sw[1].1.contains("vah264dec:0"));
 
         // Acceleration off: disable compositing, DMA-BUF, and HW decoders.
-        let no_accel = linux_env_for(VideoDecode::Software, false, true, false, none);
+        let no_accel = linux_env_for(VideoDecode::Software, false, true, false, false, none);
         assert_eq!(
             no_accel.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
             ["FREETYPE_PROPERTIES", "GST_PLUGIN_FEATURE_RANK", "WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"]
@@ -949,25 +990,25 @@ mod tests {
 
     #[test]
     fn accelerated_runs_paint_on_the_gpu_without_worker_threads() {
-        let env = linux_env_for(VideoDecode::Hardware, false, false, true, |_| false);
+        let env = linux_env_for(VideoDecode::Hardware, false, false, true, false, |_| false);
         assert!(env.contains(&("WEBKIT_SKIA_GPU_PAINTING_THREADS", "0".to_owned())));
     }
 
     #[test]
     fn no_gpu_painting_threads_var_without_acceleration() {
-        let env = linux_env_for(VideoDecode::Software, false, false, false, |_| false);
+        let env = linux_env_for(VideoDecode::Software, false, false, false, false, |_| false);
         assert!(env.iter().all(|(n, _)| *n != "WEBKIT_SKIA_GPU_PAINTING_THREADS"));
     }
 
     #[test]
     fn user_set_gpu_painting_threads_is_kept() {
-        let env = linux_env_for(VideoDecode::Hardware, false, false, true, |n| n == "WEBKIT_SKIA_GPU_PAINTING_THREADS");
+        let env = linux_env_for(VideoDecode::Hardware, false, false, true, false, |n| n == "WEBKIT_SKIA_GPU_PAINTING_THREADS");
         assert!(env.iter().all(|(n, _)| *n != "WEBKIT_SKIA_GPU_PAINTING_THREADS"));
     }
 
     #[test]
     fn linux_env_keeps_what_the_user_set() {
-        let env = linux_env_for(VideoDecode::Software, true, true, true, |n| n == "WEBKIT_DISABLE_DMABUF_RENDERER");
+        let env = linux_env_for(VideoDecode::Software, true, true, true, false, |n| n == "WEBKIT_DISABLE_DMABUF_RENDERER");
         assert!(env.iter().all(|(n, _)| *n != "WEBKIT_DISABLE_DMABUF_RENDERER"));
     }
 
@@ -980,6 +1021,7 @@ mod tests {
             false,
             false,
             true,
+            false,
             inherited,
             "WEBKIT_DISABLE_DMABUF_RENDERER,WEBKIT_DISABLE_COMPOSITING_MODE",
         );
@@ -988,15 +1030,32 @@ mod tests {
         assert!(plan.kept.is_empty());
 
         // Still compatible: the variable the last run set is set again, not kept as the user's.
-        let plan = linux_env_plan(VideoDecode::Hardware, true, false, true, inherited, "WEBKIT_DISABLE_DMABUF_RENDERER");
+        let plan = linux_env_plan(VideoDecode::Hardware, true, false, true, false, inherited, "WEBKIT_DISABLE_DMABUF_RENDERER");
         assert!(plan.set.contains(&("WEBKIT_DISABLE_DMABUF_RENDERER", "1".to_owned())));
         assert_eq!(plan.kept, ["WEBKIT_DISABLE_COMPOSITING_MODE"]);
     }
 
     #[test]
+    fn detailed_logging_asks_the_libraries_for_warnings() {
+        let env = linux_env_for(VideoDecode::Hardware, false, false, true, true, |_| false);
+        for expected in [("GST_DEBUG", GST_WARNINGS), ("GST_DEBUG_NO_COLOR", "1"), ("LIBGL_DEBUG", "verbose")] {
+            assert!(env.iter().any(|(k, v)| (*k, v.as_str()) == expected), "{expected:?}");
+            assert!(LINUX_ENV_NAMES.contains(&expected.0));
+        }
+        // Three warnings for every frame of some Kick streams.
+        for parser in ["codecparsers_h264", "h264parse"] {
+            assert!(GST_WARNINGS.split(',').any(|rule| rule == format!("{parser}:1")), "{parser}");
+        }
+        let own = linux_env_for(VideoDecode::Hardware, false, false, true, true, |n| n == "GST_DEBUG");
+        assert!(!own.iter().any(|(k, _)| *k == "GST_DEBUG"));
+        let off = linux_env_for(VideoDecode::Hardware, false, false, true, false, |_| false);
+        assert!(!off.iter().any(|(k, _)| k.contains("DEBUG")));
+    }
+
+    #[test]
     fn a_restart_keeps_what_the_user_set() {
         let inherited = |n: &str| n == "WEBKIT_DISABLE_DMABUF_RENDERER";
-        let plan = linux_env_plan(VideoDecode::Hardware, true, false, true, inherited, "");
+        let plan = linux_env_plan(VideoDecode::Hardware, true, false, true, false, inherited, "");
         assert!(plan.remove.is_empty());
         assert!(plan.set.iter().all(|(n, _)| *n != "WEBKIT_DISABLE_DMABUF_RENDERER"));
         assert_eq!(plan.kept, ["WEBKIT_DISABLE_DMABUF_RENDERER"]);
@@ -1004,7 +1063,7 @@ mod tests {
 
     #[test]
     fn the_marker_only_removes_variables_the_app_manages() {
-        let plan = linux_env_plan(VideoDecode::Hardware, false, false, true, |n| n == "HOME", "HOME,PATH");
+        let plan = linux_env_plan(VideoDecode::Hardware, false, false, true, false, |n| n == "HOME", "HOME,PATH");
         assert!(plan.remove.is_empty());
     }
 

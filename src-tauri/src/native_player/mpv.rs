@@ -12,11 +12,11 @@
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-use regex::Regex;
 use serde::Serialize;
 
 use super::ffi::{self, libmpv, mpv_event_end_file, mpv_event_log_message, mpv_event_property, mpv_event_start_file, mpv_handle, Libmpv};
@@ -144,17 +144,22 @@ unsafe fn read_all(lib: &Libmpv, handle: *mut mpv_handle, state: &mut MpvState) 
     }
 }
 
-static URL_QUERY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b((?:https?|sidekick-hls)://[^\s?#"'<>]*)[?#][^\s"'<>]*"#)
-        .expect("valid regex")
-});
-
 /// An mpv log line made safe to keep: query strings and fragments of http(s) and `sidekick-hls` URLs dropped
 /// (scheme, host and path stay, which is what diagnosing needs; Kick's tokens live in the query), then the
 /// app's usual credential masking.
 pub fn redact_mpv_line(line: &str) -> String {
-    let line = URL_QUERY.replace_all(line, "${1}");
-    crate::diagnostics::redact(&line)
+    crate::diagnostics::redact(&crate::diagnostics::redact_urls(line))
+}
+
+/// How much mpv tells us. "info" rather than "warn": the hwdec choice and the stream/demuxer opening are logged at info,
+/// and those are what a playback report needs. "v" adds the GPU, the driver and the decoder's reasons; it is not per frame
+/// (278 lines for 10 s of 60 fps video), which "debug" would be.
+fn mpv_log_request(detailed: bool) -> &'static CStr {
+    if detailed {
+        c"v"
+    } else {
+        c"info"
+    }
 }
 
 fn log_level(level: &str) -> log::Level {
@@ -294,10 +299,8 @@ impl MpvSession {
                 ));
             }
         }
-        // "info" rather than "warn": the hwdec choice and the stream/demuxer opening are logged at info, and those
-        // are what a playback report needs; "v" would flood the log with per-frame noise.
         // SAFETY: valid handle, NUL-terminated literal.
-        unsafe { (lib.mpv_request_log_messages)(raw, c"info".as_ptr()) };
+        unsafe { (lib.mpv_request_log_messages)(raw, mpv_log_request(crate::detailed_log::on()).as_ptr()) };
         // SAFETY: valid handle.
         let rc = unsafe { (lib.mpv_initialize)(raw) };
         if rc < 0 {
@@ -503,9 +506,28 @@ impl Drop for MpvSession {
     }
 }
 
+/// How often a playing session logs its numbers (detailed logging).
+const STATS_EVERY: Duration = Duration::from_secs(5);
+
+/// How playback goes. `dropped_before` is mpv's drop count at the last line; mpv starts it again with each file.
+fn stats_line(id: u32, state: &MpvState, dropped_before: i64) -> String {
+    let number = |n: Option<f64>| n.map_or("?".into(), |n| format!("{n:.1}"));
+    format!(
+        "mpv#{id}: {} fps, {} frames dropped, {} s buffered",
+        number(state.estimated_vf_fps),
+        (state.frame_drop_count.unwrap_or(0) - dropped_before).max(0),
+        number(state.demuxer_cache_duration)
+    )
+}
+
 fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &Shared) {
     // The playlist entry mpv is at; `MPV_EVENT_FILE_LOADED` doesn't name it.
     let mut entry = 0;
+    // Tells the players of a multistream apart in the log.
+    static NEXT_ID: AtomicU32 = AtomicU32::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let mut stats_at = Instant::now();
+    let mut dropped_before = 0;
     while !stop.load(Ordering::SeqCst) {
         // SAFETY: this thread is the handle's only event reader, and shutdown destroys it only after joining us
         // or, when it runs on this thread, after setting `stop`, which this check reads before every wait.
@@ -530,6 +552,13 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
                     };
                     state.clone()
                 };
+                let playing = snapshot.paused == Some(false) && snapshot.idle_active == Some(false);
+                // `time-pos` changes all the time during playback, so this needs no timer.
+                if playing && crate::detailed_log::on() && stats_at.elapsed() >= STATS_EVERY {
+                    log::debug!("{}", stats_line(id, &snapshot, dropped_before));
+                    stats_at = Instant::now();
+                    dropped_before = snapshot.frame_drop_count.unwrap_or(0);
+                }
                 if let Some(callback) = lock(&shared.callback).as_ref() {
                     // A panicking callback must not stop the thread that drains mpv's event queue.
                     if catch_unwind(AssertUnwindSafe(|| callback(&snapshot))).is_err() {
@@ -570,6 +599,24 @@ fn event_loop(lib: &'static Libmpv, handle: Handle, stop: &AtomicBool, shared: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_numbers_count_drops_since_the_last_line() {
+        let state = MpvState {
+            estimated_vf_fps: Some(59.94),
+            frame_drop_count: Some(12),
+            demuxer_cache_duration: Some(4.25),
+            ..Default::default()
+        };
+        assert_eq!(stats_line(3, &state, 10), "mpv#3: 59.9 fps, 2 frames dropped, 4.2 s buffered");
+        assert_eq!(stats_line(3, &MpvState::default(), 10), "mpv#3: ? fps, 0 frames dropped, ? s buffered");
+    }
+
+    #[test]
+    fn mpv_is_verbose_only_with_detailed_logging() {
+        assert_eq!(mpv_log_request(false), c"info");
+        assert_eq!(mpv_log_request(true), c"v");
+    }
 
     #[test]
     fn dropping_the_last_session_inside_its_state_callback_destroys_the_core() {

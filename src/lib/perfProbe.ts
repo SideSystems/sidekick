@@ -47,8 +47,54 @@ function describeNode(node: NodeLike | null | undefined): string {
 }
 
 /**
+ * How long the page was stuck: a timer that should come every `everyMs` comes late while a script or a layout blocks it.
+ * (The browsers' own long-task report does not exist in WebKit.)
+ */
+export class StallMeter {
+  private last: number | null = null;
+  private worst = 0;
+
+  constructor(private readonly everyMs: number) {}
+
+  /** `hidden`: the system slows a hidden window's timers down, which is not a stall. */
+  tick(now: number, hidden: boolean): void {
+    if (this.last !== null && !hidden) this.worst = Math.max(this.worst, now - this.last - this.everyMs);
+    this.last = hidden ? null : now;
+  }
+
+  /** The longest stall in ms since the last call. */
+  take(): number {
+    const worst = Math.round(this.worst);
+    this.worst = 0;
+    return worst;
+  }
+}
+
+/** The frames each playing `<video>` dropped since the last call. A video that mpv plays logs its own numbers. */
+export class VideoFrames {
+  private readonly seen = new WeakMap<HTMLVideoElement, { total: number; dropped: number }>();
+
+  take(videos: Iterable<HTMLVideoElement>): string[] {
+    const out: string[] = [];
+    for (const video of videos) {
+      if (video.paused) continue;
+      const { totalVideoFrames: total, droppedVideoFrames: dropped } = video.getVideoPlaybackQuality();
+      const before = this.seen.get(video);
+      // Fewer frames than before: a new source, counted from zero.
+      const from = before && before.total <= total && before.dropped <= dropped ? before : { total: 0, dropped: 0 };
+      this.seen.set(video, { total, dropped });
+      out.push(`${video.videoWidth}x${video.videoHeight} dropped ${dropped - from.dropped} of ${total - from.total}`);
+    }
+    return out;
+  }
+}
+
+const STALL_TICK_MS = 200;
+
+/**
  * Every `everyMs`, logs what makes the page repaint: animation-frame callbacks, DOM changes (with the busiest elements)
- * and never-ending animations, each per second. Turned on with `SIDEKICK_PERF_LOG=1` (see `perf_log_enabled`).
+ * and never-ending animations, each per second; and what the user sees of it: the longest stall and dropped video frames.
+ * Turned on with detailed logging or `SIDEKICK_PERF_LOG=1` (see `perf_log_enabled`).
  */
 export function startPerfLog(win: Window, log: (line: string) => void, everyMs = 5000): void {
   let frames = 0;
@@ -68,14 +114,19 @@ export function startPerfLog(win: Window, log: (line: string) => void, everyMs =
       total++;
     }
   }).observe(win.document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  const stalls = new StallMeter(STALL_TICK_MS);
+  setInterval(() => stalls.tick(performance.now(), win.document.hidden), STALL_TICK_MS);
+  const videoFrames = new VideoFrames();
   const perSecond = (n: number) => Math.round((n * 1000) / everyMs);
   setInterval(() => {
     const top = [...changes].sort((a, b) => b[1] - a[1]).slice(0, 5);
     const animations = runningInfiniteAnimations(win.document);
+    const videos = videoFrames.take(win.document.querySelectorAll("video"));
     log(
       `perf: rAF ${perSecond(frames)}/s, DOM changes ${perSecond(total)}/s` +
         (top.length ? ` (${top.map(([k, n]) => `${k} ${perSecond(n)}`).join(", ")})` : "") +
-        `, infinite animations: ${animations.length ? animations.join("; ") : "none"}`,
+        `, infinite animations: ${animations.length ? animations.join("; ") : "none"}` +
+        `, longest stall ${stalls.take()} ms, videos: ${videos.length ? videos.join("; ") : "none"}`,
     );
     frames = 0;
     total = 0;

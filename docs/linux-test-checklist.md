@@ -15,6 +15,7 @@ expected, not a failure.
 - AppImage (Plasma Wayland): `release/SideKick_<version>_amd64.AppImage`
 - AppImage (X11): `GDK_BACKEND=x11 release/SideKick_<version>_amd64.AppImage`
 - Logs: `~/.local/share/dev.kickdesktop.app/logs`
+- Detailed log without the UI (black window): `SIDEKICK_DETAILED_LOG=1 release/SideKick_<version>_amd64.AppImage`
 - Only one instance runs at a time (single-instance); close the other instance first.
 
 ## Automated, verified
@@ -58,6 +59,7 @@ expected, not a failure.
 | Go-live notification while unfocused | [ ] | [ ] |
 | Each notification sound choice plays | [ ] | [ ] |
 | Diagnostics export reveals the file | [ ] | [ ] |
+| Detailed logging: on and restarted, the log has `perf:` and `[stderr]` lines; off and restarted, it has neither | [ ] | [ ] |
 | "Open log folder" opens the file manager (Dolphin) | [ ] | [ ] |
 | Window size and position remembered after restart | [ ] | [ ] |
 | Settings, Player: choices take effect after "Restart" (both GPUs listed) | [ ] | [ ] |

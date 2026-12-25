@@ -3,11 +3,14 @@
 
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 pub use super::geometry::Geometry;
+
+/// Videos drawn since the last perf log line, here and in the GL areas.
+pub static VIDEO_RENDERS: AtomicU64 = AtomicU64::new(0);
 
 /// Draws that fail in a row before the loop gives up (the caller then falls back to the GL area).
 pub const MAX_FAILED_DRAWS: u32 = 3;
@@ -109,6 +112,7 @@ pub fn run_loop<R: Renderer>(shared: &Shared, r: &mut R, on_presented: &dyn Fn((
         match r.draw(&g) {
             Ok(()) => {
                 failures = 0;
+                VIDEO_RENDERS.fetch_add(1, Ordering::Relaxed);
                 let changed = {
                     let mut presented = lock(&shared.presented);
                     std::mem::replace(&mut *presented, want) != want
@@ -196,6 +200,15 @@ mod tests {
     fn stop(r: Running) -> Result<(), String> {
         r.shared.quit();
         r.thread.join().unwrap()
+    }
+
+    #[test]
+    fn presented_frames_count_for_the_performance_log() {
+        let before = VIDEO_RENDERS.load(Ordering::Relaxed);
+        let r = start(Log::default());
+        r.shared.set_geometry(visible(640, 360));
+        wait_until(|| VIDEO_RENDERS.load(Ordering::Relaxed) > before);
+        stop(r).unwrap();
     }
 
     #[test]

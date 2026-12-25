@@ -17,6 +17,7 @@ import { playSound, SOUNDS } from "@/features/chat/chatSounds";
 import { playKeystroke, TYPING_SOUNDS, type TypingSoundId } from "@/features/chat/typingSounds";
 import { Button } from "@/components/Button";
 import { Select } from "@/components/Select";
+import { Switch } from "@/components/Switch";
 import { cn } from "@/lib/cn";
 import {
   deleteCopypasta,
@@ -64,20 +65,7 @@ export function SwitchRow(props: { label: string; hint?: string; checked: boolea
   return (
     <label className="flex items-center @max-2xl:flex-wrap justify-between gap-x-4 gap-y-2 text-[0.8125rem] text-mist">
       <Label label={label} hint={hint} />
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={cn("relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150", checked ? "bg-signal" : "bg-seam-strong")}
-      >
-        <span
-          className={cn(
-            "absolute top-[3px] left-[3px] size-3.5 rounded-full shadow-sm transition-transform duration-150 ease-out-quick",
-            checked ? "translate-x-4 bg-signal-ink" : "bg-mist",
-          )}
-        />
-      </button>
+      <Switch checked={checked} onChange={onChange} />
     </label>
   );
 }

@@ -6,6 +6,9 @@ export const texts: Readonly<Record<string, string>> = {
   "Clips couldn't load.": "Klipy se nepodařilo načíst.",
   "Close clip": "Zavřít klip",
   Content: "Obsah",
+  "{name} streams for certain audiences only": "{name} streamuje jen pro určité publikum",
+  "May contain: {labels}": "Může obsahovat: {labels}",
+  "This confirms Twitch's warning too, so drops count.": "Potvrdíš tím i upozornění Twitche, takže se počítají dropy.",
   "Following · click to remove": "Sleduješ · klikni pro odebrání",
   "Following · click to unfollow": "Sleduješ · klikni pro zrušení sledování",
   "Gift subs": "Darovat suby",
@@ -25,7 +28,6 @@ export const texts: Readonly<Record<string, string>> = {
   "Open {streamerName}": "Otevřít {streamerName}",
   "More clips": "Další klipy",
   "More clips from {name}": "Další klipy od {name}",
-  "Show more": "Zobrazit další",
   original: "originál",
   "Recently streamed categories": "Naposledy streamované kategorie",
   "Saved in this app. Sign in with Kick to follow on your account.":

@@ -77,10 +77,19 @@ export function TooltipLayer() {
       });
     };
 
+    /** What the button went down on, and whether the pointer came over something else before it was let go. */
+    let pressed: Element | null = null;
+    let passed = false;
+
     const onOver = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
+      // Nor during a drag: what is dragged moves away from under its tip.
+      if (event.buttons !== 0) passed = true;
+      else enter(event.target as Element | null);
+    };
+    const enter = (target: Element | null) => {
       // Convert any hovered element (or ancestor) carrying a native `title` before the browser shows its native tooltip.
-      let node = event.target as Element | null;
+      let node = target;
       let el: Element | null = null;
       while (node) {
         if (node.hasAttribute("title") && !node.closest("svg")) convert(node);
@@ -97,7 +106,7 @@ export function TooltipLayer() {
       current = el;
       setTip(null);
       if (warm) show(el);
-      else timer = setTimeout(() => current === el && show(el), SHOW_DELAY_MS);
+      else timer = setTimeout(() => current === el && el.matches(":hover") && show(el), SHOW_DELAY_MS);
     };
     const onOut = (event: PointerEvent) => {
       if (current && !(event.relatedTarget instanceof Node && current.contains(event.relatedTarget))) hide();
@@ -108,6 +117,18 @@ export function TooltipLayer() {
       hiddenAt = 0;
       setTip(null);
     };
+    const onDown = (event: PointerEvent) => {
+      dismiss();
+      passed = false;
+      pressed = (event.target as Element).closest("[data-tip], [title]");
+    };
+    // No event follows for what the pointer came over during the press; the control that was pressed itself stays without its tip.
+    const onUp = (event: PointerEvent) => {
+      if (!passed || event.buttons !== 0) return;
+      passed = false;
+      const target = document.elementFromPoint(event.clientX, event.clientY);
+      if (target && !pressed?.contains(target)) enter(target);
+    };
     // Only a scroll that moves the hovered control closes its tip: chat
     // scrolling itself as messages arrive leaves tips elsewhere alone.
     const onScroll = (event: Event) => {
@@ -117,7 +138,8 @@ export function TooltipLayer() {
 
     document.addEventListener("pointerover", onOver, true);
     document.addEventListener("pointerout", onOut, true);
-    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
     document.addEventListener("keydown", dismiss, true);
     document.addEventListener("scroll", onScroll, true);
     window.addEventListener("blur", dismiss);
@@ -125,7 +147,8 @@ export function TooltipLayer() {
       clearTimeout(timer);
       document.removeEventListener("pointerover", onOver, true);
       document.removeEventListener("pointerout", onOut, true);
-      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("pointerup", onUp, true);
       document.removeEventListener("keydown", dismiss, true);
       document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("blur", dismiss);

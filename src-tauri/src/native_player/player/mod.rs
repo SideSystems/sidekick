@@ -28,7 +28,7 @@ mod state;
 mod stream;
 
 #[cfg(test)]
-mod fixtures;
+pub(super) mod fixtures;
 #[cfg(test)]
 mod tests;
 
@@ -48,7 +48,7 @@ use super::mpv::MpvSession;
 use super::owner::{ids_of, owners, slot_of};
 use super::players::PlayerId;
 use super::surface::rect::{CssRect, Fit};
-use super::{audio_filter, protocol, surface};
+use super::{audio_filter, heard, protocol, surface};
 
 /// Stops `player`'s session, if any. A loader is always stopped: mpv may not close a stream it opened just
 /// before being told to load another.
@@ -276,6 +276,18 @@ pub fn set_audio(player: PlayerId, audio: Option<audio_filter::AudioShape>) -> R
         Some(core) => core.set("af", &chain),
         None => Ok(()),
     }
+}
+
+/// Up to the last `seconds` of sound that `player` played, before volume and mute (see `heard.rs`). Blocks for a moment.
+pub fn heard(player: PlayerId, seconds: f64) -> Result<Vec<u8>, String> {
+    if !(1.0..=60.0).contains(&seconds) {
+        return Err("between 1 and 60 seconds can be heard".into());
+    }
+    // A reused core may still have the last player's file.
+    if !lock(&LIVE).get(&player).is_some_and(|live| live.id != 0 && !live.others_file) {
+        return Err("nothing is playing".into());
+    }
+    heard::last_seconds(&*playing_core(player)?, seconds)
 }
 
 pub fn set_quality(

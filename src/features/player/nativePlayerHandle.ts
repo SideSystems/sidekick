@@ -48,6 +48,14 @@ export interface NativeEvents {
   fatal: { player: number; message: string };
 }
 
+/** A player that can say what it just played. */
+export interface HeardPlayer {
+  /** Paused by choice. A player that is still opening is not, though nothing plays yet. */
+  readonly staysPaused: boolean;
+  /** Up to the last `seconds` of its sound, before volume and mute: 16 kHz mono 16-bit little-endian samples. */
+  lastSeconds(seconds: number): Promise<Uint8Array>;
+}
+
 let nextId = 1;
 /** Settled once the players of the page that was here before this load are closed; null until the first handle asks. */
 let cleared: Promise<void> | null = null;
@@ -59,8 +67,8 @@ function clearOldPlayers(): Promise<void> {
 }
 
 /** `native_player_<command>` for `player`, once the previous page's players are closed. Commands keep the order they were sent in. */
-export function sendToPlayer(player: number, command: string, args?: Record<string, unknown>): Promise<void> {
-  return clearOldPlayers().then(() => call<void>(`native_player_${command}`, { ...args, player }));
+export function sendToPlayer<T = void>(player: number, command: string, args?: Record<string, unknown>): Promise<T> {
+  return clearOldPlayers().then(() => call<T>(`native_player_${command}`, { ...args, player }));
 }
 
 /**
@@ -84,9 +92,9 @@ export class NativePlayerHandle {
   }
 
   /** `native_player_<command>` for this player, in the order sent. Rejects when the backend refuses it, or after `destroy`. */
-  send(command: string, args?: Record<string, unknown>): Promise<void> {
+  send<T = void>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (this.destroyed) return Promise.reject(new Error("the native player is closed"));
-    return sendToPlayer(this.id, command, args);
+    return sendToPlayer<T>(this.id, command, args);
   }
 
   /** Calls `cb` for this player's events until the returned function is called. */

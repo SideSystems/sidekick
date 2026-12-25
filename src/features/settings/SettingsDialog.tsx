@@ -354,6 +354,7 @@ const APP_TABS: SettingsTab[] = [
     </Section>
   )),
   card("mini-player", "Mini player", MonitorPlay, () => <MiniPlayerSection />),
+  card("twitch-drops", "Twitch drops", Gift, () => <TwitchDropsSection />),
   card("latency", "Latency", MonitorPlay, () => (
     <Section title={t("Latency")}>
       <Toggle setting="showLatency" label={t("Show stream latency above chat")} />
@@ -477,7 +478,14 @@ const PAGES: SettingsPage[] = [
     label: "Player",
     icon: MonitorPlay,
     description: "Playback, performance, the mini player, latency and audio only.",
-    groups: picks(APP_TABS, ["playback", "performance", "mini-player", "latency", "audio-only"]),
+    groups: picks(APP_TABS, [
+      "playback",
+      "performance",
+      "mini-player",
+      ...(platform === "linux" ? [] : ["twitch-drops"]),
+      "latency",
+      "audio-only",
+    ]),
   },
   {
     id: "chat",
@@ -1021,6 +1029,18 @@ function ScaleSetting({
         ))}
       </div>
     </div>
+  );
+}
+
+function TwitchDropsSection() {
+  return (
+    <Section title={t("Twitch drops")}>
+      <Toggle
+        setting="twitchDrops"
+        label={t("Collect Twitch drops")}
+        hint={t("While you watch a stream with drops, a hidden Twitch page plays it too in the lowest quality, so Twitch counts the time")}
+      />
+    </Section>
   );
 }
 

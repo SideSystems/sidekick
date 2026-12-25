@@ -18,6 +18,9 @@ mod file_source;
 mod gl;
 
 #[cfg(target_os = "linux")]
+mod heard;
+
+#[cfg(target_os = "linux")]
 pub mod hls;
 
 pub mod loop_range;

@@ -101,3 +101,7 @@ expected, not a failure.
 | Twitch in mpv: a channel that ends shows "is offline" on black, and plays again by itself when it is back | [ ] | [ ] |
 | Twitch recording in mpv: plays, seeks, changes quality, goes on through a muted part and at the saved second | [ ] | [ ] |
 | Twitch with the engine on WebKit: a live stream and a recording play in a `<video>` | [ ] | [ ] |
+| Song recognition in mpv: a song is found in a Kick stream, a Twitch stream, a recording and a clip | [ ] | [ ] |
+| Song recognition in mpv: found with the player muted, and right after a seek | [ ] | [ ] |
+| Song recognition in mpv: no gap in picture or sound when the button is pressed | [ ] | [ ] |
+| Song recognition with the engine on WebKit: a song is found in a live stream | [ ] | [ ] |

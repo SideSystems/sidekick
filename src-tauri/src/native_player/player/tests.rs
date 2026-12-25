@@ -6,7 +6,7 @@ use std::time::Instant;
 use super::emit::{ENDED, FAILED, NEEDS_NEW_SOURCE, STATE};
 use super::events::{attach, file_failed};
 use super::file::{file_found, file_is_opening, file_of, file_session, repeat, FilePlayback};
-use super::fixtures::{file_playback, record_events, sent, silent_core, variant, wait_for, wav};
+use super::fixtures::{file_playback, record_events, sent, silent_core, tone, variant, wait_for, wav, with_live};
 use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
 use super::stream::{start, Source};
 use super::*;
@@ -27,6 +27,41 @@ fn sound_sent_before_the_open_is_kept_per_player() {
     assert_eq!(sound(911), None);
     assert!(sound(912).is_some(), "closing a player leaves the others");
     close(912).unwrap();
+}
+
+#[test]
+fn only_an_open_player_was_heard() {
+    assert!(heard(931, 12.0).is_err());
+    let not_seconds = |seconds| heard(931, seconds).is_err_and(|e| e.contains("seconds"));
+    assert!(not_seconds(f64::NAN) && not_seconds(0.0) && not_seconds(61.0));
+}
+
+#[test]
+fn a_reused_core_does_not_hand_out_the_last_players_sound() {
+    if ffi::libmpv().is_none() {
+        eprintln!("skipped: no system libmpv");
+        return;
+    }
+    // In a window of its own: the other tests' cores come and go in the first one.
+    let player = own("heard-test", 1).unwrap();
+    let core = silent_core();
+    lock(&PLAYERS).take(player, || Ok(core.clone())).unwrap();
+    let path = tone("reused", 60);
+    core.set("speed", "20").unwrap();
+    core.load(path.to_str().unwrap(), file_session(player, None)).unwrap();
+    wait_for(10, &|| core.get("time-pos").and_then(|t| t.parse::<f64>().ok()).is_some_and(|t| t > 5.0));
+    // Not reported as this player's yet.
+    assert!(heard(player, 4.0).is_err());
+    with_live(player, |live| live.others_file = false);
+    assert_eq!(heard(player, 4.0).unwrap().len(), 4 * 16_000 * 2);
+    // Stopped, nothing plays.
+    set_session(player, 0);
+    assert!(heard(player, 4.0).is_err());
+
+    lock(&LIVE).remove(&player);
+    lock(&PLAYERS).clear_window(slot_of(player));
+    core.shutdown();
+    std::fs::remove_file(path).ok();
 }
 
 #[test]

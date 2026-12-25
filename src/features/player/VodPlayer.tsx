@@ -30,6 +30,7 @@ import { TimelinePreview } from "./TimelinePreview";
 import type { Storyboard } from "@/kick/unofficial/channelMedia";
 import { PlayerHelp } from "@/features/bigpicture/BigPictureHelp";
 import { ShazamMenu } from "./ShazamMenu";
+import { songSource } from "./songSource";
 import type { HoleLevel } from "./videoHole";
 import { steppedVolume } from "./volumeStep";
 import {
@@ -111,9 +112,10 @@ export function VodPlayer({
   const setSound = (v: number, m: boolean) => (ownSound ? setOwn({ volume: v, muted: m }) : updateSettings({ volume: v, muted: m }));
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [media, setMedia] = useState<MediaPlayer | null>(null);
-  /** `media` when it is a `<video>`, for what only one can do; null with mpv. */
+  /** `media` when it is a `<video>`, for the browser's picture in picture; null with mpv. */
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const inMpv = media !== null && video === null;
+  const song = songSource(media, video);
   useEffect(() => onMedia?.(media), [media, onMedia]);
   const view = useRef<MediaViewHandle>(null);
   const [qualities, setQualities] = useState<Quality[]>([]);
@@ -207,15 +209,32 @@ export function VodPlayer({
   };
   const choose = (value: QualityPreference) => view.current?.setPreference(value);
 
+  const stepVolume = (direction: 1 | -1) => {
+    const next = steppedVolume(muted ? 0 : volume, direction);
+    setSound(next, next === 0);
+    setOsd({ id: ++osdId.current, kind: "volume", volume: next, muted: next === 0 });
+  };
+
+  /**
+   * The keys work with the pointer over the video (a click to focus it would pause it), also after a button beside it was used. Fields,
+   * menus and dialogs keep them, and so does Big Picture, where the focus is what the user moves.
+   */
+  const takeKeys = () => {
+    const active = document.activeElement;
+    if (!container || container.contains(active)) return;
+    if (active && active !== document.body) {
+      if (bigPicture || active.closest("input, textarea, select, iframe, [contenteditable], [role=dialog], [role=menu]")) return;
+    }
+    container.focus({ preventScroll: true });
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (playerVerticalNav(event, container)) return;
     // Big Picture: Ctrl + arrows is volume (up, down) and time (left, right) wherever the focus is in the player.
     if (bigPicture && media && !event.defaultPrevented && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
-        const next = steppedVolume(muted ? 0 : volume, event.key === "ArrowUp" ? 1 : -1);
-        setSound(next, next === 0);
-        setOsd({ id: ++osdId.current, kind: "volume", volume: next, muted: next === 0 });
+        stepVolume(event.key === "ArrowUp" ? 1 : -1);
         revealControls();
         return;
       }
@@ -228,6 +247,16 @@ export function VodPlayer({
         revealControls();
         return;
       }
+    }
+    const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
+    // Volume also from a focused button, as in the live player; the sliders take their arrows first, and in an open menu they do nothing.
+    if (media && !bigPicture && plain && !event.defaultPrevented && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      const target = event.target as Element;
+      if (!event.currentTarget.contains(target) || target.closest("[data-player-popout]")) return;
+      event.preventDefault();
+      stepVolume(event.key === "ArrowUp" ? 1 : -1);
+      revealControls();
+      return;
     }
     if (!media || event.target !== event.currentTarget) return;
     const hotkey = hotkeyPressed(event);
@@ -272,6 +301,7 @@ export function VodPlayer({
           : undefined
       }
       onBlur={bigPicture ? () => setFocusOnControls(false) : undefined}
+      onMouseEnter={takeKeys}
       onMouseMove={revealControls}
       onMouseLeave={hideControls}
       className={cn("relative size-full overflow-hidden bg-black outline-none", !showControls && "cursor-none")}
@@ -413,7 +443,7 @@ export function VodPlayer({
               </div>
             )}
             <div className="flex-1" />
-            {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {bigPicture && song && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} source={song} />}
             <SpeedMenu speed={speed} onChoose={setSpeed} onMenuOpenChange={setMenuOpen} />
             <QualityMenu qualities={qualities} playingLevel={playingLevel} onChoose={choose} onMenuOpenChange={setMenuOpen} />
             {onClip && (
@@ -430,7 +460,7 @@ export function VodPlayer({
                 <Clapperboard animateOnHover animateOnTap className="size-[18px]" />
               </button>
             )}
-            {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {!bigPicture && song && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} source={song} />}
             {bigPicture && <PlayerHelp buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} />}
             <VideoFitToggle />
             <TheaterToggle />

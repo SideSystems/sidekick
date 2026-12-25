@@ -24,6 +24,33 @@ const raw = {
 };
 
 describe("parseTwitchUsers", () => {
+  it("names only the content Twitch stops the stream for", () => {
+    const withLabels = (...labels: [string, string][]) =>
+      parseTwitchUsers({
+        data: {
+          users: [
+            {
+              id: "1",
+              login: "one",
+              displayName: "One",
+              profileImageURL: null,
+              stream: {
+                title: "",
+                viewersCount: 1,
+                createdAt: "2026-01-01T00:00:00Z",
+                previewImageURL: null,
+                game: null,
+                contentClassificationLabels: labels.map(([id, localizedName]) => ({ id, localizedName })),
+              },
+            },
+          ],
+        },
+      }).streams[0]?.contentWarnings;
+    expect(withLabels(["ProfanityVulgarity", "Profanity"], ["Gambling", "Gambling"])).toEqual(["Gambling"]);
+    expect(withLabels(["DebatedSocialIssuesAndPolitics", "Politics"])).toBeUndefined();
+    expect(withLabels()).toBeUndefined();
+  });
+
   it("maps users to identities and live ones to streams", () => {
     const { identities, streams } = parseTwitchUsers(raw);
     expect(identities).toEqual([

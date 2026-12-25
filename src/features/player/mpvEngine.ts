@@ -1,6 +1,6 @@
 import { fetchMasterPlaylist } from "@/kick/unofficial/webChannel";
 import { endToEndLatency, serverClockOffset } from "./hlsEngine";
-import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
+import { NativePlayerHandle, type HeardPlayer, type NativeStatePayload } from "./nativePlayerHandle";
 import { openFailure } from "./useEngineKind";
 import type { HoleLevel } from "./videoHole";
 import type { Settings } from "@/features/settings/settings";
@@ -78,7 +78,7 @@ const SEGMENT_S = 2;
  * The live stream played by the native player (libmpv under the transparent WebView, Linux only): the HLS loader and mpv run in
  * the backend, driven through a `NativePlayerHandle`; their state comes back as its events.
  */
-export class MpvEngine implements PlaybackEngine {
+export class MpvEngine implements PlaybackEngine, HeardPlayer {
   readonly kind = "mpv";
   private snapshot: MpvSnapshot = INITIAL_SNAPSHOT;
   private readonly listeners = new Map<PlaybackEvent, Set<() => void>>();
@@ -247,6 +247,15 @@ export class MpvEngine implements PlaybackEngine {
   /** The sound enhancer's filter chain in mpv (`null`: off). The backend keeps it for later opens, so it can be sent anytime. */
   setAudio(shape: NativeAudioShape | null): void {
     this.send("set_audio", { audio: shape });
+  }
+
+  get staysPaused(): boolean {
+    // Until mpv first says something, only what the open will do is known.
+    return this.snapshot === INITIAL_SNAPSHOT ? this.pauseOnOpen : this.snapshot.paused;
+  }
+
+  async lastSeconds(seconds: number): Promise<Uint8Array> {
+    return new Uint8Array(await this.handle.send<ArrayBuffer>("heard", { seconds }));
   }
 
   setRate(rate: number): void {

@@ -51,11 +51,12 @@ export function downsample(chunk: Float32Array, fromRate: number, toRate: number
   return out;
 }
 
-/** The loudest sample of a clip, 0–1. */
-export function peakOf(chunks: Float32Array[]): number {
+/** The loudest sample of 16-bit little-endian audio, 0–1. */
+export function peakOfPcm16(pcm: Uint8Array): number {
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   let peak = 0;
-  for (const chunk of chunks) for (const sample of chunk) peak = Math.max(peak, Math.abs(sample));
-  return peak;
+  for (let i = 0; i + 1 < pcm.length; i += 2) peak = Math.max(peak, Math.abs(view.getInt16(i, true)));
+  return peak / 32768;
 }
 
 /** Sent as the request body as it is; Shazam has no public API, so the native layer talks to it. Null when it does not know the song. */

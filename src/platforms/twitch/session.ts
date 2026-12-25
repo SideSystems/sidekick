@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import { openExternal } from "@/lib/open";
 import { call } from "@/lib/ipc";
+import { platform } from "@/lib/platform";
 import { toKickError } from "@/kick/errors";
 
 interface TwitchUser {
@@ -64,27 +65,59 @@ export async function restoreTwitchSession(): Promise<"signed-in" | "none" | "er
   }
 }
 
+/**
+ * Opens the page to confirm the code in the app's own Twitch window, whose twitch.tv sign-in the drops use too (web.ts), so signing in
+ * once is enough. Resolves when that window is closed; never when it had to be the browser, as always on Linux.
+ */
+async function confirmOnTwitch(uri: string): Promise<void> {
+  try {
+    if (platform !== "linux") return await call("open_twitch_sign_in", { uri });
+  } catch {
+    // The browser does as well, only the drops then ask for their own sign-in.
+  }
+  void openExternal(uri).catch(() => undefined);
+  return new Promise(() => undefined);
+}
+
+const closeWindow = () => void call("close_twitch_sign_in").catch(() => undefined);
+
 /** Shows the code, opens twitch.tv/activate and waits for the user to confirm it there. */
 export async function startTwitchSignIn(): Promise<void> {
   const mine = ++attempt;
   try {
     const start = await call<DeviceStart>("twitch_device_start");
     useTwitchSession.setState({ phase: "pending", userCode: start.user_code, verificationUri: start.verification_uri }, true);
-    void openExternal(start.verification_uri).catch(() => undefined);
+    let closed = false;
+    void confirmOnTwitch(start.verification_uri).then(() => (closed = true));
     const deadline = Date.now() + start.expires_in * 1000;
     while (mine === attempt && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, Math.max(start.interval, 0) * 1000));
       if (mine !== attempt) return;
+      // Asked once more after the window was closed: the code may have been confirmed just before.
+      const last = closed;
       const user = await call<TwitchUser | null>("twitch_device_poll", { deviceCode: start.device_code });
-      if (user) return signedIn(user);
+      // Cancelled meanwhile: the window may belong to a newer attempt.
+      if (mine !== attempt) return;
+      if (user) {
+        closeWindow();
+        return signedIn(user);
+      }
+      if (last) return giveUp(mine);
     }
-    if (mine === attempt) giveUp(mine, "timeout");
+    if (mine === attempt) {
+      closeWindow();
+      giveUp(mine, "timeout");
+    }
   } catch (error) {
-    if (mine === attempt) giveUp(mine, toKickError(error).kind);
+    if (mine === attempt) {
+      closeWindow();
+      giveUp(mine, toKickError(error).kind);
+    }
   }
 }
 
 export function cancelTwitchSignIn(): void {
+  closeWindow();
   giveUp(++attempt);
 }
 

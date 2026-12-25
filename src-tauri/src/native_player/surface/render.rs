@@ -1,7 +1,7 @@
 //! mpv's OpenGL render contexts, and drawing their frames into the GL areas.
 
 use std::ffi::{c_int, c_void, CStr};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use gtk::prelude::*;
@@ -11,9 +11,7 @@ use super::state::{try_with_surface, with_surface, Redraw, Screen};
 use crate::native_player::ffi::{self, mpv_opengl_fbo, mpv_opengl_init_params, mpv_render_param, Libmpv};
 use crate::native_player::gl;
 use crate::native_player::mpv::MpvSession;
-
-/// Renders of the video areas since the last perf log line (`SIDEKICK_PERF_LOG`).
-pub(in crate::native_player) static VIDEO_RENDERS: AtomicU64 = AtomicU64::new(0);
+use crate::native_player::subsurface::render_loop::VIDEO_RENDERS;
 
 /// mpv's OpenGL render context on the GL context current on this thread; mpv calls `update(update_ctx)` from its
 /// own threads when it has a new frame. `update_ctx` must outlive the context (or the callback be cleared first).

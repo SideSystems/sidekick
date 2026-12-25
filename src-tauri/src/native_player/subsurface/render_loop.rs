@@ -3,12 +3,14 @@
 
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 pub use super::geometry::Geometry;
-use crate::native_player::surface::render::VIDEO_RENDERS;
+
+/// Videos drawn since the last perf log line, here and in the GL areas.
+pub static VIDEO_RENDERS: AtomicU64 = AtomicU64::new(0);
 
 /// Draws that fail in a row before the loop gives up (the caller then falls back to the GL area).
 pub const MAX_FAILED_DRAWS: u32 = 3;

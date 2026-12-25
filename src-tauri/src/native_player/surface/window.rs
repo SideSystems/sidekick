@@ -7,12 +7,12 @@ use tauri::{Manager, Runtime, WebviewWindow};
 
 use super::cores::{add_area, on_holder_realize, release_now};
 use super::placement::{apply_visibility, draw_holder, opaque_bg};
-use super::render::VIDEO_RENDERS;
 use super::resize::attach_borderless_resize;
 use super::state::{fail, with_surface, Surface, MAIN_THREAD, SURFACES};
 use super::views::Views;
 use crate::native_player::backend::{backend, Backend};
 use crate::native_player::owner::owners;
+use crate::native_player::subsurface::render_loop::VIDEO_RENDERS;
 use crate::native_player::{ffi, player};
 
 /// Draws of the WebView widget since the last perf log line (`SIDEKICK_PERF_LOG`).

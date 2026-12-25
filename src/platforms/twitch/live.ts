@@ -10,9 +10,17 @@ const BATCH = 100;
 const USERS_QUERY = `query Users($logins: [String!]) {
   users(logins: $logins) {
     id login displayName profileImageURL(width: 70)
-    stream { title viewersCount createdAt previewImageURL(width: 440, height: 248) game { id name slug } }
+    stream { title viewersCount createdAt previewImageURL(width: 440, height: 248) game { id name slug } contentClassificationLabels { id localizedName } }
   }
 }`;
+
+/** Labels Twitch only shows beside the stream; the player stops for every other one until the viewer confirms it. */
+const UNGATED = new Set(["DebatedSocialIssuesAndPolitics", "ProfanityVulgarity"]);
+
+function contentWarnings(labels: { id: string; localizedName: string }[] | null | undefined): string[] | undefined {
+  const names = (labels ?? []).filter((l) => !UNGATED.has(l.id)).map((l) => l.localizedName);
+  return names.length > 0 ? names : undefined;
+}
 
 const UserSchema = z.object({
   id: z.string(),
@@ -26,6 +34,7 @@ const UserSchema = z.object({
       createdAt: z.string(),
       previewImageURL: z.string().nullable(),
       game: z.object({ id: z.string(), name: z.string(), slug: z.string().nullable() }).nullable(),
+      contentClassificationLabels: z.array(z.object({ id: z.string(), localizedName: z.string() })).nullish(),
     })
     .nullable(),
 });
@@ -69,6 +78,7 @@ export function parseTwitchUsers(raw: unknown): TwitchUsers {
                   }
                 : null,
               mature: false,
+              contentWarnings: contentWarnings(u.stream.contentClassificationLabels),
             },
           ]
         : [],

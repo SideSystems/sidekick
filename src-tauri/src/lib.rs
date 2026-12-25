@@ -360,7 +360,7 @@ fn navigation_guard<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
                 is_app_url(url) || is_app_frame_url(url)
             };
             // Shows where a sign-in stopped. Never the query: it carries OAuth codes.
-            if allowed && web_session::is_login_window(webview.label()) {
+            if allowed && (web_session::is_login_window(webview.label()) || webview.label() == twitch_web::SIGN_IN) {
                 log::info!("sign-in: {} at {}{}", webview.label(), url.origin().ascii_serialization(), url.path());
             }
             // A silently blocked navigation looks like an endless spinner; say so in the log.
@@ -395,8 +395,8 @@ pub fn run() {
         }))
         .plugin(diagnostics::plugin())
         // Unified window-state plugin: logical pixels in .window-state.json on Wayland, tauri-plugin-window-state elsewhere.
-        // The hidden follow window must stay hidden: restoring VISIBLE would show it.
-        .plugin(window_fit::plugin(&[kick_follow::FOLLOW_WINDOW]))
+        // The hidden windows must stay hidden: restoring VISIBLE would show them.
+        .plugin(window_fit::plugin(&[kick_follow::FOLLOW_WINDOW, twitch_web::READER, twitch_web::STREAM]))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
@@ -482,6 +482,7 @@ pub fn run() {
                     popout::chat_popout_close(window.app_handle().clone());
                     blerp::close(window.app_handle());
                     pip::close_all(window.app_handle());
+                    twitch_web::stop_collecting(window.app_handle());
                 }
                 label if label.starts_with(pip::PIP_PREFIX) => pip::on_closed(window.app_handle(), label),
                 _ => {}
@@ -517,6 +518,11 @@ pub fn run() {
             twitch::twitch_helix,
             twitch::twitch_set_color,
             twitch_web::open_twitch_chat,
+            twitch_web::collect_twitch_drops,
+            twitch_web::open_twitch_inventory,
+            twitch_web::read_twitch_inventory,
+            twitch_web::open_twitch_sign_in,
+            twitch_web::close_twitch_sign_in,
             twitch::twitch_vod_fetch,
             realtime_socket::realtime_open,
             realtime_socket::realtime_send,

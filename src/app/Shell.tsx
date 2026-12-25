@@ -29,6 +29,7 @@ import { usePartnersSync } from "@/features/partners/partners";
 import { useSideKickBadgesSync } from "@/features/badges/sidekickBadges";
 import { useUserRealtime } from "@/features/notifications/useUserRealtime";
 import { PlayerHost } from "@/features/player/PlayerHost";
+import { TwitchDropCollector } from "@/features/rewards/TwitchDropCollector";
 import { ChatKeeper } from "@/features/chat/ChatKeeper";
 import { RaidPrompt } from "@/features/channel/RaidPrompt";
 import { NotificationToasts } from "@/features/notifications/TopBarExtras";
@@ -238,7 +239,7 @@ function Frame() {
                     <Route path="/events/:slug">{(params) => <EventPage key={params.slug} slug={params.slug} />}</Route>
                     <Route path="/partners" component={PartnersPage} />
                     <Route path="/partners/all" component={AllPartnersPage} />
-                    <Route path="/drops" component={DropsPage} />
+                    <Route path="/drops/:platform?" component={DropsPage} />
                     <Route path="/subscriptions" component={SubscriptionsPage} />
                     <Route path="/collectibles" component={CollectiblesPage} />
                     <Route path="/wrapped" component={WrappedPage} />
@@ -267,6 +268,7 @@ function Frame() {
         </Suspense>
       )}
       <PlayerHost />
+      <TwitchDropCollector />
       <ChatKeeper />
       <RaidPrompt />
       <LazyFrameModals />

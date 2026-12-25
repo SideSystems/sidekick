@@ -2,7 +2,7 @@ import type { Settings } from "@/features/settings/settings";
 import { loopJump, type LoopRange } from "./mediaLoop";
 import type { MediaEvent, MediaPlayer } from "./mediaPlayer";
 import type { NativeAudioShape } from "./mpvEngine";
-import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
+import { NativePlayerHandle, type HeardPlayer, type NativeStatePayload } from "./nativePlayerHandle";
 import type { Quality, QualityPreference } from "./playbackEngine";
 import { END_MARGIN_SECONDS } from "./resumePosition";
 
@@ -38,7 +38,7 @@ const NOT_ALLOWED = "invalid recording URL";
  * A recording played by the native player (libmpv, Linux only) behind the interface of a `<video>`. What the page sets (pause,
  * volume, rate, the target of a seek) holds at once and is never read back from mpv, whose states come a moment later.
  */
-export class MpvMedia implements MediaPlayer {
+export class MpvMedia implements MediaPlayer, HeardPlayer {
   private readonly handle = new NativePlayerHandle();
   private readonly listeners = new Map<MediaEvent, Map<() => void, { once: boolean }>>();
   private readonly options: MpvMediaOptions;
@@ -402,6 +402,10 @@ export class MpvMedia implements MediaPlayer {
   /** The sound enhancer's filter chain in mpv (`null`: off). */
   setAudio(shape: NativeAudioShape | null): void {
     this.send("set_audio", { audio: shape });
+  }
+
+  async lastSeconds(seconds: number): Promise<Uint8Array> {
+    return new Uint8Array(await this.handle.send<ArrayBuffer>("heard", { seconds }));
   }
 
   addEventListener(type: MediaEvent, cb: () => void, options?: { once?: boolean }): void {

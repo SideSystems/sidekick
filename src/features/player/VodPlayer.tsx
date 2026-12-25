@@ -413,7 +413,7 @@ export function VodPlayer({
               </div>
             )}
             <div className="flex-1" />
-            {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} source={video} />}
             <SpeedMenu speed={speed} onChoose={setSpeed} onMenuOpenChange={setMenuOpen} />
             <QualityMenu qualities={qualities} playingLevel={playingLevel} onChoose={choose} onMenuOpenChange={setMenuOpen} />
             {onClip && (
@@ -430,7 +430,7 @@ export function VodPlayer({
                 <Clapperboard animateOnHover animateOnTap className="size-[18px]" />
               </button>
             )}
-            {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} source={video} />}
             {bigPicture && <PlayerHelp buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} />}
             <VideoFitToggle />
             <TheaterToggle />

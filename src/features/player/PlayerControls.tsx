@@ -195,7 +195,7 @@ export function PlayerControls(props: PlayerControlsProps) {
           </div>
         )}
         <div className="flex-1" />
-        {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} video={video} />}
+        {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} source={video} />}
         {props.rewindSpeed && visible && (
           <RewindSpeedMenu engine={engine} speed={props.rewindSpeed} onMenuOpenChange={props.onMenuOpenChange} />
         )}
@@ -227,7 +227,7 @@ export function PlayerControls(props: PlayerControlsProps) {
           </button>
         )}
         <span className={HIDE_NARROWEST}>
-          {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} video={video} />}
+          {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} source={video} />}
         </span>
         {fullscreen && (
           <button

@@ -78,7 +78,11 @@ pub fn detailed_log_set<R: Runtime>(app: AppHandle<R>, enabled: bool) -> AppResu
     fs::write(dir.join(SETTING_FILE), enabled.to_string()).map_err(|e| AppError::Storage { message: e.to_string() })?;
     let status = detailed_log_status(app);
     apply(status.saved);
-    log::info!("detailed logging set to {enabled}");
+    log::info!(
+        "detailed logging set to {}{}",
+        status.saved,
+        if status.saved == enabled { "" } else { " (SIDEKICK_DETAILED_LOG keeps it on)" }
+    );
     Ok(status)
 }
 

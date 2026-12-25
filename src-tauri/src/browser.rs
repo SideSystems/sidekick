@@ -501,10 +501,23 @@ pub fn configure_webview<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     {
         let accelerated = *ACTIVE_ACCELERATION.get_or_init(|| true);
         let label = window.label().to_owned();
+        let label_of_load = label.clone();
         let applied = window.with_webview(move |webview| {
             use webkit2gtk::{SettingsExt, WebContextExt, WebViewExt, WebsiteDataManager};
             let inner = webview.inner();
             inner.connect_web_process_terminated(move |wv, reason| crate::webview_recovery::on_terminated(wv, reason, &label));
+            let name = label_of_load;
+            inner.connect_load_failed(move |_, _, uri, error| {
+                let uri = crate::diagnostics::redact_urls(uri);
+                // Cancelled: the page went elsewhere before it was loaded.
+                if error.matches(webkit2gtk::NetworkError::Cancelled) {
+                    log::debug!("page '{name}': {uri} was cancelled");
+                } else {
+                    log::warn!("page '{name}': {uri} did not load: {error}");
+                }
+                // WebKit shows its own error page.
+                false
+            });
             if let Some(settings) = inner.settings() {
                 settings.set_hardware_acceleration_policy(hardware_acceleration_policy_for(accelerated));
                 settings.set_enable_smooth_scrolling(true);

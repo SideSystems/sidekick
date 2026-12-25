@@ -72,6 +72,74 @@ fn windows_version(reg: &str) -> Option<String> {
     Some(format!("{name}build {build}.{revision}"))
 }
 
+/// The program that knows the version of the desktop `XDG_CURRENT_DESKTOP` names.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn version_program(desktop: &str) -> Option<&'static str> {
+    desktop.split(':').find_map(|name| match name.trim_start_matches("X-").to_ascii_lowercase().as_str() {
+        "kde" => Some("plasmashell"),
+        "gnome" => Some("gnome-shell"),
+        "cinnamon" => Some("cinnamon"),
+        "mate" => Some("mate-session"),
+        "xfce" => Some("xfce4-session"),
+        "hyprland" => Some("Hyprland"),
+        "sway" => Some("sway"),
+        _ => None,
+    })
+}
+
+/// The first line `program arg` prints, if it does so within `patience`.
+#[cfg(target_os = "linux")]
+fn first_line(program: &str, arg: &str, patience: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child =
+        crate::host_env::command(program).arg(arg).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let start = std::time::Instant::now();
+    while !matches!(child.try_wait(), Ok(Some(_))) {
+        if start.elapsed() >= patience {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let mut text = String::new();
+    child.stdout.take()?.take(4096).read_to_string(&mut text).ok()?;
+    text.lines().map(str::trim).find(|line| !line.is_empty()).map(str::to_owned)
+}
+
+/// The desktop's name and version, asked for once.
+#[cfg(target_os = "linux")]
+pub fn desktop_version() -> Option<&'static str> {
+    static VERSION: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let ask = || first_line(version_program(&std::env::var("XDG_CURRENT_DESKTOP").ok()?)?, "--version", std::time::Duration::from_secs(1));
+    VERSION.get_or_init(ask).as_deref()
+}
+
+/// `millihertz` is 0 when the system does not know it.
+fn monitor_line(width: u32, height: u32, scale: f64, millihertz: Option<i32>) -> String {
+    let rate = millihertz.filter(|r| *r > 0).map(|r| format!(", {:.0} Hz", f64::from(r) / 1000.0)).unwrap_or_default();
+    format!("monitor: {width}x{height}, scale {scale}{rate}")
+}
+
+/// GDK's monitors, which have a refresh rate. `None` off the main thread.
+#[cfg(target_os = "linux")]
+fn gdk_monitors() -> Option<Vec<String>> {
+    use gtk::gdk::prelude::MonitorExt;
+    let display = gtk::is_initialized_main_thread().then(gtk::gdk::Display::default).flatten()?;
+    let line = |monitor: gtk::gdk::Monitor| {
+        let (size, scale) = (monitor.geometry(), monitor.scale_factor());
+        let px = |logical: i32| (logical * scale).max(0) as u32;
+        monitor_line(px(size.width()), px(size.height()), f64::from(scale), Some(monitor.refresh_rate()))
+    };
+    Some((0..display.n_monitors()).filter_map(|i| display.monitor(i)).map(line).collect())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn gdk_monitors() -> Option<Vec<String>> {
+    None
+}
+
 #[cfg(target_os = "linux")]
 fn platform_lines() -> Vec<String> {
     use std::fs::read_to_string;
@@ -134,10 +202,10 @@ fn platform_lines() -> Vec<String> {
 /// The computer and the app's settings, one `name: value` per line. What cannot be read is left out or "unknown".
 pub fn lines<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let mut lines = platform_lines();
-    for monitor in app.available_monitors().unwrap_or_default() {
-        let size = monitor.size();
-        lines.push(format!("monitor: {}x{}, scale {}", size.width, size.height, monitor.scale_factor()));
-    }
+    lines.extend(gdk_monitors().unwrap_or_else(|| {
+        let monitors = app.available_monitors().unwrap_or_default();
+        monitors.iter().map(|m| monitor_line(m.size().width, m.size().height, m.scale_factor(), None)).collect()
+    }));
     lines.push(format!("webview: {}", tauri::webview_version().unwrap_or_else(|e| format!("unknown ({e})"))));
     lines.push(format!("settings: {}", browser::settings_summary()));
     let switch = |on: bool| if on { "on" } else { "off" };
@@ -145,6 +213,15 @@ pub fn lines<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let lossy = |s: std::ffi::OsString| s.to_string_lossy().into_owned();
     let env = relevant_env(std::env::vars_os().map(|(name, value)| (lossy(name), lossy(value))));
     lines.push(format!("env: {}", if env.is_empty() { "none".into() } else { env.join(" ") }));
+    lines
+}
+
+/// `lines` for the report, with what takes a moment to find out.
+pub fn report<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    #[allow(unused_mut)]
+    let mut lines = lines(app);
+    #[cfg(target_os = "linux")]
+    lines.extend(desktop_version().map(|version| format!("desktop version: {version}")));
     lines
 }
 
@@ -180,5 +257,30 @@ mod tests {
         let env = [("GDK_GL", "disable"), ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("AWS_SECRET", "x"), ("SIDEKICK_CHANNEL", "x")];
         let vars = env.map(|(k, v)| (k.to_owned(), v.to_owned()));
         assert_eq!(relevant_env(vars), ["GDK_GL=disable", "WEBKIT_DISABLE_DMABUF_RENDERER=1"]);
+    }
+
+    #[test]
+    fn knows_whom_to_ask_for_the_desktop_version() {
+        assert_eq!(version_program("X-Cinnamon"), Some("cinnamon"));
+        assert_eq!(version_program("KDE"), Some("plasmashell"));
+        assert_eq!(version_program("ubuntu:GNOME"), Some("gnome-shell"));
+        assert_eq!(version_program("something-else"), None);
+    }
+
+    #[test]
+    fn describes_a_monitor_with_its_refresh_rate() {
+        assert_eq!(monitor_line(5120, 1440, 1.0, Some(239_761)), "monitor: 5120x1440, scale 1, 240 Hz");
+        assert_eq!(monitor_line(1920, 1080, 1.25, None), "monitor: 1920x1080, scale 1.25");
+        assert_eq!(monitor_line(1920, 1080, 1.0, Some(0)), "monitor: 1920x1080, scale 1");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_does_not_answer_is_given_up() {
+        let t = std::time::Instant::now();
+        assert_eq!(first_line("sleep", "5", std::time::Duration::from_millis(200)), None);
+        assert!(t.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(first_line("echo", "plasmashell 6.8.4", std::time::Duration::from_secs(2)).as_deref(), Some("plasmashell 6.8.4"));
+        assert_eq!(first_line("no-such-program", "x", std::time::Duration::from_secs(2)), None);
     }
 }

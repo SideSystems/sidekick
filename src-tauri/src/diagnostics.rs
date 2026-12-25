@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 use regex::Regex;
 use tauri::{AppHandle, Manager, Runtime};
@@ -47,6 +47,30 @@ pub fn redact(text: &str) -> String {
     SECRET_FIELD.replace_all(&text, "${1}${2}[redacted]").into_owned()
 }
 
+/// Replaces the user's home folder by `~`: its path has their name. Backslashes may be doubled, as in JSON and `{:?}`.
+fn redact_home(text: &str, home: Option<&str>) -> String {
+    static PATTERN: Mutex<Option<(String, Regex)>> = Mutex::new(None);
+    // Shorter is a drive or the root, not somebody's folder.
+    let Some(home) = home.map(|h| h.trim_end_matches(['/', '\\'])).filter(|h| h.len() > 3) else { return text.to_owned() };
+    let mut pattern = PATTERN.lock().unwrap_or_else(|e| e.into_inner());
+    if pattern.as_ref().is_none_or(|(of, _)| of != home) {
+        let path = home.split('\\').map(regex::escape).collect::<Vec<_>>().join(r"\\{1,2}");
+        // Not the start of a longer name.
+        let Ok(regex) = Regex::new(&format!(r"{path}(?P<end>[^\w.-]|$)")) else { return text.to_owned() };
+        *pattern = Some((home.to_owned(), regex));
+    }
+    pattern.as_ref().map_or_else(|| text.to_owned(), |(_, regex)| regex.replace_all(text, "~${end}").into_owned())
+}
+
+/// The home folder of this user.
+static HOME: LazyLock<Option<String>> =
+    LazyLock::new(|| std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok());
+
+/// Everything that may reveal who the user is, or let someone in as them.
+fn redact_all(text: &str) -> String {
+    redact_home(&redact(text), HOME.as_deref())
+}
+
 /// The logger: a rotating file in the log directory (plus the console in dev), secrets masked.
 pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     let level = if cfg!(debug_assertions) { log::LevelFilter::Debug } else { log::LevelFilter::Info };
@@ -72,7 +96,7 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .max_file_size(MAX_LOG_FILE_BYTES)
         .rotation_strategy(RotationStrategy::KeepSome(KEPT_LOG_FILES))
         .format(|out, message, record| {
-            let line = redact(&message.to_string());
+            let line = redact_all(&message.to_string());
             out.finish(format_args!(
                 "{} {:<5} [{}] {}",
                 time_stamp(),
@@ -137,7 +161,12 @@ pub fn log_system<R: Runtime>(app: &AppHandle<R>) {
     let write = move || crate::system_info::lines(&app).iter().for_each(|line| log::info!("{line}"));
     // GDK answers only here, on the main thread. Elsewhere it starts programs, which must not hold up the window.
     #[cfg(target_os = "linux")]
-    write();
+    {
+        write();
+        let _ = std::thread::Builder::new().name("desktop-version".into()).spawn(|| {
+            crate::system_info::desktop_version().iter().for_each(|version| log::info!("desktop version: {version}"));
+        });
+    }
     #[cfg(not(target_os = "linux"))]
     let _ = std::thread::Builder::new().name("system-info".into()).spawn(write);
 }
@@ -195,13 +224,13 @@ fn read_logs(dir: &std::path::Path) -> (String, String) {
 
 fn build_report<R: Runtime>(app: &AppHandle<R>) -> AppResult<String> {
     let (older, current) = read_logs(&log_dir(app)?);
-    Ok(redact(&format!(
+    Ok(redact_all(&format!(
         "SideKick diagnostics\nversion: {}\nos: {} {}\nbuild: {}\n\n--- system ---\n{}\n\n{}",
         app.package_info().version,
         std::env::consts::OS,
         std::env::consts::ARCH,
         if cfg!(debug_assertions) { "debug" } else { "release" },
-        crate::system_info::lines(app).join("\n"),
+        crate::system_info::report(app).join("\n"),
         report_log(&older, &current, REPORT_HEAD_BYTES, REPORT_TAIL_BYTES)
     )))
 }
@@ -268,7 +297,7 @@ pub fn log_frontend(level: String, message: String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{env_flag_on, redact, report_log, time_stamp};
+    use super::{env_flag_on, redact, redact_home, report_log, time_stamp};
 
     #[test]
     fn masks_bearer_tokens() {
@@ -340,5 +369,17 @@ mod tests {
         let out = report_log("", &"žluťoučký kůň\n".repeat(200), 200, 301);
         assert!(out.starts_with("--- log (newest part) ---\nžluťoučký"));
         assert_eq!(report_log("", "", 200, 300), "--- log (newest part) ---\n(no log file yet)");
+    }
+
+    #[test]
+    fn hides_the_name_in_the_home_folder() {
+        let home = Some("/home/zetty");
+        assert_eq!(redact_home("removed /home/zetty/.cache/x", home), "removed ~/.cache/x");
+        assert_eq!(redact_home("HOME=/home/zetty", home), "HOME=~");
+        assert_eq!(redact_home("/home/zetty2/a /home/zetty-old", home), "/home/zetty2/a /home/zetty-old");
+        assert_eq!(redact_home(r"C:\Users\Jan N\AppData", Some(r"C:\Users\Jan N")), r"~\AppData");
+        assert_eq!(redact_home(r#"{"p":"C:\\Users\\Jan N\\x"}"#, Some(r"C:\Users\Jan N")), r#"{"p":"~\\x"}"#);
+        assert_eq!(redact_home("a/b", Some("/")), "a/b");
+        assert_eq!(redact_home("a/b", None), "a/b");
     }
 }

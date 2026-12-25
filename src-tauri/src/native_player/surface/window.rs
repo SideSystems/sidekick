@@ -7,7 +7,7 @@ use tauri::{Manager, Runtime, WebviewWindow};
 
 use super::cores::{add_area, on_holder_realize, release_now};
 use super::placement::{apply_visibility, draw_holder, opaque_bg};
-use super::render::AREA_RENDERS;
+use super::render::VIDEO_RENDERS;
 use super::resize::attach_borderless_resize;
 use super::state::{fail, with_surface, Surface, MAIN_THREAD, SURFACES};
 use super::views::Views;
@@ -27,7 +27,7 @@ fn start_draw_log(slot: u32, webview: &webkit2gtk::WebView) {
     let wv = webview.clone();
     glib::timeout_add_seconds_local(5, move || {
         let draws = WEBVIEW_DRAWS.swap(0, Ordering::Relaxed);
-        let renders = AREA_RENDERS.swap(0, Ordering::Relaxed);
+        let renders = VIDEO_RENDERS.swap(0, Ordering::Relaxed);
         let Some(areas) = with_surface(slot, |s| {
             s.views.views.values().filter_map(|view| view.screen.as_ref()?.placed).collect::<Vec<_>>()
         }) else {
@@ -35,11 +35,12 @@ fn start_draw_log(slot: u32, webview: &webkit2gtk::WebView) {
             return glib::ControlFlow::Break;
         };
         log::info!(
-            "perf: webview draws {:.1}/s at {}x{}, video renders {:.1}/s in {:?}",
+            "perf: webview draws {:.1}/s at {}x{}, video renders {:.1}/s on {:?} {:?}",
             draws as f64 / 5.0,
             wv.allocated_width(),
             wv.allocated_height(),
             renders as f64 / 5.0,
+            backend(),
             areas
         );
         glib::ControlFlow::Continue

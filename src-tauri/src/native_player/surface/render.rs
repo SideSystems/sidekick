@@ -13,7 +13,7 @@ use crate::native_player::gl;
 use crate::native_player::mpv::MpvSession;
 
 /// Renders of the video areas since the last perf log line (`SIDEKICK_PERF_LOG`).
-pub(super) static AREA_RENDERS: AtomicU64 = AtomicU64::new(0);
+pub(in crate::native_player) static VIDEO_RENDERS: AtomicU64 = AtomicU64::new(0);
 
 /// mpv's OpenGL render context on the GL context current on this thread; mpv calls `update(update_ctx)` from its
 /// own threads when it has a new frame. `update_ctx` must outlive the context (or the callback be cleared first).
@@ -133,7 +133,7 @@ pub(super) unsafe extern "C" fn on_update(ctx: *mut c_void) {
 }
 
 pub(super) fn render(slot: u32, area: &gtk::GLArea) {
-    AREA_RENDERS.fetch_add(1, Ordering::Relaxed);
+    VIDEO_RENDERS.fetch_add(1, Ordering::Relaxed);
     with_surface(slot, |s| {
         let Some((page_rect, screen)) = s.views.find(|screen| screen.area.as_ref() == Some(area)) else { return };
         let Some(gl) = screen.gl.as_mut() else { return };

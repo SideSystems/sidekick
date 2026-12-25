@@ -23,6 +23,7 @@ mod native_player;
 mod jump_list;
 mod open_in_app;
 mod page_title;
+mod page_watch;
 mod pip;
 mod blerp;
 mod popout;
@@ -421,6 +422,9 @@ pub fn run() {
         // A page that (re)loads starts with no sockets and no native player; the ones its previous page opened are closed.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
+                if is_app_url(payload.url()) {
+                    page_watch::started(webview);
+                }
                 realtime_socket::close_for_webview(&webview.state::<realtime_socket::RealtimeSockets>(), webview.label());
                 #[cfg(target_os = "linux")]
                 native_player::stop_for_dead_page(webview.label());
@@ -621,6 +625,7 @@ pub fn run() {
             updater::update_install,
             updater::nightly_install,
             diagnostics::perf_log_enabled,
+            page_watch::page_stage,
             detailed_log::detailed_log_status,
             detailed_log::detailed_log_set,
         ])
@@ -629,6 +634,8 @@ pub fn run() {
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
                 native_player::shutdown();
+                // A run without this line crashed or was killed.
+                log::info!("SideKick stopped");
                 #[cfg(target_os = "linux")]
                 stderr_log::stop();
             }

@@ -33,6 +33,7 @@ import { startJumpList } from "./jumpList";
 import { openInTab, switchTab, useTabs } from "@/features/tabs/tabs";
 import { channelHref } from "@/lib/channelKey";
 import { openChannelInApp } from "@/features/chat/ChannelLinkCard";
+import { logToFile } from "@/lib/logger";
 import { dismissSplash } from "./splash";
 import { t } from "@/i18n";
 
@@ -159,7 +160,10 @@ export function App() {
     setBootDone(false);
     boot()
       .then(() => setBootDone(true))
-      .catch(setBootError);
+      .catch((error: unknown) => {
+        logToFile("error", "could not start:", error);
+        setBootError(error);
+      });
   };
   useEffect(start, []);
   const ready = bootDone && phase !== "booting";

@@ -1,3 +1,5 @@
+import { call } from "@/lib/ipc";
+
 /** The loading screen lives in index.html so it is on screen before any script runs; this takes it away once the app is ready. */
 const FADE_MS = 280;
 /** The SIDEKICK theme's mark takes this long to fly to the title bar. */
@@ -8,6 +10,7 @@ let dismissed = false;
 export function dismissSplash(): void {
   if (dismissed) return;
   dismissed = true;
+  void call("page_stage", { shown: true }).catch(() => undefined);
   const splash = document.getElementById("splash");
   if (!splash) return;
   const fade = () => {

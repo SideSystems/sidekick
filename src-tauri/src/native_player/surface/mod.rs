@@ -30,7 +30,7 @@ mod cores;
 #[cfg(target_os = "linux")]
 mod placement;
 #[cfg(target_os = "linux")]
-mod render;
+pub(super) mod render;
 #[cfg(target_os = "linux")]
 mod resize;
 #[cfg(target_os = "linux")]

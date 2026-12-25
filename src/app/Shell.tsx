@@ -29,6 +29,7 @@ import { usePartnersSync } from "@/features/partners/partners";
 import { useSideKickBadgesSync } from "@/features/badges/sidekickBadges";
 import { useUserRealtime } from "@/features/notifications/useUserRealtime";
 import { PlayerHost } from "@/features/player/PlayerHost";
+import { TwitchDropCollector } from "@/features/rewards/TwitchDropCollector";
 import { ChatKeeper } from "@/features/chat/ChatKeeper";
 import { RaidPrompt } from "@/features/channel/RaidPrompt";
 import { NotificationToasts } from "@/features/notifications/TopBarExtras";
@@ -267,6 +268,7 @@ function Frame() {
         </Suspense>
       )}
       <PlayerHost />
+      <TwitchDropCollector />
       <ChatKeeper />
       <RaidPrompt />
       <LazyFrameModals />

@@ -33,7 +33,7 @@ import { useKickSessionPossible, noKickSessionOnLinuxHint, useKickSession } from
 import { signIn } from "@/features/auth/session";
 import { getTwitchDropCampaigns, withTwitchProgress, type TwitchDropCampaign } from "@/platforms/twitch/drops";
 import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
-import { getTwitchInventory, openTwitchInventory } from "@/platforms/twitch/web";
+import { getTwitchInventory, openTwitchInventory, useDropCollecting } from "@/platforms/twitch/web";
 import { CategoryCardSkeleton } from "@/features/categories/CategoryCard";
 import { DropGrid } from "./DropGrid";
 import { PageHeader, Tabs } from "./pageParts";
@@ -56,7 +56,7 @@ export function DropsPage({ params }: { params: { platform?: string } }) {
           icon={<Gift />}
           title={t("Drops")}
           subtitle={
-            twitch
+            twitch && platform === "linux"
               ? t("Watch streams in a campaign to earn rewards. Twitch doesn't count watching in SideKick's own player.")
               : t("Watch streams in a campaign to earn rewards. Progress counts while you watch here too.")
           }
@@ -143,13 +143,16 @@ function Campaigns() {
 
 /** The viewer's Twitch progress: null when not signed in to twitch.tv in the app's window. */
 function useTwitchInventory() {
+  const collecting = useDropCollecting((s) => s.login !== null);
   // Another account, or none, has other drops. Signing in to Twitch also signs the window in.
   const account = useTwitchSession((s) => (s.phase === "signed-in" ? s.userId : null));
   return useQuery({
     queryKey: ["twitch-drops", "inventory", account],
     queryFn: getTwitchInventory,
     enabled: platform !== "linux",
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
+    // Each reading loads a page, so not more often.
+    refetchInterval: collecting ? 2 * 60_000 : false,
     retry: false,
   });
 }

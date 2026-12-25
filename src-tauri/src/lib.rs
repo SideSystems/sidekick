@@ -396,7 +396,7 @@ pub fn run() {
         .plugin(diagnostics::plugin())
         // Unified window-state plugin: logical pixels in .window-state.json on Wayland, tauri-plugin-window-state elsewhere.
         // The hidden windows must stay hidden: restoring VISIBLE would show them.
-        .plugin(window_fit::plugin(&[kick_follow::FOLLOW_WINDOW, twitch_web::READER]))
+        .plugin(window_fit::plugin(&[kick_follow::FOLLOW_WINDOW, twitch_web::READER, twitch_web::STREAM]))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
@@ -484,6 +484,7 @@ pub fn run() {
                     popout::chat_popout_close(window.app_handle().clone());
                     blerp::close(window.app_handle());
                     pip::close_all(window.app_handle());
+                    twitch_web::stop_collecting(window.app_handle());
                 }
                 label if label.starts_with(pip::PIP_PREFIX) => pip::on_closed(window.app_handle(), label),
                 _ => {}
@@ -516,7 +517,7 @@ pub fn run() {
             twitch::twitch_helix,
             twitch::twitch_set_color,
             twitch_web::open_twitch_chat,
-            twitch_web::open_twitch_stream,
+            twitch_web::collect_twitch_drops,
             twitch_web::open_twitch_inventory,
             twitch_web::read_twitch_inventory,
             twitch_web::open_twitch_sign_in,

@@ -21,9 +21,16 @@ export const texts: Readonly<Record<string, string>> = {
   "Watch streams in a campaign to earn rewards. Twitch doesn't count watching in SideKick's own player.":
     "Sleduj streamy v kampani a získej odměny. Sledování v přehrávači SideKicku Twitch nepočítá.",
   "Watch for drops": "Sbírat dropy",
-  "Open in the Twitch window": "Hraje v okně Twitche",
-  "Drops need Twitch's own player: opens this stream on twitch.tv, where you sign in":
-    "Dropy potřebují přehrávač Twitche: otevře tento stream na twitch.tv, kde se přihlásíš",
+  "Twitch drops": "Twitch dropy",
+  "Collect drops": "Sbírat dropy",
+  "Collect Twitch drops": "Sbírat dropy na Twitchi",
+  "While you watch a stream with drops, a hidden Twitch page plays it too in the lowest quality, so Twitch counts the time":
+    "Když sleduješ stream s dropy, přehrává ho v nejnižší kvalitě i skrytá stránka Twitche, aby Twitch počítal čas",
+  "Collecting while you watch": "Sbírají se při sledování",
+  "Sign in to collect drops": "Pro sbírání dropů se přihlas",
+  "Confirm Twitch's warning to collect drops": "Pro sbírání dropů potvrď upozornění Twitche",
+  "Confirm and collect": "Potvrdit a sbírat",
+  "Drops need Twitch's own player: opens this stream on twitch.tv": "Dropy potřebují přehrávač Twitche: otevře tento stream na twitch.tv",
   "Campaign details on kick.com": "Podrobnosti kampaně na kick.com",
   Canceled: "Zrušeno",
   "Claimed — but Kick didn't say what you got. It's in your collection.":

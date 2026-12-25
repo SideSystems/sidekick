@@ -42,7 +42,13 @@ const CampaignSchema = z.object({
         /** Only in the viewer's inventory. */
         self: z.object({ currentMinutesWatched: z.number().nullish(), isClaimed: z.boolean().nullish() }).nullish(),
         benefitEdges: z
-          .array(z.object({ benefit: z.object({ name: z.string().nullish(), imageAssetURL: z.string().nullish() }).nullish() }))
+          .array(
+            z.object({
+              benefit: z
+                .object({ name: z.string().nullish(), imageAssetURL: z.string().nullish(), distributionType: z.string().nullish() })
+                .nullish(),
+            }),
+          )
           .nullish(),
       }),
     )
@@ -51,7 +57,7 @@ const CampaignSchema = z.object({
 
 const CAMPAIGN_FIELDS = `id name status startAt endAt detailsURL accountLinkURL owner { name }
   game { id name displayName slug boxArtURL(width: 285, height: 380) } allow { channels { id } }
-  timeBasedDrops { id name requiredMinutesWatched benefitEdges { benefit { name imageAssetURL } } }`;
+  timeBasedDrops { id name requiredMinutesWatched benefitEdges { benefit { name imageAssetURL distributionType } } }`;
 
 /** Twitch's usual slug of a category, for the inventory, which may leave it out. */
 const slugOf = (name: string): string =>
@@ -84,7 +90,9 @@ function toCampaign(raw: unknown): TwitchDropCampaign | null {
   });
   if (rewards.length === 0) return null;
   const url = safeUrl(c.detailsURL);
-  const connectUrl = safeUrl(c.accountLinkURL);
+  const needsAccount = !(c.timeBasedDrops ?? []).some((d) =>
+    d.benefitEdges?.some((e) => e.benefit?.distributionType === "BADGE" || e.benefit?.distributionType === "EMOTE"),
+  );
   return {
     id: c.id,
     name: c.name ?? "",
@@ -105,8 +113,8 @@ function toCampaign(raw: unknown): TwitchDropCampaign | null {
     rewards: rewards.sort((a, b) => a.requiredMinutes - b.requiredMinutes),
     watchedMinutes: Math.max(...rewards.map((r) => r.watchedMinutes)),
     url,
-    // Campaigns without an account to link repeat the details page here.
-    connectUrl: connectUrl === url ? null : connectUrl,
+    // Campaigns without an account to link put any page here.
+    connectUrl: needsAccount ? safeUrl(c.accountLinkURL) : null,
   };
 }
 

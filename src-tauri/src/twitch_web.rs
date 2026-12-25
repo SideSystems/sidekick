@@ -1,5 +1,5 @@
-//! Twitch's own pages in app windows, for what it gives apps no way to do: choosing chat badges, watching a stream signed in (so
-//! Twitch can count it toward drops) and the drops inventory. The app's own sign-in (twitch.rs) is confirmed here too, so signing in
+//! Twitch's own pages in app windows, for what it gives apps no way to do: choosing chat badges, counting the stream the user watches
+//! toward drops (a hidden page of it, signed in) and the drops inventory. The app's own sign-in (twitch.rs) is confirmed here too, so signing in
 //! on twitch.tv once is enough for both.
 //!
 //! Helix cannot change badges, and Twitch's website API gives apps no account data (verified 2026-12-22: with a valid website
@@ -20,7 +20,8 @@ use crate::error::{AppError, AppResult};
 
 const CHAT: &str = "twitch-chat";
 const INVENTORY: &str = "twitch-inventory";
-const STREAM: &str = "twitch-stream";
+/// Hidden, only while the user watches a stream with drops.
+pub(crate) const STREAM: &str = "twitch-stream";
 /// One window each: opening the inventory must not take the stream away.
 const WINDOWS: [&str; 5] = [CHAT, INVENTORY, STREAM, READER, SIGN_IN];
 /// Confirms the code of the app's own sign-in.
@@ -130,10 +131,200 @@ pub async fn open_twitch_chat(app: AppHandle, login: String) -> AppResult<()> {
     show(&app, CHAT, &format!("popout/{}/chat", checked(&login)?), (480.0, 760.0)).await
 }
 
-/// Plays the channel on twitch.tv, signed in, as `open_twitch_chat` shows its chat.
+/// Silent and in the lowest quality: the user watches and hears the app's own player.
+#[cfg(not(target_os = "linux"))]
+const STREAM_SCRIPT: &str = r#"(() => {
+  if (location.hostname !== "player.twitch.tv") return;
+  try {
+    localStorage.setItem("video-muted", '{"default":true}');
+    localStorage.setItem("video-quality", '{"default":"160p30"}');
+  } catch {}
+  const mute = (event) => {
+    if (event.target instanceof HTMLMediaElement && !event.target.muted) event.target.muted = true;
+  };
+  document.addEventListener("play", mute, true);
+  document.addEventListener("volumechange", mute, true);
+  // Nobody sees this window, and drawing its picture took a whole CPU core.
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = "*, *::before, *::after { visibility: hidden !important; animation: none !important; transition: none !important }";
+    document.head.append(style);
+  });
+})();"#;
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Collecting {
+    Collecting,
+    /// Nobody is signed in to twitch.tv in the app's windows.
+    SignedOut,
+    /// Twitch plays nothing until the user has confirmed its content warning, whose lines these are.
+    Warning(Vec<String>),
+}
+
+/// The channel the page last asked for.
+#[cfg(not(target_os = "linux"))]
+static COLLECTED: Mutex<Option<String>> = Mutex::new(None);
+
+/// Keeps the channel the user is watching open on twitch.tv in a hidden window too, signed in, so Twitch counts the watching toward
+/// drops: it does not see the app's own player. None closes it.
+/// `confirmed`: the user has confirmed that channel's content warning in the app, so it is confirmed on the page too.
 #[tauri::command]
-pub async fn open_twitch_stream(app: AppHandle, login: String) -> AppResult<()> {
-    show(&app, STREAM, checked(&login)?, (1280.0, 760.0)).await
+pub async fn collect_twitch_drops(app: AppHandle, login: Option<String>, confirmed: bool) -> AppResult<Collecting> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (app, login, confirmed);
+        Ok(Collecting::SignedOut)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        /// One change at a time: the window has one label.
+        static CHANGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        if let Some(login) = &login {
+            checked(login)?;
+        }
+        *COLLECTED.lock().unwrap() = login.clone();
+        let _turn = CHANGING.lock().await;
+        // Asked for something else while waiting: that call sees to it.
+        if *COLLECTED.lock().unwrap() != login {
+            return Ok(Collecting::Collecting);
+        }
+        match login {
+            Some(login) => collect(&app, &login, confirmed).await,
+            None => {
+                close_collector(&app).await;
+                Ok(Collecting::Collecting)
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn collect(app: &AppHandle, login: &str, confirmed: bool) -> AppResult<Collecting> {
+    let failed = |e: tauri::Error| AppError::Network { message: format!("could not collect Twitch drops: {e}") };
+    let window = match app.get_webview_window(STREAM) {
+        Some(window) => window,
+        None => match hidden(app, STREAM, STREAM_SCRIPT).map_err(failed)? {
+            Some(window) => window,
+            None => return Ok(Collecting::SignedOut),
+        },
+    };
+    let signed_in = crate::web_session::window_cookie(&window, "auth-token", "twitch.tv").await;
+    if !matches!(signed_in, Ok(Some(_))) {
+        close_collector(app).await;
+        return signed_in.map(|_| Collecting::SignedOut);
+    }
+    window.navigate(player_url(login)).map_err(failed)?;
+    if let Some(warning) = unconfirmed_warning(&window, login, confirmed).await {
+        log::info!("twitch drops: content warning");
+        close_collector(app).await;
+        return Ok(Collecting::Warning(warning));
+    }
+    log::info!("twitch drops: collecting");
+    Ok(Collecting::Collecting)
+}
+
+/// Twitch's content warning when the player stands behind one the user has not confirmed; None as soon as it plays or the user goes
+/// elsewhere.
+#[cfg(not(target_os = "linux"))]
+async fn unconfirmed_warning(window: &WebviewWindow, login: &str, confirmed: bool) -> Option<Vec<String>> {
+    // The line with the link to Twitch's settings is left out: it says nothing about the content.
+    const STATE: &str = r#"(() => {
+      if (document.querySelector("video")?.currentTime > 1) return "plays";
+      const gate = document.querySelector('[data-a-target="content-classification-gate-overlay"]');
+      return gate && [...gate.querySelectorAll("p")].filter((line) => !line.querySelector("a")).map((line) => line.textContent.trim());
+    })()"#;
+    const CONFIRM: &str = r#"document.querySelector('[data-a-target="content-classification-gate-overlay-start-watching-button"]')?.click()"#;
+    let mut warned = 0;
+    let mut last = None;
+    for _ in 0..15 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if COLLECTED.lock().unwrap().as_deref() != Some(login) {
+            return None;
+        }
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let asked = window.eval_with_callback(STATE, move |json| {
+            let _ = sender.send(json);
+        });
+        if asked.is_err() {
+            return None;
+        }
+        let answer = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await.ok().flatten().unwrap_or_default();
+        if answer == r#""plays""# {
+            return None;
+        }
+        last = serde_json::from_str::<Vec<String>>(&answer).ok();
+        if last.is_none() {
+            continue;
+        }
+        if confirmed {
+            let _ = window.eval(CONFIRM);
+            continue;
+        }
+        // It may show for a moment before the player knows the user's settings.
+        warned += 1;
+        if warned == 4 {
+            break;
+        }
+    }
+    last
+}
+
+/// Twitch's popout player: the whole channel page, with its chat, costs several times as much.
+#[cfg(not(target_os = "linux"))]
+fn player_url(login: &str) -> Url {
+    Url::parse(&format!("https://player.twitch.tv/?channel={login}&muted=true&parent=twitch.tv&player=popout")).expect("a login is URL-safe")
+}
+
+/// Closes the hidden stream; the next one needs the label free.
+#[cfg(not(target_os = "linux"))]
+async fn close_collector(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(STREAM) {
+        let _ = window.close();
+        log::info!("twitch drops: stopped");
+    }
+    wait_closed(app, STREAM).await;
+}
+
+/// The main window is gone: nobody watches any more, and a hidden window would keep the app running.
+pub fn stop_collecting(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(STREAM) {
+        let _ = window.close();
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn wait_closed(app: &AppHandle, label: &str) {
+    for _ in 0..20 {
+        if app.get_webview_window(label).is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// An empty hidden window with the shared sign-in; None when nobody ever signed in there or the user signed out.
+#[cfg(not(target_os = "linux"))]
+fn hidden(app: &AppHandle, label: &str, script: &str) -> tauri::Result<Option<WebviewWindow>> {
+    use tauri::webview::NewWindowResponse;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    let data = app.path().app_local_data_dir()?;
+    // macOS keeps no folder of its own for it.
+    if !forget_signed_out_profile(&data) || (cfg!(windows) && !data.join(PROFILE_DIR).exists()) {
+        return Ok(None);
+    }
+    WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse("about:blank").expect("static URL is valid")))
+        .title("Twitch — SideKick")
+        .visible(false)
+        .focused(false)
+        .skip_taskbar(true)
+        .data_directory(data.join(PROFILE_DIR))
+        .initialization_script(script)
+        .additional_browser_args(&crate::browser::browser_args())
+        .on_new_window(|_url, _features| NewWindowResponse::Deny)
+        .build()
+        .map(Some)
 }
 
 /// Shows the page where the user confirms the app's sign-in (`verification_uri` of the device flow). Resolves once it is closed.
@@ -200,40 +391,16 @@ pub async fn read_twitch_inventory(app: AppHandle) -> AppResult<Option<serde_jso
 
 #[cfg(not(target_os = "linux"))]
 async fn read_inventory(app: &AppHandle) -> AppResult<Option<serde_json::Value>> {
-    use tauri::webview::NewWindowResponse;
-    use tauri::{WebviewUrl, WebviewWindowBuilder};
-
     /// One read at a time: the window has one label.
     static READING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _turn = READING.lock().await;
 
     let failed = |e: tauri::Error| AppError::Network { message: format!("could not read the Twitch inventory: {e}") };
-    let data = app.path().app_local_data_dir().map_err(failed)?;
-    // Signed out, or never signed in (macOS keeps no folder of its own for it).
-    if !forget_signed_out_profile(&data) || (cfg!(windows) && !data.join(PROFILE_DIR).exists()) {
-        return Ok(None);
-    }
-    let blank = Url::parse("about:blank").expect("static URL is valid");
-    let window = WebviewWindowBuilder::new(app, READER, WebviewUrl::External(blank))
-        .title("Twitch — SideKick")
-        .visible(false)
-        .focused(false)
-        .skip_taskbar(true)
-        .data_directory(data.join(PROFILE_DIR))
-        .initialization_script(READER_SCRIPT)
-        .additional_browser_args(&crate::browser::browser_args())
-        .on_new_window(|_url, _features| NewWindowResponse::Deny)
-        .build()
-        .map_err(failed)?;
+    let Some(window) = hidden(app, READER, READER_SCRIPT).map_err(failed)? else { return Ok(None) };
     let result = read_from(app, &window).await;
     let _ = window.close();
     // The next read needs the label free.
-    for _ in 0..20 {
-        if app.get_webview_window(READER).is_none() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    wait_closed(app, READER).await;
     match &result {
         Ok(found) => log::info!("twitch inventory: {}", if found.is_some() { "read" } else { "not signed in" }),
         Err(e) => log::warn!("twitch inventory: {e}"),

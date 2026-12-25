@@ -47,6 +47,8 @@ export interface LiveStream extends StreamCard {
   userId: number;
   /** Absent on Kick streams. */
   platform?: "kick" | "twitch";
+  /** What Twitch has the viewer confirm before it plays the stream ("Gambling"), in the app's language; absent when nothing. */
+  contentWarnings?: string[];
 }
 
 // --- Chat --------------------------------------------------------------------

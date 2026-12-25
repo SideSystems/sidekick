@@ -57,10 +57,11 @@ describe("Twitch drop campaigns", () => {
     ]);
   });
 
-  it("offers linking an account only when it is not the details page, and only https links", () => {
+  it("asks to link an account only for rewards that leave Twitch, and offers only https links", () => {
     const read = (over: Record<string, unknown>) => parseTwitchDropCampaigns(overview(stream("one", [campaign("x", over)])))[0];
     expect(read({})?.connectUrl).toBe("https://example.com/link");
-    expect(read({ accountLinkURL: "https://example.com/drops" })?.connectUrl).toBeNull();
+    const badge = { ...drop("a", 15), benefitEdges: [{ benefit: { name: "Badge", imageAssetURL: null, distributionType: "BADGE" } }] };
+    expect(read({ timeBasedDrops: [badge] })).toMatchObject({ connectUrl: null });
     expect(read({ detailsURL: "javascript:alert(1)" })?.url).toBeNull();
   });
 

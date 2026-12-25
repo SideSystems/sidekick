@@ -1,17 +1,19 @@
 import { openExternal } from "@/lib/open";
 import { useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
+import { usePlayerDock } from "@/features/player/miniPlayer";
 import { AmbientGlow } from "@/features/player/AmbientGlow";
 import { PlayerSlot, TheaterWindowControls } from "./ChannelPage";
 import { useEffect } from "react";
 import { ExternalLink, Gift, Heart, HeartOff, PanelRightOpen } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/Button";
 import { ErrorScene } from "@/components/ErrorScene";
 import { LivePill, Uptime } from "@/components/LiveSignal";
 import { PlatformMark } from "@/components/PlatformMark";
-import { barButtonClass } from "@/components/Popover";
+import { Popover, barButtonClass } from "@/components/Popover";
 import { Skeleton } from "@/components/Skeleton";
+import { Switch } from "@/components/Switch";
 import { KEY_BASE, KEY_GHOST, KEY_ON, KEY_PRIMARY } from "@/components/buttonStyles";
 import { useUi } from "@/app/ui";
 import { cn } from "@/lib/cn";
@@ -24,10 +26,10 @@ import { useChatPopout } from "@/features/chat/chatPopout";
 import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
-import { getTwitchChannelDrops } from "@/platforms/twitch/drops";
-import { useTwitchWindow, watchOnTwitch } from "@/platforms/twitch/web";
+import { confirmWarning, useConfirmedWarnings, useDropCollecting, warningKey } from "@/platforms/twitch/web";
+import { useTwitchChannelDrops } from "@/features/rewards/TwitchDropCollector";
+import { platform } from "@/lib/platform";
 import { isActiveCampaign } from "@/kick/unofficial/drops";
-import { duckLiveAudio } from "@/features/player/playbackStats";
 import { DropsLink } from "./ChannelHeader";
 import { CHAT_BELOW_PAGE, useChatBelow, useChatResize } from "./chatResize";
 import { ChannelMedia } from "./ChannelMedia";
@@ -54,10 +56,14 @@ export function TwitchChannelPage({ login }: { login: string }) {
   // As on a Kick channel: an offline channel shows its page, not an empty theatre.
   const theater = useUi((s) => s.theater || s.immersive || s.bigPicture) && !offline;
   usePlayerDropToMulti(key);
-
-  // The Twitch window plays this channel with sound, so the player here is silent meanwhile. Other channels are not.
-  const inTwitchWindow = useTwitchWindow((s) => s.watching === name);
-  useEffect(() => (inTwitchWindow ? duckLiveAudio() : undefined), [inTwitchWindow]);
+  const warnings = channel.data?.stream?.contentWarnings;
+  const confirmed = useConfirmedWarnings((s) => warnings !== undefined && s[name] === warningKey(warnings));
+  // Asked only before the stream starts: one that plays already (the mini player, another panel) is not taken away.
+  const [started, setStarted] = useState(() => {
+    const { slug, kept } = usePlayerDock.getState();
+    return slug === key || kept.includes(key);
+  });
+  if (!started && !offline && !channel.isPending && (!warnings || confirmed)) setStarted(true);
 
   useEffect(() => {
     if (identity) recordWatch(identity);
@@ -114,7 +120,7 @@ export function TwitchChannelPage({ login }: { login: string }) {
                   {...{ [DROP_ATTR]: "player" }}
                 >
                   <div className={cn("relative size-full overflow-hidden bg-black", !theater && "rounded-2xl ring-1 ring-white/[0.06]")}>
-                    <PlayerSlot slug={key} />
+                    {started ? <PlayerSlot slug={key} /> : warnings && identity && <ContentWarning identity={identity} labels={warnings} />}
                     <MultiDropOverlay id="player" current={{ key, name: identity?.name ?? name, avatarUrl: identity?.avatarUrl ?? null }} />
                   </div>
                 </div>
@@ -153,6 +159,22 @@ export function TwitchChannelPage({ login }: { login: string }) {
   );
 }
 
+/** Twitch's content warning, in place of the stream until the user confirms it. */
+function ContentWarning({ identity, labels }: { identity: ChannelIdentity; labels: string[] }) {
+  const collects = useSettings((s) => s.twitchDrops) && platform !== "linux";
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <Avatar src={identity.avatarUrl} name={identity.name} size={64} />
+      <h2 className="text-lg font-semibold text-paper">{t("{name} streams for certain audiences only", { name: identity.name })}</h2>
+      <p className="text-sm text-mist">{t("May contain: {labels}", { labels: labels.join(", ") })}</p>
+      <Button variant="primary" className="mt-2" onClick={() => confirmWarning(identity.slug, labels)}>
+        {t("Start watching")}
+      </Button>
+      {collects && <p className="text-2xs text-fog">{t("This confirms Twitch's warning too, so drops count.")}</p>}
+    </div>
+  );
+}
+
 /** The channel's line under the video, styled like ChannelHeader. */
 function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
   const key = channelKey("twitch", login);
@@ -160,22 +182,12 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
   const follows = useAllFollows();
   const following = follows.some((f) => followKeyOf(f) === key);
   const synced = following && isSyncedTwitchFollow(key);
-  const drops = useQuery({
-    queryKey: ["twitch-drops", "channel", login],
-    queryFn: () => getTwitchChannelDrops(login),
-    enabled: stream !== null,
-    staleTime: 5 * 60_000,
-  }).data;
+  const drops = useTwitchChannelDrops(stream ? login : null);
   const campaign = stream ? drops?.find((c) => isActiveCampaign(c)) : undefined;
-  const collecting = useTwitchWindow((s) => s.watching === login);
-  const [failed, setFailed] = useState(false);
-  const queryClient = useQueryClient();
-  const collect = () => {
-    setFailed(false);
-    void watchOnTwitch(login)
-      .then(() => queryClient.invalidateQueries({ queryKey: ["twitch-drops", "inventory"] }))
-      .catch(() => setFailed(true));
-  };
+  const collects = useSettings((s) => s.twitchDrops) && platform !== "linux";
+  const collecting = useDropCollecting((s) => s.login === login);
+  const signedOut = useDropCollecting((s) => s.signedOut);
+  const warning = useDropCollecting((s) => (s.warning?.login === login ? s.warning : null));
   return (
     <div className="flex shrink-0 items-center gap-4 px-1 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]">
       <span className="relative shrink-0">
@@ -216,25 +228,70 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
               <span className="rounded-md bg-raised px-2 py-0.5 text-2xs font-semibold text-mist">{stream.category.name}</span>
             )}
             {campaign && <DropsLink href="/drops/twitch" name={campaign.name} />}
-            {failed && (
-              <span className="text-2xs text-alert" role="alert">
-                {t("Couldn't open Twitch.")}
-              </span>
+            {campaign && platform !== "linux" && (
+              <label
+                title={t(
+                  "While you watch a stream with drops, a hidden Twitch page plays it too in the lowest quality, so Twitch counts the time",
+                )}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-raised py-0.5 pr-1 pl-2 text-2xs font-semibold transition-colors hover:text-paper",
+                  collects ? "text-paper" : "text-mist",
+                )}
+              >
+                {t("Collect drops")}
+                <Switch small checked={collects} onChange={(twitchDrops) => updateSettings({ twitchDrops })} />
+              </label>
+            )}
+            {campaign && collects && collecting && <span className="text-2xs text-fog">{t("Collecting while you watch")}</span>}
+            {campaign && collects && signedOut && (
+              <Link href="/drops/twitch" className="text-2xs font-semibold text-mist underline hover:text-paper">
+                {t("Sign in to collect drops")}
+              </Link>
+            )}
+            {campaign && collects && warning && (
+              <Popover
+                fixed
+                label={t("Confirm Twitch's warning to collect drops")}
+                className="w-80 p-4"
+                trigger={() => (
+                  <span className="text-2xs font-semibold text-mist underline hover:text-paper">
+                    {t("Confirm Twitch's warning to collect drops")}
+                  </span>
+                )}
+              >
+                {(close) => (
+                  <div className="flex flex-col gap-2 text-[0.8125rem] text-mist">
+                    {warning.text.map((line, i) => (
+                      <p key={line} className={cn(i === 0 && "text-sm font-semibold text-paper")}>
+                        {line}
+                      </p>
+                    ))}
+                    <span className="mt-2 flex gap-2">
+                      <Button variant="primary" size="sm" onClick={() => confirmWarning(login, stream?.contentWarnings ?? [])}>
+                        {t("Confirm and collect")}
+                      </Button>
+                      <Button size="sm" onClick={close}>
+                        {t("Not now")}
+                      </Button>
+                    </span>
+                  </div>
+                )}
+              </Popover>
             )}
           </span>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
         <div className="flex items-center gap-2">
-          {campaign && (
+          {campaign && platform === "linux" && (
             <button
               type="button"
-              onClick={collect}
-              title={t("Drops need Twitch's own player: opens this stream on twitch.tv, where you sign in")}
-              className={cn(ACTION, collecting ? KEY_ON : KEY_GHOST, "px-3")}
+              onClick={() => void openExternal(`https://www.twitch.tv/${login}`)}
+              title={t("Drops need Twitch's own player: opens this stream on twitch.tv")}
+              className={cn(ACTION, KEY_GHOST, "px-3")}
             >
               <Gift className="size-4" />
-              {collecting ? t("Open in the Twitch window") : t("Watch for drops")}
+              {t("Watch for drops")}
             </button>
           )}
           {synced ? (

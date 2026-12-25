@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Gamepad2 } from "lucide-react";
 import { useLocation } from "wouter";
+import { create } from "zustand";
 import { Settings } from "@/components/animate-ui/icons/settings";
 import { useSession } from "@/features/auth/session";
 import { toggleBigPicture } from "@/features/bigpicture/bigPicture";
@@ -26,12 +27,17 @@ function useWindowWidth(): number {
   return width;
 }
 
+/** The width while the panel's edge is dragged, for all that stands beside it (the mini player); saved when it is let go. */
+const useDraggedWidth = create<{ width: number | null }>(() => ({ width: null }));
+const setDraggedWidth = (width: number | null) => useDraggedWidth.setState({ width });
+
 /** The panel's width now, 0 in another theme. */
 export function useSidePanelWidth(): number {
   const [location] = useLocation();
   const side = useSideTheme();
   const open = useSettings((s) => s.sidePanelOpen) && sidePanelRoomy(location);
-  const chosen = useSettings((s) => s.sidePanelWidth);
+  const saved = useSettings((s) => s.sidePanelWidth);
+  const chosen = useDraggedWidth((s) => s.width) ?? saved;
   const width = useWindowWidth();
   // Big Picture has no panel at all.
   const bigPicture = useUi((s) => s.bigPicture);
@@ -47,12 +53,10 @@ export function SidePanel() {
   const [location] = useLocation();
   const roomy = sidePanelRoomy(location);
   const open = useSettings((s) => s.sidePanelOpen) && roomy;
-  const saved = useSidePanelWidth();
-  const [dragged, setDragged] = useState<number | null>(null);
-  const width = dragged ?? saved;
+  const width = useSidePanelWidth();
   const ref = useRef<HTMLElement>(null);
   const attach = useHoleClip(ref);
-  if (saved === 0) return null;
+  if (width === 0) return null;
   return (
     <>
       <aside
@@ -64,7 +68,7 @@ export function SidePanel() {
       >
         <PanelBody open={open} navRef={ref} />
       </aside>
-      {roomy && <PanelGrip open={open} width={width} dragged={dragged} onDrag={setDragged} />}
+      {roomy && <PanelGrip open={open} width={width} />}
     </>
   );
 }
@@ -97,17 +101,10 @@ const CLICK_PX = 4;
  * The grip on the panel's right edge, in the gap before the page: a click collapses or expands the panel, dragging sets its width. It
  * stands outside the panel, so the panel looks the same on every page, also beside a stream, where it is always narrow.
  */
-function PanelGrip({
-  open,
-  width,
-  dragged,
-  onDrag,
-}: {
-  open: boolean;
-  width: number;
-  dragged: number | null;
-  onDrag(width: number | null): void;
-}) {
+function PanelGrip({ open, width }: { open: boolean; width: number }) {
+  const dragged = useDraggedWidth((s) => s.width);
+  // A key can open a page without the grip in the middle of a drag: that ends it.
+  useEffect(() => () => setDraggedWidth(null), []);
   const from = useRef<{ x: number; width: number; moved: boolean; open: boolean } | null>(null);
   // Lit from the press until the panel stands still: the edge moves away from under the pointer, and by hover alone it would go out on the way.
   const [lit, setLit] = useState(false);
@@ -123,7 +120,7 @@ function PanelGrip({
     start.moved = true;
     const next = start.width + by;
     const wide = next >= COLLAPSE_PX;
-    const drag = () => onDrag(wide ? sidePanelWidth(true, window.innerWidth, next) : null);
+    const drag = () => setDraggedWidth(wide ? sidePanelWidth(true, window.innerWidth, next) : null);
     if (wide === start.open) return drag();
     start.open = wide;
     foldSidePanel(wide, drag);
@@ -137,7 +134,7 @@ function PanelGrip({
       });
     });
     if (dragged !== null) updateSettings({ sidePanelWidth: dragged });
-    onDrag(null);
+    setDraggedWidth(null);
   };
   return (
     <div

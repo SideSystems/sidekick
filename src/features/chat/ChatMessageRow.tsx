@@ -15,7 +15,7 @@ import { CornerUpLeft, MessagesSquare, Star } from "lucide-react";
 import { useClock } from "./clockFormat";
 import { COPIED_MS, CopiedBubble } from "@/components/CopiedBubble";
 import { cn } from "@/lib/cn";
-import { addressesUser, renderMessage, type Emote } from "@/kick/emotes";
+import { addressesUser, renderMessage, withEmotes, type Emote } from "@/kick/emotes";
 import type { ChatMessage } from "@/kick/types";
 import { partsToText } from "@/kick/unofficial/chatPayloads";
 import { EmoteStack } from "@/features/emotes/EmoteImage";
@@ -159,9 +159,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   const content = useMemo(() => {
     if (!personal?.length) return renderMessage(parts, words);
     // A chatter's personal 7TV emotes apply to their own messages only.
-    const merged = new Map(words);
-    for (const emote of personal) merged.set(emote.name, emote);
-    return renderMessage(parts, merged);
+    return renderMessage(parts, withEmotes(words, personal));
   }, [parts, words, personal]);
   const images = useMemo(() => messageImages(parts), [parts]);
   const clips = useMemo(() => messageClips(parts), [parts]);

@@ -12,6 +12,7 @@ import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStor
 import { HlsEngine, type Quality, type QualityPreference } from "@/features/player/hlsEngine";
 import { MpvEngine, pictureHole } from "@/features/player/mpvEngine";
 import type { EngineHandlers, PlaybackEngine } from "@/features/player/playbackEngine";
+import { songSource } from "@/features/player/songSource";
 import { useEngineKind } from "@/features/player/useEngineKind";
 import { useVideoHole } from "@/features/player/videoHole";
 import { adoptPlayer, destroySoon, keepEngine } from "@/features/player/playerHandoff";
@@ -395,6 +396,7 @@ export function MultiPlayer({
       {engine && (video || engine.kind === "mpv") && !offline && (
         <PlayerControls
           video={engine.kind === "mpv" ? null : video}
+          song={songSource(engine, video)}
           engine={engine}
           qualities={qualities}
           playingLevel={playingLevel}

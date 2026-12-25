@@ -15,7 +15,6 @@ export const texts: Readonly<Record<string, string>> = {
   Starred: "Označené hvězdičkou",
   "The Beatles": "The Beatles",
   "The commands couldn't load.": "Příkazy se nepodařilo načíst.",
-  "The player is not ready.": "Přehrávač ještě není připravený.",
   "There is no sound to listen to yet.": "Zatím není co poslouchat.",
   "Unstar !{name}": "Zrušit hvězdičku u !{name}",
   "!{name} · Shift+click to send": "!{name} · Shift+klik odešle",

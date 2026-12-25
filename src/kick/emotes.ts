@@ -6,6 +6,7 @@
  * emotes are plain words that clients with the extension render as images —
  * so this app renders them too, and sends them as words.
  */
+import type { Platform } from "@/lib/channelKey";
 import type { MessagePart } from "./types";
 
 export type EmoteSource = "kick" | "7tv-channel" | "7tv-global" | "7tv-personal" | "twitch" | "bttv" | "ffz";
@@ -62,8 +63,20 @@ export const EMPTY_CATALOG: EmoteCatalog = { sets: [], words: new Map(), kick: n
 /** Word lookup priority: a channel's own emotes shadow global ones of the same name. */
 const WORD_PRIORITY: EmoteSource[] = ["7tv-channel", "7tv-global", "bttv", "ffz", "twitch"];
 
-export function buildCatalog(sets: readonly EmoteSet[]): EmoteCatalog {
+/** The `words` of Twitch chats: Kick emotes learned from other chats don't exist there. */
+const twitchWords = new WeakSet<ReadonlyMap<string, Emote>>();
+
+/** `words` with more emotes on top, for the same chat. */
+export function withEmotes(words: ReadonlyMap<string, Emote>, emotes: readonly Emote[]): ReadonlyMap<string, Emote> {
+  const merged = new Map(words);
+  for (const emote of emotes) merged.set(emote.name, emote);
+  if (twitchWords.has(words)) twitchWords.add(merged);
+  return merged;
+}
+
+export function buildCatalog(sets: readonly EmoteSet[], platform: Platform = "kick"): EmoteCatalog {
   const words = new Map<string, Emote>();
+  if (platform === "twitch") twitchWords.add(words);
   for (const source of WORD_PRIORITY) {
     for (const set of sets) {
       if (set.source !== source) continue;
@@ -159,7 +172,8 @@ const renderCache = new WeakMap<readonly MessagePart[], { words: ReadonlyMap<str
 const COLLECTIBLE_NAME = /^collectibles/i;
 
 function learn(emote: Emote): void {
-  if (COLLECTIBLE_NAME.test(emote.name)) return;
+  // Twitch chats render here too, and Twitch marks its emotes in every message: learned, its ":D" would turn up in Kick chats.
+  if (emote.source !== "kick" || COLLECTIBLE_NAME.test(emote.name)) return;
   if (learned.get(emote.name)?.url === emote.url) return;
   learned.delete(emote.name);
   learned.set(emote.name, emote);
@@ -175,23 +189,26 @@ function learn(emote: Emote): void {
  */
 export function renderMessage(parts: readonly MessagePart[], words: ReadonlyMap<string, Emote>): RenderPart[] {
   for (const part of parts) {
-    if (part.type === "emote") learn(kickTokenEmote(part));
+    if (part.type === "emote") learn(tokenEmote(part));
   }
   const cached = renderCache.get(parts);
   if (cached && cached.words === words && cached.version === learnedVersion) return cached.result;
   const out: RenderPart[] = [];
   const lookup: WordLookup =
-    learned.size === 0 ? words : { size: words.size + learned.size, get: (name) => words.get(name) ?? learned.get(name) };
+    learned.size === 0 || twitchWords.has(words)
+      ? words
+      : { size: words.size + learned.size, get: (name) => words.get(name) ?? learned.get(name) };
   for (const part of parts) {
     if (part.type === "text") tokenizeText(part.text, lookup, out);
-    else out.push({ type: "emote", emotes: [kickTokenEmote(part)] });
+    else out.push({ type: "emote", emotes: [tokenEmote(part)] });
   }
   renderCache.set(parts, { words, version: learnedVersion, result: out });
   return out;
 }
 
-function kickTokenEmote(part: { name: string; url: string }): Emote {
-  return { name: part.name, url: part.url, previewUrl: part.url, source: "kick", zeroWidth: false, kickId: null, locked: false };
+function tokenEmote(part: { name: string; url: string }): Emote {
+  const source = part.url.startsWith("https://static-cdn.jtvnw.net/") ? "twitch" : "kick";
+  return { name: part.name, url: part.url, previewUrl: part.url, source, zeroWidth: false, kickId: null, locked: false };
 }
 
 /** Whether a message mentions `username` (as @name or the bare name), case-insensitively. */

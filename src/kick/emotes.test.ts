@@ -7,6 +7,7 @@ import {
   renderMessage,
   searchEmotes,
   tokenizeText,
+  withEmotes,
   type Emote,
   type EmoteSet,
 } from "./emotes";
@@ -132,6 +133,23 @@ describe("renderMessage with Kick tokens", () => {
     renderMessage([owned], new Map());
     const out = renderMessage([{ type: "text", text: "gg collectiblesErm" }], new Map());
     expect(out.map((p) => p.type)).toEqual(["text"]);
+  });
+
+  it("labels a Twitch emote as Twitch and does not carry it over to text in other chats", () => {
+    const smiley = { type: "emote" as const, name: ":D", url: "https://static-cdn.jtvnw.net/emoticons/v2/3/default/dark/1.0" };
+    const twitch = renderMessage([smiley], new Map());
+    expect(twitch[0]?.type === "emote" && twitch[0].emotes[0]?.source).toBe("twitch");
+    expect(renderMessage([{ type: "text", text: "gg :D" }], new Map())).toEqual([{ type: "text", text: "gg :D" }]);
+  });
+
+  it("keeps a Kick emote's name as text in a Twitch chat, also with a chatter's personal emotes on top", () => {
+    renderMessage([token], new Map());
+    const { words } = buildCatalog([], "twitch");
+    const text = [{ type: "text" as const, text: "gg CheergiTest" }];
+    expect(renderMessage(text, words)).toEqual([{ type: "text", text: "gg CheergiTest" }]);
+    const personal = withEmotes(words, [emote("Mine", "7tv-personal")]);
+    expect(renderMessage(text, personal)).toEqual([{ type: "text", text: "gg CheergiTest" }]);
+    expect(renderMessage([{ type: "text", text: "Mine" }], personal).map((p) => p.type)).toEqual(["emote"]);
   });
 });
 

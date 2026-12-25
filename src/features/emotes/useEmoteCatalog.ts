@@ -148,8 +148,8 @@ export function useEmoteCatalog(slug: string, broadcasterUserId: number | null, 
       ...otherKick,
       ...(use7tv && global7tv.data ? [global7tv.data] : []),
     ];
-    return sets.length ? buildCatalog(sets) : EMPTY_CATALOG;
-  }, [kick.data, channel7tv.data, global7tv.data, twitchSets.data, twitchOwn.data, use7tv]);
+    return sets.length || platform !== "kick" ? buildCatalog(sets, platform) : EMPTY_CATALOG;
+  }, [kick.data, channel7tv.data, global7tv.data, twitchSets.data, twitchOwn.data, use7tv, platform]);
 }
 
 export const EmoteCatalogContext = createContext<EmoteCatalog>(EMPTY_CATALOG);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseIrc } from "./irc";
-import { toChatEvents, type EventContext } from "./chatEvents";
+import { partsOf, smileysOf, toChatEvents, type EventContext } from "./chatEvents";
 
 const ctx: EventContext = {
   badge: (key) => (key === "subscriber/12" ? { name: "Subscriber", imageUrl: "https://b/sub" } : null),
@@ -62,5 +62,23 @@ describe("Twitch IRC to chat events", () => {
       { type: "user_banned", userId: 42 },
     ]);
     expect(events(":tmi.twitch.tv CLEARCHAT #xqc")).toEqual([{ type: "cleared" }]);
+  });
+});
+
+describe("smileysOf", () => {
+  it("draws the smileys of our own message, which Twitch does not send back", () => {
+    const text = "gg :D :-) <3";
+    expect(partsOf(text, smileysOf(text)).map((p) => (p.type === "emote" ? /v2\/(\d+)/.exec(p.url)?.[1] : p.text))).toEqual([
+      "gg ",
+      "3",
+      " ",
+      "1",
+      " ",
+      "9",
+    ]);
+  });
+
+  it("leaves words and links that only contain a smiley alone", () => {
+    expect(smileysOf("https://a.b/c xD:D :Dd")).toEqual([]);
   });
 });

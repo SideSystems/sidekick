@@ -3,9 +3,10 @@
 //! never on disk in plain text and never in the WebView.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, RwLock};
+use std::sync::{LazyLock, Mutex, RwLock};
 
 use keyring::Entry;
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
 
@@ -19,10 +20,19 @@ const REFRESH_TOKEN: &str = "kick.refresh_token";
 /// kick.com website session (see web_session.rs). Full account access.
 const WEB_SESSION: &str = "kick.web_session";
 const TWITCH_REFRESH_TOKEN: &str = "twitch.refresh_token";
+const SECRET_BUNDLE: &str = "sidekick.secrets.v1";
 
 /// In-memory cache over the OS keyring so hot API calls don't block Tokio worker threads
 /// on Windows Credential Manager / Linux Secret Service IPC on every request.
 static CACHE: LazyLock<RwLock<HashMap<&'static str, Option<String>>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+static BUNDLE_CACHE: LazyLock<RwLock<Option<SecretBundle>>> = LazyLock::new(|| RwLock::new(None));
+static BUNDLE_WRITE_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+struct SecretBundle {
+    #[serde(default)]
+    secrets: HashMap<String, String>,
+}
 
 pub struct AppCredentials {
     pub client_id: String,
@@ -38,21 +48,48 @@ fn read_keyring(key: &str) -> AppResult<Option<String>> {
     }
 }
 
-/// Refresh tokens rotate on every use and another instance (DEV next to release) shares the keyring: always read them fresh.
-fn cacheable(key: &str) -> bool {
-    key != REFRESH_TOKEN && key != TWITCH_REFRESH_TOKEN
+fn read_bundle() -> AppResult<SecretBundle> {
+    if let Ok(cache) = BUNDLE_CACHE.read() {
+        if let Some(bundle) = cache.as_ref() {
+            return Ok(bundle.clone());
+        }
+    }
+
+    let bundle = match read_keyring(SECRET_BUNDLE)? {
+        Some(json) => serde_json::from_str(&json).map_err(|error| crate::error::AppError::Storage {
+            message: format!("could not read the SideKick secret bundle: {error}"),
+        })?,
+        None => {
+            let mut secrets = HashMap::new();
+            for key in [CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN, WEB_SESSION, TWITCH_REFRESH_TOKEN] {
+                if let Some(value) = read_keyring(key)? {
+                    secrets.insert((*key).to_owned(), value);
+                }
+            }
+            let bundle = SecretBundle { secrets };
+            if !bundle.secrets.is_empty() {
+                let json = serde_json::to_string(&bundle).map_err(|error| crate::error::AppError::Storage {
+                    message: format!("could not write the SideKick secret bundle: {error}"),
+                })?;
+                Entry::new(service(), SECRET_BUNDLE)?.set_password(&json)?;
+            }
+            bundle
+        }
+    };
+
+    if let Ok(mut cache) = BUNDLE_CACHE.write() {
+        *cache = Some(bundle.clone());
+    }
+    Ok(bundle)
 }
 
 fn read(key: &'static str) -> AppResult<Option<String>> {
-    if !cacheable(key) {
-        return read_keyring(key);
-    }
     if let Ok(cache) = CACHE.read() {
         if let Some(cached) = cache.get(key) {
             return Ok(cached.clone());
         }
     }
-    let value = read_keyring(key)?;
+    let value = read_bundle()?.secrets.get(key).cloned();
     if let Ok(mut cache) = CACHE.write() {
         cache.insert(key, value.clone());
     }
@@ -60,7 +97,18 @@ fn read(key: &'static str) -> AppResult<Option<String>> {
 }
 
 fn write(key: &'static str, value: &str) -> AppResult<()> {
-    Entry::new(service(), key)?.set_password(value)?;
+    let _write_lock = BUNDLE_WRITE_LOCK.lock().map_err(|_| crate::error::AppError::Storage {
+        message: "could not lock the SideKick secret store".into(),
+    })?;
+    let mut bundle = read_bundle()?;
+    bundle.secrets.insert(key.to_owned(), value.to_owned());
+    let json = serde_json::to_string(&bundle).map_err(|error| crate::error::AppError::Storage {
+        message: format!("could not write the SideKick secret bundle: {error}"),
+    })?;
+    Entry::new(service(), SECRET_BUNDLE)?.set_password(&json)?;
+    if let Ok(mut cache) = BUNDLE_CACHE.write() {
+        *cache = Some(bundle);
+    }
     if let Ok(mut cache) = CACHE.write() {
         cache.insert(key, Some(value.to_owned()));
     }
@@ -68,15 +116,22 @@ fn write(key: &'static str, value: &str) -> AppResult<()> {
 }
 
 fn delete(key: &'static str) -> AppResult<()> {
-    match Entry::new(service(), key)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => {
-            if let Ok(mut cache) = CACHE.write() {
-                cache.insert(key, None);
-            }
-            Ok(())
-        }
-        Err(error) => Err(error.into()),
+    let _write_lock = BUNDLE_WRITE_LOCK.lock().map_err(|_| crate::error::AppError::Storage {
+        message: "could not lock the SideKick secret store".into(),
+    })?;
+    let mut bundle = read_bundle()?;
+    bundle.secrets.remove(key);
+    let json = serde_json::to_string(&bundle).map_err(|error| crate::error::AppError::Storage {
+        message: format!("could not write the SideKick secret bundle: {error}"),
+    })?;
+    Entry::new(service(), SECRET_BUNDLE)?.set_password(&json)?;
+    if let Ok(mut cache) = BUNDLE_CACHE.write() {
+        *cache = Some(bundle);
     }
+    if let Ok(mut cache) = CACHE.write() {
+        cache.insert(key, None);
+    }
+    Ok(())
 }
 
 /// The Kick developer app baked into this build (see build.rs), if any. The client ID is public.

@@ -35,6 +35,7 @@ import { openSettings, toggleTheater, useUi } from "@/app/ui";
 import { LiveTimeline } from "./LiveTimeline";
 import { BigPictureSong } from "@/features/bigpicture/BigPictureSong";
 import { PlayerHelp } from "@/features/bigpicture/BigPictureHelp";
+import type { SongSource } from "@/features/integrations/listen";
 import { ShazamMenu } from "./ShazamMenu";
 import { ambientSupported } from "./AmbientGlow";
 import { steppedVolume } from "./volumeStep";
@@ -74,8 +75,10 @@ export const ICON_BUTTON =
   "flex size-9 items-center justify-center rounded-lg text-paper/90 transition-colors duration-150 hover:bg-white/10 hover:text-paper";
 
 export interface PlayerControlsProps {
-  /** The `<video>` playing, for what only one can do (song recognition, the browser's picture in picture); null when none does. */
+  /** The `<video>` playing, for the browser's picture in picture; null when none does. */
   video: HTMLVideoElement | null;
+  /** What song recognition listens to; its button shows only with one. */
+  song: SongSource | null;
   engine: PlaybackEngine;
   qualities: readonly Quality[];
   playingLevel: number;
@@ -118,7 +121,7 @@ const HIDE_NARROW = "contents @max-[580px]/controls:hidden";
 const HIDE_NARROWEST = "contents @max-[480px]/controls:hidden";
 
 export function PlayerControls(props: PlayerControlsProps) {
-  const { video, engine, paused, fullscreen, visible, onToggleFullscreen, audioOnly, onToggleAudioOnly } = props;
+  const { video, song, engine, paused, fullscreen, visible, onToggleFullscreen, audioOnly, onToggleAudioOnly } = props;
   const pipSupported = document.pictureInPictureEnabled;
   const bigPicture = useUi((s) => s.bigPicture);
   const nowPlayingPlace = useSettings((s) => s.bigPictureNowPlaying);
@@ -195,7 +198,7 @@ export function PlayerControls(props: PlayerControlsProps) {
           </div>
         )}
         <div className="flex-1" />
-        {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} source={video} />}
+        {bigPicture && song && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} source={song} />}
         {props.rewindSpeed && visible && (
           <RewindSpeedMenu engine={engine} speed={props.rewindSpeed} onMenuOpenChange={props.onMenuOpenChange} />
         )}
@@ -227,7 +230,7 @@ export function PlayerControls(props: PlayerControlsProps) {
           </button>
         )}
         <span className={HIDE_NARROWEST}>
-          {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} source={video} />}
+          {!bigPicture && song && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={props.onMenuOpenChange} source={song} />}
         </span>
         {fullscreen && (
           <button

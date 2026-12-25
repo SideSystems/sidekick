@@ -43,6 +43,7 @@ import { call } from "@/lib/ipc";
 import { useKickSession } from "@/features/auth/kickSession";
 import { useLiveRecording } from "@/features/channel/channelMediaQueries";
 import { useSettled } from "@/hooks/useSettled";
+import { songSource } from "./songSource";
 import { PlayerOsd, type OsdEvent } from "./PlayerOsd";
 import { steppedVolume } from "./volumeStep";
 import { setMediaSound, useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
@@ -559,8 +560,9 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
       {engine && (video || engine.kind === "mpv") && !offline && !mini && (
         <PlayerControls
-          // No <video> with mpv: song recognition and the browser's picture in picture are hidden.
+          // No <video> with mpv: the browser's picture in picture is hidden.
           video={engine.kind === "mpv" ? null : video}
+          song={songSource(engine, video)}
           engine={engine}
           qualities={qualities}
           playingLevel={playingLevel}

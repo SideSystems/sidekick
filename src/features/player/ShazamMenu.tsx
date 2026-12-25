@@ -48,8 +48,14 @@ export function ShazamMenu({
   const abort = useRef<AbortController | null>(null);
   const seconds = useSeconds(state.kind === "listening" ? state.startedAt : null);
 
-  // The stream or the page goes away: stop listening.
-  useEffect(() => () => abort.current?.abort(), []);
+  // The page goes away or another player takes over: stop listening, and what was found is not about the new one.
+  useEffect(
+    () => () => {
+      abort.current?.abort();
+      setState({ kind: "idle" });
+    },
+    [source],
+  );
 
   useEffect(() => {
     onMenuOpenChange(open);

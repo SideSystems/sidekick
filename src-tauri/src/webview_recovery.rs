@@ -54,9 +54,7 @@ pub fn on_terminated(webview: &webkit2gtk::WebView, reason: webkit2gtk::WebProce
     if matches!(reason, WebProcessTerminationReason::TerminatedByApi) {
         return;
     }
-    if label == "main" {
-        crate::native_player::stop_for_dead_page();
-    }
+    crate::native_player::stop_for_dead_page(label);
     let allowed = BUDGETS.with(|b| {
         b.borrow_mut()
             .entry(label.to_owned())

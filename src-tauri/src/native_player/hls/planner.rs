@@ -253,6 +253,7 @@ pub(super) mod tests {
             target_duration: 2.0,
             segments: vec![],
             ended: false,
+            ad: false,
         };
         assert_eq!(start_index(&empty, StartAt::LiveEdge, 4.5), None);
     }

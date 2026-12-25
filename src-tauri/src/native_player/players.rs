@@ -1,5 +1,5 @@
-//! Which player plays in which mpv core. The page chooses the player IDs; a core whose player closed is kept as the
-//! spare, so the next player opens without waiting for a new core.
+//! Which player plays in which mpv core. A core whose player closed is kept as its window's spare, so the next player there
+//! opens without waiting for a new core. It can't go to another window: it is drawn on that one's surface.
 //!
 //! The registry only hands cores out: it never calls mpv or the surface.
 
@@ -7,32 +7,33 @@
 
 use std::collections::BTreeMap;
 
-/// A player, as the page numbers them; never 0. An ID is used once per page load.
+use super::owner::{is_spare, slot_of};
+
+/// A player: its window and the page's number for it (see `owner`). An ID is used once per page load.
 pub type PlayerId = u32;
 
-/// Where a player's ID is asked for, the spare core: 0 is no player.
-pub const SPARE: PlayerId = 0;
-
-/// Players open at the same time, at most.
+/// Players open at the same time in all windows, at most.
 pub const MAX_PLAYERS: usize = 8;
 
-/// The open players and their cores (`C`: a shared handle to one), plus at most one spare core.
+/// The open players and their cores (`C`: a shared handle to one), plus at most one spare core for each window.
 pub struct Players<C> {
     playing: BTreeMap<PlayerId, C>,
-    spare: Option<C>,
+    /// By slot.
+    spares: BTreeMap<u32, C>,
 }
 
 impl<C> Players<C> {
     pub const fn new() -> Self {
-        Self { playing: BTreeMap::new(), spare: None }
+        Self { playing: BTreeMap::new(), spares: BTreeMap::new() }
     }
 
-    /// Keeps `core` for the next player. Handed back when there is a spare already: the caller destroys it.
-    pub fn add_spare(&mut self, core: C) -> Option<C> {
-        if self.spare.is_some() {
+    /// Keeps `core` for the next player of the window in `slot`. Handed back when that has a spare already: the caller
+    /// destroys it.
+    pub fn add_spare(&mut self, slot: u32, core: C) -> Option<C> {
+        if self.spares.contains_key(&slot) {
             return Some(core);
         }
-        self.spare = Some(core);
+        self.spares.insert(slot, core);
         None
     }
 
@@ -40,7 +41,7 @@ impl<C> Players<C> {
     /// is not open changes nothing.
     pub fn release(&mut self, id: PlayerId) -> Option<C> {
         let core = self.playing.remove(&id)?;
-        self.add_spare(core)
+        self.add_spare(slot_of(id), core)
     }
 
     /// The open players, lowest ID first.
@@ -49,16 +50,17 @@ impl<C> Players<C> {
         self.playing.keys().copied().collect()
     }
 
-    /// Forgets every player and the spare: their cores are going away.
-    pub fn clear(&mut self) {
-        *self = Self::new();
+    /// Forgets the players and the spare of the window in `slot`: their cores are going away.
+    pub fn clear_window(&mut self, slot: u32) {
+        self.playing.retain(|&id, _| slot_of(id) != slot);
+        self.spares.remove(&slot);
     }
 }
 
 impl<C> Players<C> {
     /// Whether player `id` may have a core: it has one, or there is room for it.
     pub fn admit(&self, id: PlayerId) -> Result<(), String> {
-        if id == SPARE {
+        if is_spare(id) {
             return Err("0 is not a player ID".into());
         }
         if !self.playing.contains_key(&id) && self.playing.len() >= MAX_PLAYERS {
@@ -75,7 +77,7 @@ impl<C: Clone> Players<C> {
         if let Some(core) = self.playing.get(&id) {
             return Ok(core.clone());
         }
-        let core = match self.spare.take() {
+        let core = match self.spares.remove(&slot_of(id)) {
             Some(core) => core,
             None => create()?,
         };
@@ -97,6 +99,7 @@ impl<C> Default for Players<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::native_player::owner::{spare_of, Owners};
 
     #[test]
     fn a_released_core_is_kept_as_the_spare_and_reused() {
@@ -152,9 +155,45 @@ mod tests {
     #[test]
     fn a_core_made_at_startup_goes_to_the_first_player() {
         let mut p = Players::default();
-        assert_eq!(p.add_spare("a"), None);
+        assert_eq!(p.add_spare(0, "a"), None);
         assert!(p.ids().is_empty());
         assert_eq!(p.take(1, || panic!("must use the spare")), Ok("a"));
+    }
+
+    /// A core is drawn on the surface of the window it was made in.
+    #[test]
+    fn a_spare_core_stays_in_its_window() {
+        let other = Owners::global(1, 1).unwrap();
+        let mut p = Players::default();
+        p.take(1, || Ok("main")).unwrap();
+        assert_eq!(p.release(1), None);
+        assert_eq!(p.take(other, || Ok("other")), Ok("other"), "not the main window's spare");
+        assert_eq!(p.release(other), None, "each window keeps one");
+        assert_eq!(p.take(2, || panic!("must reuse the spare")), Ok("main"));
+    }
+
+    #[test]
+    fn a_closed_window_takes_its_players_and_spare_with_it() {
+        let (first, second) = (Owners::global(1, 1).unwrap(), Owners::global(1, 2).unwrap());
+        let mut p = Players::default();
+        p.take(1, || Ok("main")).unwrap();
+        p.take(first, || Ok("a")).unwrap();
+        p.take(second, || Ok("b")).unwrap();
+        p.release(first);
+        p.clear_window(1);
+        assert_eq!(p.ids(), [1]);
+        assert_eq!(p.take(first, || Ok("new")), Ok("new"));
+    }
+
+    #[test]
+    fn the_limit_counts_every_window_and_no_spare_is_a_player() {
+        let mut p = Players::default();
+        for page_id in 1..=4 {
+            p.take(page_id, || Ok("x")).unwrap();
+            p.take(Owners::global(1, page_id).unwrap(), || Ok("x")).unwrap();
+        }
+        assert!(p.admit(Owners::global(2, 1).unwrap()).is_err());
+        assert!(Players::<&str>::default().admit(spare_of(1)).is_err());
     }
 
     #[test]

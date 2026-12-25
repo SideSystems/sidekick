@@ -15,7 +15,7 @@ export function PipWindow({ slug }: { slug: string }) {
   const [sound, setSound] = useState(() => ({ volume: useSettings.getState().volume, muted: false }));
   const [quality, setQuality] = useState<QualityPreference>(() => useSettings.getState().quality);
   return (
-    <div className="group/pip relative h-full overflow-hidden bg-black">
+    <div data-hole-path className="group/pip relative h-full overflow-hidden bg-black">
       <MultiPlayer
         slug={slug}
         sound={sound}

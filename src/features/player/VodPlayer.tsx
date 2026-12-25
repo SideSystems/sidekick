@@ -18,7 +18,7 @@ import { useVideoFullscreen } from "./useVideoFullscreen";
 import { useIdleControls } from "./useIdleControls";
 import { resumePosition } from "./resumePosition";
 import { followResume } from "./resumeSaver";
-import { retryPlayback, retryWithoutMpv } from "./retryPlayback";
+import { mpvMayPlay, retryPlayback, retryWithoutMpv } from "./retryPlayback";
 import { keepScreenOn } from "./screenLock";
 import type { Quality, QualityPreference } from "./hlsEngine";
 import { seekBy, type MediaPlayer } from "./mediaPlayer";
@@ -30,6 +30,8 @@ import { TimelinePreview } from "./TimelinePreview";
 import type { Storyboard } from "@/kick/unofficial/channelMedia";
 import { PlayerHelp } from "@/features/bigpicture/BigPictureHelp";
 import { ShazamMenu } from "./ShazamMenu";
+import { songSource } from "./songSource";
+import type { HoleLevel } from "./videoHole";
 import { steppedVolume } from "./volumeStep";
 import {
   AudioEnhancerToggle,
@@ -55,6 +57,7 @@ export function VodPlayer({
   top,
   onMedia,
   native = false,
+  level,
   onRetry,
   resumeKey,
   leftLive = 0,
@@ -83,8 +86,10 @@ export function VodPlayer({
   top?: ReactNode;
   /** What plays, null while nothing does. */
   onMedia?(media: MediaPlayer | null): void;
-  /** mpv may play it, where there is one (Kick's recordings). */
+  /** mpv may play it, where there is one (Kick's recordings, clips). */
   native?: boolean;
+  /** Where it lies, for mpv's picture: in the page unless told otherwise. */
+  level?: HoleLevel;
   /** Looks up a fresh address before "Try again" opens the player once more; it arrives as `src`. */
   onRetry?(): Promise<unknown>;
   /** Remembers where the viewer stopped under this key and starts from there next time (recordings, not clips). */
@@ -107,9 +112,10 @@ export function VodPlayer({
   const setSound = (v: number, m: boolean) => (ownSound ? setOwn({ volume: v, muted: m }) : updateSettings({ volume: v, muted: m }));
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [media, setMedia] = useState<MediaPlayer | null>(null);
-  /** `media` when it is a `<video>`, for what only one can do; null with mpv. */
+  /** `media` when it is a `<video>`, for the browser's picture in picture; null with mpv. */
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const inMpv = media !== null && video === null;
+  const song = songSource(media, video);
   useEffect(() => onMedia?.(media), [media, onMedia]);
   const view = useRef<MediaViewHandle>(null);
   const [qualities, setQualities] = useState<Quality[]>([]);
@@ -121,8 +127,8 @@ export function VodPlayer({
   const [attempt, setAttempt] = useState(0);
   /** A fresh address is on its way: nothing plays until then. */
   const [retrying, setRetrying] = useState(false);
-  /** mpv can't open this one: hls.js plays it from the next try on. */
-  const [withoutMpv, setWithoutMpv] = useState(false);
+  /** The addresses mpv could not open. */
+  const [mpvFailed, setMpvFailed] = useState<readonly string[]>([]);
   /** Where the source is opened. */
   const [start, setStart] = useState(() => startAt ?? (resumeKey ? resumePosition(resumeKey, leftLive) : 0));
   /** A recording opened again goes on where it was. */
@@ -193,7 +199,7 @@ export function VodPlayer({
   };
   const tryAgain = () => {
     goOn();
-    if (media && retryWithoutMpv(inMpv, media)) setWithoutMpv(true);
+    if (media && retryWithoutMpv(inMpv, media)) setMpvFailed((failed) => [...failed, src]);
     setFailed(false);
     setRetrying(true);
     void retryPlayback(onRetry, () => {
@@ -279,8 +285,9 @@ export function VodPlayer({
           ref={view}
           src={src}
           startAt={start}
-          native={native && !withoutMpv}
+          native={native && mpvMayPlay(src, mpvFailed)}
           box={container}
+          level={level}
           onMedia={(next, element) => {
             // Broken, and another player takes its place: that one may break too before it gets anywhere.
             if (!next) goOn();
@@ -408,7 +415,7 @@ export function VodPlayer({
               </div>
             )}
             <div className="flex-1" />
-            {bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {bigPicture && song && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} source={song} />}
             <SpeedMenu speed={speed} onChoose={setSpeed} onMenuOpenChange={setMenuOpen} />
             <QualityMenu qualities={qualities} playingLevel={playingLevel} onChoose={choose} onMenuOpenChange={setMenuOpen} />
             {onClip && (
@@ -425,7 +432,7 @@ export function VodPlayer({
                 <Clapperboard animateOnHover animateOnTap className="size-[18px]" />
               </button>
             )}
-            {!bigPicture && video && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} video={video} />}
+            {!bigPicture && song && <ShazamMenu buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} source={song} />}
             {bigPicture && <PlayerHelp buttonClass={ICON_BUTTON} onMenuOpenChange={setMenuOpen} />}
             <VideoFitToggle />
             <TheaterToggle />

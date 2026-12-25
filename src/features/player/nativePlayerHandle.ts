@@ -1,4 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { windowLabel } from "@/app/openInApp";
 import { call } from "@/lib/ipc";
 import { logToFile } from "@/lib/logger";
 import type { Quality } from "./playbackEngine";
@@ -38,11 +39,21 @@ export interface NativeEvents {
   state: NativeStatePayload;
   qualities: { player: number; qualities: Quality[] };
   "needs-new-source": { player: number };
+  /** Whether an ad is stitched into the stream: once when it loads, then on every change. */
+  ad: { player: number; playing: boolean };
   ended: { player: number };
   /** The recording could not be opened or played. */
   failed: { player: number };
   /** The native player can't go on (no render context, the renderer stopped). */
   fatal: { player: number; message: string };
+}
+
+/** A player that can say what it just played. */
+export interface HeardPlayer {
+  /** Paused by choice. A player that is still opening is not, though nothing plays yet. */
+  readonly staysPaused: boolean;
+  /** Up to the last `seconds` of its sound, before volume and mute: 16 kHz mono 16-bit little-endian samples. */
+  lastSeconds(seconds: number): Promise<Uint8Array>;
 }
 
 let nextId = 1;
@@ -56,13 +67,13 @@ function clearOldPlayers(): Promise<void> {
 }
 
 /** `native_player_<command>` for `player`, once the previous page's players are closed. Commands keep the order they were sent in. */
-export function sendToPlayer(player: number, command: string, args?: Record<string, unknown>): Promise<void> {
-  return clearOldPlayers().then(() => call<void>(`native_player_${command}`, { ...args, player }));
+export function sendToPlayer<T = void>(player: number, command: string, args?: Record<string, unknown>): Promise<T> {
+  return clearOldPlayers().then(() => call<T>(`native_player_${command}`, { ...args, player }));
 }
 
 /**
  * One native player (mpv in the backend): its commands and its events, told apart from other players' by an ID the page chooses.
- * Only the main window may have any: the first handle of a page load closes every player there is.
+ * The first handle of a page load closes every player its window still has.
  */
 export class NativePlayerHandle {
   /** Never 0, never used twice in a page load. */
@@ -81,18 +92,23 @@ export class NativePlayerHandle {
   }
 
   /** `native_player_<command>` for this player, in the order sent. Rejects when the backend refuses it, or after `destroy`. */
-  send(command: string, args?: Record<string, unknown>): Promise<void> {
+  send<T = void>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (this.destroyed) return Promise.reject(new Error("the native player is closed"));
-    return sendToPlayer(this.id, command, args);
+    return sendToPlayer<T>(this.id, command, args);
   }
 
   /** Calls `cb` for this player's events until the returned function is called. */
   on<K extends keyof NativeEvents>(event: K, cb: (payload: NativeEvents[K]) => void): () => void {
     let active = true;
     const subscription = this.cleared.then(() =>
-      listen<NativeEvents[K]>(`native-player://${event}`, ({ payload }) => {
-        if (active && !this.destroyed && payload.player === this.id) cb(payload);
-      }),
+      listen<NativeEvents[K]>(
+        `native-player://${event}`,
+        ({ payload }) => {
+          if (active && !this.destroyed && payload.player === this.id) cb(payload);
+        },
+        // Only what is sent to this window: another one's player may have the same ID.
+        { target: windowLabel() },
+      ),
     );
     this.subscriptions.add(subscription);
     this.listening = Promise.all([this.listening, subscription]).then(() => undefined);

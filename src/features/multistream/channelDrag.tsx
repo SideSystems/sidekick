@@ -60,7 +60,7 @@ export function useChannelDrop(id: string, onDrop: (channel: DraggedChannel) => 
 /**
  * A channel page's player as a drop target: a channel dropped on it makes a multistream of the two. The stream playing goes on in its
  * tile (see playerHandoff) and glides there (the player and the tile share a view-transition name). The native player can't glide:
- * it plays on unseen until the tile plays.
+ * its picture is in the tile at once.
  */
 export function usePlayerDropToMulti(playing: string): void {
   const [, navigate] = useLocation();

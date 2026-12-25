@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod abr;
+pub mod fmp4;
 pub mod loader;
 pub mod planner;
 pub mod playlist;

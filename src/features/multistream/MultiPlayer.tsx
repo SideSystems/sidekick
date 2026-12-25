@@ -10,9 +10,13 @@ import { useKickSession } from "@/features/auth/kickSession";
 import { useSettings } from "@/features/settings/settings";
 import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStore";
 import { HlsEngine, type Quality, type QualityPreference } from "@/features/player/hlsEngine";
-import type { PlaybackEngine } from "@/features/player/playbackEngine";
-import { adoptPlayer, destroySoon, keepEngine, markTilePlaying } from "@/features/player/playerHandoff";
-import { setMediaSound, useAudioEnhancer } from "@/features/player/audioEnhancer";
+import { MpvEngine, pictureHole } from "@/features/player/mpvEngine";
+import type { EngineHandlers, PlaybackEngine } from "@/features/player/playbackEngine";
+import { songSource } from "@/features/player/songSource";
+import { useEngineKind } from "@/features/player/useEngineKind";
+import { useVideoHole } from "@/features/player/videoHole";
+import { adoptPlayer, destroySoon, keepEngine } from "@/features/player/playerHandoff";
+import { setMediaSound, useAudioEnhancer, useNativeAudioEnhancer } from "@/features/player/audioEnhancer";
 import { reducerModeFor } from "@/features/player/engineChoice";
 import { reportWatching } from "./multiWatch";
 import { useVideoFullscreen } from "@/features/player/useVideoFullscreen";
@@ -72,27 +76,39 @@ export function MultiPlayer({
   const showLatency = useSettings((s) => s.showLatency);
   const session = useKickSession((s) => s.status);
   const fitClass = useVideoFitClass();
+  const videoFit = useSettings((s) => s.videoFit);
   const recording = useLiveRecording(name, useSettled(name, 5_000) && isKick && channel.data?.live === true);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  // The same box as state, for the video hole (it follows this element).
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const attachContainer = useCallback((element: HTMLDivElement | null) => {
+    containerRef.current = element;
+    setContainer(element);
+  }, []);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   // The stream that was playing on the channel page goes on here, its video and engine taken over (see playerHandoff), instead of
-  // loading again. The tile's own <video> then stays empty and hidden.
+  // loading again. The tile's own <video> then stays empty and hidden. The native player has no video to take, only its engine.
   const [adopted] = useState(() => adoptPlayer(slug));
+  const adoptedVideo = adopted?.video ?? null;
   const ownVideoRef = useRef<HTMLVideoElement | null>(null);
   const ownVideo = useCallback(
     (element: HTMLVideoElement | null) => {
       ownVideoRef.current = element;
-      if (!adopted) setVideo(element);
+      if (!adoptedVideo) setVideo(element);
     },
-    [adopted],
+    [adoptedVideo],
   );
   useLayoutEffect(() => {
-    if (!adopted) return;
-    if (adopted.video.nextSibling !== ownVideoRef.current) ownVideoRef.current?.before(adopted.video);
-    setVideo(adopted.video);
-  }, [adopted]);
-  const [engine, setEngine] = useState<PlaybackEngine | null>(null);
+    if (!adoptedVideo) return;
+    if (adoptedVideo.nextSibling !== ownVideoRef.current) ownVideoRef.current?.before(adoptedVideo);
+    setVideo(adoptedVideo);
+  }, [adoptedVideo]);
+  const { kind: engineKind, giveUp } = useEngineKind(true, adopted?.engine.kind);
+  // A native player taken over shows from the first moment: its picture only moves here.
+  const [engine, setEngine] = useState<PlaybackEngine | null>(() => (adopted?.engine.kind === "mpv" ? adopted.engine : null));
+  /** What was taken over is gone: another engine plays here since. */
+  const adoptedGone = useRef(false);
   const [qualities, setQualities] = useState<Quality[]>([]);
   const [playingLevel, setPlayingLevel] = useState(-1);
   const [paused, setPaused] = useState(true);
@@ -102,6 +118,10 @@ export function MultiPlayer({
   const { controlsVisible, revealControls, hideControls } = useIdleControls(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  const offline = channel.data?.live === false;
+  const pictureHidden = offline || audioOnly;
+  // mpv draws under the page: the page stays transparent over this box, which tells the backend where to draw.
+  useVideoHole(container, pictureHole(engine, { hidden: pictureHidden, z: 0 }));
   const [ad, setAd] = useState(false);
   // A narrow tile, such as one in the strip beside the focus, gets the short set of controls.
   const [narrow, setNarrow] = useState(false);
@@ -132,17 +152,25 @@ export function MultiPlayer({
     });
   }, []);
 
+  // The <video> only matters to hls.js: the one shown while the engine is being chosen goes away for mpv.
+  const hlsVideo = engineKind === "hls" ? video : null;
   useEffect(() => {
-    if (!video) return;
+    if (engineKind === null || (engineKind === "hls" && !hlsVideo)) return;
     let disposed = false;
-    const reuse = adopted && adopted.video === video && adopted.engine.isLowLatency === (lowLatency && isKick) ? adopted.engine : null;
+    const taken = adoptedGone.current ? null : adopted;
+    const fits = taken?.engine.kind === engineKind && taken.video === hlsVideo && taken.engine.isLowLatency === (lowLatency && isKick);
+    const reuse = fits ? taken.engine : null;
+    if (taken && !reuse) {
+      adoptedGone.current = true;
+      destroySoon(taken.engine);
+    }
     // One taken over plays its stream already: nothing to load.
     const connection = liveSource.connect((url) => created.load(url), { playing: reuse !== null });
     connectionRef.current = connection;
-    const handlers = {
-      onQualities: (list: Quality[]) => {
+    const handlers: EngineHandlers = {
+      onQualities: (list) => {
         setQualities(list);
-        start(video);
+        if (hlsVideo) start(hlsVideo);
       },
       onLevelPlaying: setPlayingLevel,
       onNeedsNewSource: connection.reload,
@@ -154,13 +182,18 @@ export function MultiPlayer({
             (url) => created.load(url),
             () => !disposed,
           ),
+      onFatal: () => {
+        if (!disposed) giveUp("session");
+      },
+      onRefused: () => giveUp("player"),
     };
-    const created = reuse ?? new HlsEngine(video, handlers, { preference: qualityRef.current, lowLatency: lowLatency && isKick });
+    const options = { preference: qualityRef.current, lowLatency: lowLatency && isKick };
+    const created: PlaybackEngine = reuse ?? (hlsVideo ? new HlsEngine(hlsVideo, handlers, options) : new MpvEngine(handlers, options));
     if (reuse) {
       keepEngine(reuse);
       reuse.rebind(handlers);
       reuse.setPreference(qualityRef.current);
-      start(video);
+      if (hlsVideo) start(hlsVideo);
     }
     setEngine(created);
     return () => {
@@ -172,7 +205,7 @@ export function MultiPlayer({
       setQualities([]);
       setAd(false);
     };
-  }, [video, lowLatency, start, isKick, adopted, name, liveSource]);
+  }, [engineKind, hlsVideo, lowLatency, start, isKick, adopted, name, liveSource, giveUp]);
 
   useEffect(() => {
     engine?.setAudioOnly(audioOnly, audioQuality);
@@ -200,11 +233,12 @@ export function MultiPlayer({
 
   // Steered toward the live edge as in the normal player; the numbers go into this tile's own badge.
   useEffect(() => {
-    if (!engine || !video) return;
+    const media = engine?.kind === "hls" ? video : null;
+    if (!engine || (engine.kind === "hls" && !media)) return;
     const displayResetJump = reducerModeFor(engine.kind) === "seekOnly" ? 5 : 2;
     let shownAt = 0;
     let shown: number | undefined;
-    const { reducer, stop } = steerLive(engine, video, {
+    const { reducer, stop } = steerLive(engine, media, {
       slug,
       isKick,
       onSteered: ({ now, latency, rate, limits, chasing }) => {
@@ -229,36 +263,34 @@ export function MultiPlayer({
   }, [engine, video, isKick, slug]);
 
   useAudioEnhancer(video);
+  // No <video> with mpv: the enhancer works through mpv's own audio filters there, and mpv fits the picture itself.
+  useNativeAudioEnhancer(engine instanceof MpvEngine ? engine : null);
+  useEffect(() => {
+    if (engine instanceof MpvEngine) engine.setFit(videoFit);
+  }, [engine, videoFit]);
 
   const ducked = usePlaybackStats((s) => s.ducked || s.silenced);
   const level = sound.muted || ducked ? 0 : sound.volume;
   useEffect(() => {
-    if (video) setMediaSound(video, { volume: Math.min(1, level), muted: level <= 0 });
-  }, [video, level]);
+    engine?.setVolume(Math.min(1, level), level <= 0);
+  }, [engine, level]);
 
   useEffect(() => {
-    if (!video) return;
+    if (!engine) return;
     const onPlaying = () => {
       setPaused(false);
       setBuffering(false);
       setReconnecting(false);
       liveSource.played();
-      // The channel page's native player plays on until this tile plays (see playerHandoff).
-      markTilePlaying(slug);
     };
     const onPause = () => setPaused(true);
     const onWaiting = () => setBuffering(true);
-    video.addEventListener("playing", onPlaying);
-    video.addEventListener("pause", onPause);
-    video.addEventListener("waiting", onWaiting);
-    // A taken-over video is playing already: its "playing" came before anyone here listened.
-    if (!video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) onPlaying();
-    return () => {
-      video.removeEventListener("playing", onPlaying);
-      video.removeEventListener("pause", onPause);
-      video.removeEventListener("waiting", onWaiting);
-    };
-  }, [video, slug, liveSource]);
+    const offs = [engine.on("playing", onPlaying), engine.on("pause", onPause), engine.on("waiting", onWaiting)];
+    // One taken over is playing already: its "playing" came before anyone here listened.
+    if (engine instanceof MpvEngine ? engine.playing : video && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+      onPlaying();
+    return () => offs.forEach((off) => off());
+  }, [engine, video, liveSource]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -270,7 +302,6 @@ export function MultiPlayer({
     return () => observer.disconnect();
   }, []);
 
-  const offline = channel.data?.live === false;
   // A live stream that plays counts as watched on Kick, like the normal player's.
   const watching = isKick && channel.data?.live === true && !paused;
   useWatchActivity(slug, channel.data?.live === true && !paused);
@@ -286,27 +317,33 @@ export function MultiPlayer({
   const toggleFullscreenRef = useRef(toggleFullscreen);
   toggleFullscreenRef.current = toggleFullscreen;
   useLayoutEffect(() => {
-    if (!adopted) return;
-    adopted.video.className = cn("size-full", fitClass, (offline || audioOnly) && "invisible");
-    adopted.video.playsInline = true;
+    if (!adoptedVideo) return;
+    adoptedVideo.className = cn("size-full", fitClass, pictureHidden && "invisible");
+    adoptedVideo.playsInline = true;
     const onDoubleClick = () => toggleFullscreenRef.current();
-    adopted.video.addEventListener("dblclick", onDoubleClick);
-    return () => adopted.video.removeEventListener("dblclick", onDoubleClick);
-  }, [adopted, fitClass, offline, audioOnly]);
+    adoptedVideo.addEventListener("dblclick", onDoubleClick);
+    return () => adoptedVideo.removeEventListener("dblclick", onDoubleClick);
+  }, [adoptedVideo, fitClass, pictureHidden]);
 
   return (
     <div
-      ref={containerRef}
+      ref={attachContainer}
+      data-hole-path={engineKind === "mpv" && !pictureHidden ? "" : undefined}
       onMouseMove={revealControls}
       onMouseLeave={hideControls}
       className={cn("absolute inset-0 overflow-hidden bg-black", !showControls && !offline && "cursor-none")}
     >
-      <video
-        ref={ownVideo}
-        playsInline
-        onDoubleClick={toggleFullscreen}
-        className={cn("size-full", fitClass, (offline || audioOnly) && "invisible", adopted && "hidden")}
-      />
+      {/* mpv draws the picture under the page, behind this box; no <video> then, so nothing plays twice. */}
+      {engineKind === "mpv" ? (
+        <div onDoubleClick={toggleFullscreen} className="size-full" />
+      ) : (
+        <video
+          ref={ownVideo}
+          playsInline
+          onDoubleClick={toggleFullscreen}
+          className={cn("size-full", fitClass, pictureHidden && "invisible", adoptedVideo && "hidden")}
+        />
+      )}
       {audioOnly && !offline && (
         <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-mist">{t("Audio only")}</div>
       )}
@@ -356,9 +393,10 @@ export function MultiPlayer({
           {Math.abs(latency.rate - 1) >= 0.005 && <span className="font-mono tabular text-fog">{latency.rate.toFixed(2)}×</span>}
         </button>
       )}
-      {video && engine && !offline && (
+      {engine && (video || engine.kind === "mpv") && !offline && (
         <PlayerControls
-          video={video}
+          video={engine.kind === "mpv" ? null : video}
+          song={songSource(engine, video)}
           engine={engine}
           qualities={qualities}
           playingLevel={playingLevel}

@@ -11,6 +11,7 @@ use super::file::FilePlayback;
 use super::stream::LivePlayback;
 use crate::native_player::file_source::{FileNews, FileWatch};
 use crate::native_player::hls::timeline::{SegmentInfo, Timeline};
+use crate::native_player::loop_range::LoopRange;
 use crate::native_player::mpv::{MpvSession, MpvState};
 use crate::native_player::players::{PlayerId, Players};
 use crate::native_player::surface::rect::picture_aspect;
@@ -137,6 +138,8 @@ pub(super) static PLAYBACK: Mutex<Playbacks> = Mutex::new(BTreeMap::new());
 pub(super) static LIVE: Mutex<BTreeMap<PlayerId, Live>> = Mutex::new(BTreeMap::new());
 /// Until the page closes the player, opened or not.
 pub(super) static SOUND: Mutex<BTreeMap<PlayerId, Sound>> = Mutex::new(BTreeMap::new());
+/// What each player's finite media repeats, as `SOUND` until the page closes the player.
+pub(super) static LOOPS: Mutex<BTreeMap<PlayerId, LoopRange>> = Mutex::new(BTreeMap::new());
 pub(super) static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

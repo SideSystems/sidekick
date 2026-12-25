@@ -41,7 +41,7 @@ mod window;
 #[cfg(target_os = "linux")]
 pub use cores::{ensure_core, release};
 #[cfg(target_os = "linux")]
-pub use placement::{draw, fit, forget, forget_all, retire, set_fit, set_picture_aspect, set_rect};
+pub use placement::{draw, fit, forget, forget_window, retire, set_fit, set_picture_aspect, set_rect};
 #[cfg(target_os = "linux")]
 pub use render::{create_render_context_with, render_frame};
 #[cfg(target_os = "linux")]
@@ -85,10 +85,10 @@ mod tests {
     fn subsurface_is_per_window_source_scan() {
         let source = SOURCE;
         let install = body_of(source, "fn install_now<");
-        assert!(install.contains("holder.connect_unrealize(|_| release_now())"), "the holder's unrealize releases");
-        assert!(install.contains("holder.connect_realize(on_holder_realize)"), "the holder's realize prepares");
+        assert!(install.contains("holder.connect_unrealize(move |_| release_now(slot))"), "the holder's unrealize releases");
+        assert!(install.contains("holder.connect_realize(move |holder| on_holder_realize(slot, holder))"), "the holder's realize prepares");
         assert!(body_of(source, "fn on_holder_realize(").contains("prepare_subsurface("));
-        for signature in ["fn release_now()", "pub fn retire("] {
+        for signature in ["fn release_now(", "pub fn retire("] {
             let body = body_of(source, signature);
             let stop = body.find("subsurface::stop").expect("stops the subsurface");
             let free = body.find("free(").expect("frees the screen");
@@ -111,6 +111,18 @@ mod tests {
         assert!(install.contains("if backend() == Backend::GlArea"), "install_now decides by the backend");
         assert_eq!(install.matches("add_area(").count(), 1, "install_now adds the area once, on the GL area backend");
         assert!(body_of(source, "fn give_up_subsurfaces(").contains("add_area("));
+        let add = body_of(source, "fn add_area(");
+        assert!(add.find("only_subsurface").unwrap() < add.find("GLArea::new()").unwrap(), "a stream window has none");
+    }
+
+    /// The renderer's failure concerns every window; a window that closes, or whose page dies, only itself.
+    #[test]
+    fn a_window_that_goes_away_takes_only_its_own_players_source_scan() {
+        let body = body_of(SOURCE, "fn release_now(");
+        assert!(body.contains("player::teardown(slot)") && body.contains("subsurface::stop_all(slot)"));
+        assert!(body_of(SOURCE, "fn give_up_subsurfaces(").contains("for slot in slots()"));
+        let install = body_of(SOURCE, "fn install_now<");
+        assert!(install.contains("connect_destroy("), "a closed window's surface is dropped");
     }
 
     #[test]

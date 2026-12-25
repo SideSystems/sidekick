@@ -1,7 +1,8 @@
 import type { Settings } from "@/features/settings/settings";
+import { loopJump, type LoopRange } from "./mediaLoop";
 import type { MediaEvent, MediaPlayer } from "./mediaPlayer";
 import type { NativeAudioShape } from "./mpvEngine";
-import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
+import { NativePlayerHandle, type HeardPlayer, type NativeStatePayload } from "./nativePlayerHandle";
 import type { Quality, QualityPreference } from "./playbackEngine";
 import { END_MARGIN_SECONDS } from "./resumePosition";
 
@@ -27,6 +28,8 @@ const HAVE_ENOUGH_DATA = 4;
 const SEEK_ARRIVED_S = 1;
 /** mpv is where the seek took it when it has not been seeking for this long after the command, however far that seems. */
 const SEEK_SETTLE_MS = 1_000;
+/** mpv repeats a part by itself; this far past its end it was sent elsewhere. */
+const LOOP_LATE_S = 0.5;
 
 /** The backend's answer to an address it does not open (`open_file` in player/file.rs). */
 const NOT_ALLOWED = "invalid recording URL";
@@ -35,7 +38,7 @@ const NOT_ALLOWED = "invalid recording URL";
  * A recording played by the native player (libmpv, Linux only) behind the interface of a `<video>`. What the page sets (pause,
  * volume, rate, the target of a seek) holds at once and is never read back from mpv, whose states come a moment later.
  */
-export class MpvMedia implements MediaPlayer {
+export class MpvMedia implements MediaPlayer, HeardPlayer {
   private readonly handle = new NativePlayerHandle();
   private readonly listeners = new Map<MediaEvent, Map<() => void, { once: boolean }>>();
   private readonly options: MpvMediaOptions;
@@ -64,6 +67,7 @@ export class MpvMedia implements MediaPlayer {
   private level = 1;
   private isMuted = false;
   private rate = 1;
+  private loop: LoopRange = null;
 
   constructor(options: MpvMediaOptions) {
     this.options = options;
@@ -76,7 +80,7 @@ export class MpvMedia implements MediaPlayer {
     });
     // Only once per file, so a second time at the end is read from the state. A seek away from the end makes it old news.
     handle.on("ended", () => {
-      if (this.target === null) this.reachEnd();
+      if (this.target === null && this.loop === null) this.reachEnd();
     });
     handle.on("failed", () => this.fail());
     handle.on("fatal", () => this.giveUp());
@@ -213,6 +217,7 @@ export class MpvMedia implements MediaPlayer {
     if (loaded) this.fire("progress");
     if (this.target !== null) return;
     if (state.eofReached === true) this.reachEnd();
+    else this.stayInLoop(LOOP_LATE_S);
     if (this.target === null) this.setReady(state.pausedForCache !== true);
   }
 
@@ -228,6 +233,10 @@ export class MpvMedia implements MediaPlayer {
     // mpv also calls it the end when the connection is lost for good. Playing on would start over and lose the spot.
     if (this.time < this.length - END_MARGIN_SECONDS) {
       this.fail();
+      return;
+    }
+    if (this.loop !== null) {
+      this.currentTime = this.loop === "all" ? 0 : this.loop.startS;
       return;
     }
     this.atEnd = true;
@@ -248,9 +257,10 @@ export class MpvMedia implements MediaPlayer {
   play(): Promise<void> {
     if (this.dead) return Promise.resolve();
     this.autoplay = true;
-    if (this.atEnd) this.currentTime = 0;
+    if (this.atEnd) this.currentTime = typeof this.loop === "object" && this.loop ? this.loop.startS : 0;
     if (this.opened) this.send("set", { paused: false });
     if (this.isPaused) this.startPlaying();
+    this.stayInLoop();
     return Promise.resolve();
   }
 
@@ -368,6 +378,22 @@ export class MpvMedia implements MediaPlayer {
     this.handle.send("set_quality", { preference: preferenceHeight(this.preference), audioOnlyHeight: null }).catch(() => this.fail());
   }
 
+  /** What it repeats. Kept by the backend, so it can be set anytime. */
+  setLoop(range: LoopRange): void {
+    if (JSON.stringify(range) === JSON.stringify(this.loop)) return;
+    this.loop = range;
+    this.send("set_loop", { range });
+    this.stayInLoop();
+  }
+
+  /** mpv repeats a part only once it is in it: playing on outside, it goes to its start. */
+  private stayInLoop(pastEnd = 0): void {
+    if (this.dead || this.loop === null || this.loop === "all" || this.isPaused) return;
+    const { currentTime, duration, paused } = this;
+    const start = loopJump({ currentTime, duration, paused, ended: false }, this.loop, pastEnd);
+    if (start !== null) this.currentTime = start;
+  }
+
   /** How the picture fills the player's box. */
   setFit(fit: VideoFit): void {
     this.send("set", { fit });
@@ -376,6 +402,10 @@ export class MpvMedia implements MediaPlayer {
   /** The sound enhancer's filter chain in mpv (`null`: off). */
   setAudio(shape: NativeAudioShape | null): void {
     this.send("set_audio", { audio: shape });
+  }
+
+  async lastSeconds(seconds: number): Promise<Uint8Array> {
+    return new Uint8Array(await this.handle.send<ArrayBuffer>("heard", { seconds }));
   }
 
   addEventListener(type: MediaEvent, cb: () => void, options?: { once?: boolean }): void {

@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { isMainWindow } from "@/app/openInApp";
+import { mayHaveNativePlayers } from "@/app/openInApp";
 import { engineKnownNow } from "./engineChoice";
-import { fallbackStart, lastSpot, MediaView } from "./MediaView";
+import { fallbackStart, lastSpot, MediaView, type MediaViewProps } from "./MediaView";
 
 vi.mock("@/lib/platform", async (original) => ({ ...(await original<object>()), platform: "linux" }));
-vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), isMainWindow: vi.fn() }));
+vi.mock("@/app/openInApp", async (original) => ({ ...(await original<object>()), mayHaveNativePlayers: vi.fn() }));
 vi.mock("./engineChoice", async (original) => ({ ...(await original<object>()), engineKnownNow: vi.fn() }));
 
 const nothing = () => undefined;
-const markup = (native: boolean) =>
+const markup = (native: boolean, more: Partial<MediaViewProps> = {}) =>
   renderToStaticMarkup(
     <MediaView
       src="https://example.invalid/master.m3u8"
@@ -19,11 +19,12 @@ const markup = (native: boolean) =>
       onQualities={nothing}
       onLevel={nothing}
       onFailed={nothing}
+      {...more}
     />,
   );
 
 beforeEach(() => {
-  vi.mocked(isMainWindow).mockReturnValue(true);
+  vi.mocked(mayHaveNativePlayers).mockReturnValue(true);
   vi.mocked(engineKnownNow).mockReturnValue("mpv");
 });
 
@@ -64,8 +65,16 @@ describe("MediaView", () => {
     expect(markup(true)).not.toContain("<video");
   });
 
-  it("leaves the native player to the main window", () => {
-    vi.mocked(isMainWindow).mockReturnValue(false);
+  it("leaves the native player to the windows that can show it", () => {
+    vi.mocked(mayHaveNativePlayers).mockReturnValue(false);
     expect(markup(true)).toContain("<video");
+  });
+
+  it("repeats the whole of it in a <video>, and fills the box as told", () => {
+    expect(markup(false)).not.toContain("loop");
+    expect(markup(false, { loop: { startS: 1, endS: 2 } })).not.toContain("loop");
+    expect(markup(false, { loop: "all" })).toContain("loop");
+    expect(markup(false)).toContain("object-contain");
+    expect(markup(false, { fit: "zoom" })).toContain("object-cover");
   });
 });

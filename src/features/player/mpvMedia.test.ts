@@ -10,13 +10,13 @@ const fake = vi.hoisted(() => {
     readonly id = 7;
     ready: Promise<void> = FakeHandle.nextReady;
     /** What a command answers; resolves when it is not here. */
-    static answers: Record<string, () => Promise<void>> = {};
+    static answers: Record<string, () => Promise<unknown>> = {};
     readonly sent: Array<[string, unknown]> = [];
     private readonly callbacks = new Map<string, (payload: unknown) => void>();
     constructor() {
       FakeHandle.last = this;
     }
-    send(command: string, args?: unknown): Promise<void> {
+    send(command: string, args?: unknown): Promise<unknown> {
       this.sent.push([command, args]);
       return FakeHandle.answers[command]?.() ?? Promise.resolve();
     }
@@ -172,7 +172,7 @@ describe("MpvMedia opening", () => {
 
   it("applies what changes while the open is under way after it", async () => {
     let opened = () => {};
-    FakeHandle.answers.open_file = () => new Promise((resolve) => (opened = resolve));
+    FakeHandle.answers.open_file = () => new Promise<void>((resolve) => (opened = resolve));
     const { media, handle, sent } = create({ startAt: 5 });
     await settle();
     media.pause();
@@ -515,7 +515,7 @@ describe("MpvMedia failing", () => {
 
   it("knows whether what takes over is to stay paused, also when it was still opening", async () => {
     let opened = () => {};
-    FakeHandle.answers.open_file = () => new Promise((resolve) => (opened = resolve));
+    FakeHandle.answers.open_file = () => new Promise<void>((resolve) => (opened = resolve));
     const { media } = create();
     await settle();
     expect(media.staysPaused).toBe(false);
@@ -560,5 +560,72 @@ describe("MpvMedia failing", () => {
     media.destroy();
     await settle();
     expect(handle.sent.map(([c]) => c)).toEqual(["close"]);
+  });
+});
+
+describe("MpvMedia looping", () => {
+  const part = { startS: 12, endS: 42 };
+
+  it("has the loop before the file, and sends each one once", async () => {
+    const { media, handle } = create();
+    media.setLoop("all");
+    media.setLoop("all");
+    await settle();
+    expect(handle.sent.map(([c]) => c)).toEqual(["set_loop", "open_file"]);
+    media.setLoop(null);
+    expect(handle.sent.filter(([c]) => c === "set_loop")).toEqual([
+      ["set_loop", { range: "all" }],
+      ["set_loop", { range: null }],
+    ]);
+  });
+
+  it("goes back to the start without a seek or an end", async () => {
+    const { media, events, report, handle, sent } = await playing(30);
+    media.setLoop(part);
+    report({ timePos: 41 });
+    events.length = 0;
+    report({ timePos: 12 });
+    // Said once per file, whatever it repeats.
+    handle.emit("ended");
+    expect(events.filter((e) => e !== "progress")).toEqual(["timeupdate"]);
+    expect(media.currentTime).toBe(12);
+    expect(media.paused).toBe(false);
+    expect(sent("seek")).toEqual([]);
+  });
+
+  it("moves into a new part at once while it plays, else with the next play", async () => {
+    const { media, sent } = await playing(30);
+    media.setLoop({ startS: 50, endS: 80 });
+    expect(sent("seek")).toEqual([{ seconds: 50 }]);
+    media.pause();
+    media.setLoop({ startS: 10, endS: 20 });
+    expect(sent("seek")).toHaveLength(1);
+    await media.play();
+    expect(sent("seek")).toEqual([{ seconds: 50 }, { seconds: 10 }]);
+  });
+
+  it("comes back when a seek led out of the part", async () => {
+    const { media, report, sent } = await playing(30);
+    media.setLoop(part);
+    media.currentTime = 100;
+    report({ timePos: 100 });
+    expect(sent("seek")).toEqual([{ seconds: 100 }, { seconds: 12 }]);
+  });
+
+  it("plays again from the part's start when it had ended", async () => {
+    const { media, report, sent } = await playing(999);
+    report({ timePos: 1000, eofReached: true });
+    media.setLoop(part);
+    await media.play();
+    expect(sent("seek")).toEqual([{ seconds: 12 }]);
+  });
+});
+
+describe("MpvMedia being listened to", () => {
+  it("hands out the sound it just played", async () => {
+    FakeHandle.answers.heard = () => Promise.resolve(new Uint8Array([1, 2]).buffer);
+    const { media, sent } = await playing(30);
+    await expect(media.lastSeconds(12)).resolves.toEqual(new Uint8Array([1, 2]));
+    expect(sent("heard")).toEqual([{ seconds: 12 }]);
   });
 });

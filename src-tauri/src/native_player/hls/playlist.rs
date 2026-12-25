@@ -1,4 +1,5 @@
-//! Line-based HLS playlist model: master variants, media segments, and Kick/IVS `#EXT-X-PREFETCH` inlining.
+//! Line-based HLS playlist model: master variants, media segments, and inlining of the prefetch hints of Kick (IVS) and
+//! Twitch.
 
 use std::fmt;
 use std::time::Duration;
@@ -22,6 +23,8 @@ pub struct Segment {
     pub pdt_ms: Option<i64>,
     pub prefetch: bool,
     pub discontinuity: bool,
+    /// The fMP4 init segment (`#EXT-X-MAP`) it needs; `None` for MPEG-TS.
+    pub init: Option<Url>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +32,8 @@ pub struct MediaPlaylist {
     pub target_duration: f64,
     pub segments: Vec<Segment>,
     pub ended: bool,
+    /// Twitch has an ad stitched in (see `twitchAds.ts`).
+    pub ad: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,12 +239,17 @@ fn parse_iso8601_ms(s: &str) -> Option<i64> {
     )
 }
 
-/// Media playlist; `#EXT-X-PREFETCH:` hints become `prefetch: true` segments (see `prefetch.ts`).
+/// The class of the `#EXT-X-DATERANGE` Twitch marks a stitched ad with, while it is in the playlist.
+const STITCHED_AD: &str = "twitch-stitched-ad";
+
+/// Media playlist; `#EXT-X-PREFETCH:` and `#EXT-X-TWITCH-PREFETCH:` hints become `prefetch: true` segments (see `prefetch.ts`).
 pub fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, PlaylistError> {
     check_header(text)?;
     let mut target_duration = 0.0;
     let mut media_seq: u64 = 0;
     let mut ended = false;
+    let mut ad = false;
+    let mut init: Option<Url> = None;
     let mut segments: Vec<Segment> = Vec::new();
     let mut pdt: Option<i64> = None;
     let mut extinf: Option<f64> = None;
@@ -278,7 +288,19 @@ pub fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, PlaylistErro
             discontinuity = true;
         } else if line == "#EXT-X-ENDLIST" {
             ended = true;
-        } else if let Some(v) = line.strip_prefix("#EXT-X-PREFETCH:") {
+        } else if let Some(v) = line.strip_prefix("#EXT-X-MAP:") {
+            let attrs = parse_attrs(v);
+            // Twitch sends none; half an init segment would play as noise.
+            if attr(&attrs, "BYTERANGE").is_some() {
+                return Err(PlaylistError::Malformed("map byte range"));
+            }
+            let uri = attr(&attrs, "URI").and_then(|uri| base.join(uri).ok());
+            init = Some(uri.ok_or(PlaylistError::Malformed("map uri"))?);
+        } else if let Some(v) = line.strip_prefix("#EXT-X-DATERANGE:") {
+            ad |= attr(&parse_attrs(v), "CLASS") == Some(STITCHED_AD);
+        } else if let Some(v) =
+            line.strip_prefix("#EXT-X-PREFETCH:").or_else(|| line.strip_prefix("#EXT-X-TWITCH-PREFETCH:"))
+        {
             // Without a known duration the hint cannot be described; drop it.
             if let Some(duration) = last_extinf {
                 let uri = base
@@ -292,6 +314,7 @@ pub fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, PlaylistErro
                     pdt_ms,
                     prefetch: true,
                     discontinuity: std::mem::take(&mut discontinuity),
+                    init: init.clone(),
                 });
             }
         } else if !line.starts_with('#') {
@@ -307,6 +330,7 @@ pub fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, PlaylistErro
                     pdt_ms,
                     prefetch: false,
                     discontinuity: std::mem::take(&mut discontinuity),
+                    init: init.clone(),
                 });
             }
         }
@@ -315,6 +339,7 @@ pub fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, PlaylistErro
         target_duration,
         segments,
         ended,
+        ad,
     })
 }
 
@@ -438,6 +463,54 @@ mod tests {
         );
     }
 
+    const TWITCH_TS: &str = include_str!("fixtures/twitch-ts.m3u8");
+    const TWITCH_FMP4: &str = include_str!("fixtures/twitch-fmp4.m3u8");
+    const TWITCH_AD: &str = include_str!("fixtures/twitch-ad.m3u8");
+
+    #[test]
+    fn a_map_is_every_following_segments_init() {
+        let p = parse_media(TWITCH_FMP4, &base()).unwrap();
+        assert_eq!(p.segments.len(), 6);
+        for s in &p.segments {
+            assert_eq!(s.init.as_ref().map(Url::as_str), Some("https://example.ttvnw.net/v1/segment/init.mp4"), "{}", s.seq);
+        }
+        assert!(parse_media(TWITCH_TS, &base()).unwrap().segments.iter().all(|s| s.init.is_none()));
+        // Relative to the playlist, and only from where it stands.
+        let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXT-X-MAP:URI=\"i.mp4\"\n#EXTINF:2,\nb.mp4\n";
+        let p = parse_media(text, &base()).unwrap();
+        assert_eq!(p.segments[0].init, None);
+        assert_eq!(p.segments[1].init, Some(base().join("i.mp4").unwrap()));
+    }
+
+    #[test]
+    fn a_map_that_would_have_to_be_guessed_is_refused() {
+        let with = |attrs: &str| parse_media(&format!("#EXTM3U\n#EXT-X-MAP:{attrs}\n#EXTINF:2,\na.mp4\n"), &base());
+        assert_eq!(with("URI=\"i.mp4\",BYTERANGE=\"800@0\""), Err(PlaylistError::Malformed("map byte range")));
+        assert_eq!(with("X=1"), Err(PlaylistError::Malformed("map uri")));
+    }
+
+    #[test]
+    fn twitch_prefetch_hints_are_segments_like_kicks() {
+        for text in [TWITCH_TS, TWITCH_FMP4] {
+            let p = parse_media(text, &base()).unwrap();
+            assert_eq!(p.segments.iter().map(|s| s.prefetch).collect::<Vec<_>>(), [false, false, false, false, true, true]);
+            for w in p.segments.windows(2) {
+                assert_eq!(w[1].seq, w[0].seq + 1);
+                assert_eq!(w[1].pdt_ms.unwrap() - w[0].pdt_ms.unwrap(), 2000);
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_stitched_ad_is_an_ad() {
+        assert!(parse_media(TWITCH_AD, &base()).unwrap().ad);
+        for text in [TWITCH_TS, TWITCH_FMP4, MEDIA] {
+            assert!(!parse_media(text, &base()).unwrap().ad);
+        }
+        let quartile = "#EXTM3U\n#EXT-X-DATERANGE:ID=\"a\",CLASS=\"twitch-ad-quartile\"\n";
+        assert!(!parse_media(quartile, &base()).unwrap().ad);
+    }
+
     #[test]
     fn prefetch_without_known_duration_is_dropped_and_discontinuity_flagged() {
         let text = "#EXTM3U\n#EXT-X-PREFETCH:x.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.0,\na.ts\n#EXTINF:2.0,\nb.ts\n";
@@ -465,6 +538,7 @@ mod tests {
             target_duration: 0.6,
             segments: vec![],
             ended: false,
+            ad: false,
         };
         assert_eq!(refresh_delay(&short, false), Duration::from_millis(500));
     }

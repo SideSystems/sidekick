@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downsample, peakOf, songLinks, toPcm16 } from "./shazam";
+import { downsample, peakOfPcm16, songLinks, toPcm16 } from "./shazam";
 
 describe("toPcm16", () => {
   it("writes 16-bit little-endian samples, clipped to the range", () => {
@@ -22,10 +22,10 @@ describe("downsample", () => {
   });
 });
 
-describe("peakOf", () => {
-  it("is the loudest sample of any chunk", () => {
-    expect(peakOf([new Float32Array([0.1, -0.4]), new Float32Array([0.2])])).toBeCloseTo(0.4);
-    expect(peakOf([])).toBe(0);
+describe("peakOfPcm16", () => {
+  it("is the loudest sample", () => {
+    expect(peakOfPcm16(toPcm16([new Float32Array([0.1, -0.4, 0.2])]))).toBeCloseTo(0.4);
+    expect(peakOfPcm16(new Uint8Array())).toBe(0);
   });
 });
 

@@ -6,16 +6,11 @@ export type EngineKind = "hls" | "mpv";
 export type VideoEngineSetting = "native" | "webkit";
 
 /**
- * Which engine plays a live stream in the main player: the native one (libmpv, Linux only) for Kick when it can run and the
- * setting allows it; hls.js in a `<video>` everywhere else (Twitch, Windows, no libmpv).
+ * Which engine plays a live stream in the main player: the native one (libmpv, Linux only) when it can run and the setting
+ * allows it; hls.js in a `<video>` everywhere else (Windows, macOS, no libmpv).
  */
-export function chooseEngine(o: {
-  platform: Platform;
-  isKick: boolean;
-  nativeAvailable: boolean;
-  setting: VideoEngineSetting;
-}): EngineKind {
-  return o.platform === "linux" && o.isKick && o.nativeAvailable && o.setting === "native" ? "mpv" : "hls";
+export function chooseEngine(o: { platform: Platform; nativeAvailable: boolean; setting: VideoEngineSetting }): EngineKind {
+  return o.platform === "linux" && o.nativeAvailable && o.setting === "native" ? "mpv" : "hls";
 }
 
 /** Which engine plays finite media: as for a live stream, with `native` for a source mpv may open. */
@@ -28,7 +23,7 @@ export function chooseMediaKind({
   nativeAvailable: boolean;
   setting: VideoEngineSetting;
 }): EngineKind {
-  return chooseEngine({ ...o, isKick: native });
+  return native ? chooseEngine(o) : "hls";
 }
 
 /**
@@ -41,30 +36,46 @@ export function reducerModeFor(kind: EngineKind, p: Platform = currentPlatform):
 }
 
 /** Only a `true` is kept: a window that starts hidden says false until it is first shown (no GL context before that). */
-let availableCache = false;
+const known = { one: false, many: false };
 /** The native player failed to start in this app session (e.g. no GL render context): hls.js from now on. */
 let failed = false;
 
-/** Whether the native player can play right now (libmpv loaded and its render context created). */
-export async function nativePlayerAvailable(): Promise<boolean> {
+/**
+ * Whether the native player can play right now (libmpv loaded and its render context created). `many`: beside other native players,
+ * as a multistream's tiles do, which not every way of drawing keeps up with.
+ */
+export async function nativePlayerAvailable(many = false): Promise<boolean> {
+  const which = many ? "many" : "one";
   if (failed) return false;
-  if (availableCache) return true;
-  const available = await call<boolean>("native_player_available").catch(() => false);
-  if (available) availableCache = true;
+  if (known[which]) return true;
+  const available = await call<boolean>(many ? "native_player_many" : "native_player_available").catch(() => false);
+  if (available && !failed) known[which] = true;
   return available && !failed;
+}
+
+/** Whether native players can play beside each other, as far as `nativePlayerAvailable(true)` has found out. */
+export function nativePlayersSideBySide(): boolean {
+  return known.many;
 }
 
 /** The native player hit a fatal error: the rest of this session plays through hls.js. */
 export function markNativePlayerFailed(): void {
   failed = true;
-  availableCache = false;
+  known.one = known.many = false;
 }
 
 /**
- * The engine right away when it doesn't wait on the backend's (async) answer, else null. Off Linux, for Twitch or with the
- * setting on WebKit it is "hls" without asking anything.
+ * The engine right away when it doesn't wait on the backend's (async) answer, else null. Off Linux or with the setting on
+ * WebKit it is "hls" without asking anything. `many` as in `nativePlayerAvailable`.
  */
-export function engineKnownNow(o: { platform: Platform; isKick: boolean; setting: VideoEngineSetting }): EngineKind | null {
+export function engineKnownNow({
+  many = false,
+  ...o
+}: {
+  platform: Platform;
+  setting: VideoEngineSetting;
+  many?: boolean;
+}): EngineKind | null {
   if (failed || chooseEngine({ ...o, nativeAvailable: true }) === "hls") return "hls";
-  return availableCache ? "mpv" : null;
+  return known[many ? "many" : "one"] ? "mpv" : null;
 }

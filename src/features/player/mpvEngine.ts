@@ -1,6 +1,8 @@
 import { fetchMasterPlaylist } from "@/kick/unofficial/webChannel";
 import { endToEndLatency, serverClockOffset } from "./hlsEngine";
-import { NativePlayerHandle, type NativeStatePayload } from "./nativePlayerHandle";
+import { NativePlayerHandle, type HeardPlayer, type NativeStatePayload } from "./nativePlayerHandle";
+import { openFailure } from "./useEngineKind";
+import type { HoleLevel } from "./videoHole";
 import type { Settings } from "@/features/settings/settings";
 import type { EngineHandlers, PlaybackEngine, PlaybackEvent, PlaybackMode, Quality, QualityPreference } from "./playbackEngine";
 
@@ -76,7 +78,7 @@ const SEGMENT_S = 2;
  * The live stream played by the native player (libmpv under the transparent WebView, Linux only): the HLS loader and mpv run in
  * the backend, driven through a `NativePlayerHandle`; their state comes back as its events.
  */
-export class MpvEngine implements PlaybackEngine {
+export class MpvEngine implements PlaybackEngine, HeardPlayer {
   readonly kind = "mpv";
   private snapshot: MpvSnapshot = INITIAL_SNAPSHOT;
   private readonly listeners = new Map<PlaybackEvent, Set<() => void>>();
@@ -118,6 +120,7 @@ export class MpvEngine implements PlaybackEngine {
       if (this.snapshot.variant !== null) this.handlers.onLevelPlaying(this.snapshot.variant);
     });
     handle.on("needs-new-source", () => this.handlers.onNeedsNewSource());
+    handle.on("ad", ({ playing }) => this.handlers.onAd?.(playing));
     // The stream ended (offline): a fresh source either plays again or tells the player it's offline.
     handle.on("ended", () => this.handlers.onNeedsNewSource());
     handle.on("fatal", () => this.fail());
@@ -178,8 +181,11 @@ export class MpvEngine implements PlaybackEngine {
               this.pauseOnOpen = false;
             },
             // Not a broken native player (that's `native-player://fatal`): e.g. a URL it can't use. Like a failed source.
-            () => {
-              if (!this.disposed) this.handlers.onNeedsNewSource();
+            (error: unknown) => {
+              if (this.disposed) return;
+              const full = error instanceof Error && openFailure(error.message) === "player";
+              if (full && this.handlers.onRefused) this.handlers.onRefused();
+              else this.handlers.onNeedsNewSource();
             },
           );
       },
@@ -217,6 +223,11 @@ export class MpvEngine implements PlaybackEngine {
     this.send("set", { paused: true });
   }
 
+  /** A frame is moving, not only wanted to. */
+  get playing(): boolean {
+    return playing(this.snapshot);
+  }
+
   get paused(): boolean {
     return this.snapshot.paused;
   }
@@ -236,6 +247,15 @@ export class MpvEngine implements PlaybackEngine {
   /** The sound enhancer's filter chain in mpv (`null`: off). The backend keeps it for later opens, so it can be sent anytime. */
   setAudio(shape: NativeAudioShape | null): void {
     this.send("set_audio", { audio: shape });
+  }
+
+  get staysPaused(): boolean {
+    // Until mpv first says something, only what the open will do is known.
+    return this.snapshot === INITIAL_SNAPSHOT ? this.pauseOnOpen : this.snapshot.paused;
+  }
+
+  async lastSeconds(seconds: number): Promise<Uint8Array> {
+    return new Uint8Array(await this.handle.send<ArrayBuffer>("heard", { seconds }));
   }
 
   setRate(rate: number): void {
@@ -405,4 +425,15 @@ export class MpvEngine implements PlaybackEngine {
     this.send("go_live");
     this.send("set", { paused: false });
   }
+}
+
+/**
+ * The video hole (`useVideoHole`) of a live player: null without mpv, and while the picture is
+ * hidden (audio only, channel offline), as mpv goes on drawing or keeps the last frame.
+ */
+export function pictureHole(
+  engine: PlaybackEngine | null,
+  { hidden, z }: { hidden: boolean; z: HoleLevel },
+): { player: number; radius: number; z: HoleLevel } | null {
+  return engine instanceof MpvEngine && !hidden ? { player: engine.player, radius: 0, z } : null;
 }

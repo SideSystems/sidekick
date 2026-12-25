@@ -9,7 +9,7 @@ import { describeError } from "@/kick/errors";
 import { songLinks, type RecognizedSong } from "@/kick/thirdParty/shazam";
 import { cn } from "@/lib/cn";
 import { logToFile } from "@/lib/logger";
-import { LISTEN_SECONDS, ListenError, listenForSong } from "@/features/integrations/listen";
+import { LISTEN_SECONDS, ListenError, listenForSong, type SongSource } from "@/features/integrations/listen";
 import { t } from "@/i18n";
 
 const SHAZAM_BLUE = "#0088ff";
@@ -33,12 +33,12 @@ const LINK_BUTTON =
 export function ShazamMenu({
   buttonClass,
   onMenuOpenChange,
-  video,
+  source,
 }: {
   buttonClass: string;
   onMenuOpenChange(open: boolean): void;
-  /** The video to listen to; the live player's when absent. */
-  video?: HTMLVideoElement | null;
+  /** What to listen to. */
+  source: SongSource;
 }) {
   // In Big Picture the answer shows beside the button, and the card with the links opens only from a found song.
   const bigPicture = useUi((s) => s.bigPicture);
@@ -48,8 +48,14 @@ export function ShazamMenu({
   const abort = useRef<AbortController | null>(null);
   const seconds = useSeconds(state.kind === "listening" ? state.startedAt : null);
 
-  // The stream or the page goes away: stop listening.
-  useEffect(() => () => abort.current?.abort(), []);
+  // The page goes away or another player takes over: stop listening, and what was found is not about the new one.
+  useEffect(
+    () => () => {
+      abort.current?.abort();
+      setState({ kind: "idle" });
+    },
+    [source],
+  );
 
   useEffect(() => {
     onMenuOpenChange(open);
@@ -73,7 +79,7 @@ export function ShazamMenu({
     abort.current = controller;
     setState({ kind: "listening", startedAt: Date.now() });
     try {
-      const song = await listenForSong(controller.signal, video);
+      const song = await listenForSong(controller.signal, source);
       setState(song ? { kind: "found", song } : { kind: "note", text: t("Shazam does not know this one.") });
     } catch (error) {
       if (controller.signal.aborted) return;

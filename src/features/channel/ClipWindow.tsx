@@ -76,7 +76,7 @@ export function ClipWindow({ id: first }: { id: string }) {
   const bar = <ClipBar clip={data} channelSlug={channelSlug} panel={panel} onPanel={() => setPanel((open) => !open)} />;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-black text-paper">
+    <div data-hole-path className="flex h-screen overflow-hidden bg-black text-paper">
       <div className="relative min-w-0 flex-1">
         {data && channelSlug && (
           <ClipEnd
@@ -93,6 +93,7 @@ export function ClipWindow({ id: first }: { id: string }) {
             src={data.sourceUrl}
             title={data.title}
             onMedia={setMedia}
+            native
             ownSound
             overlay={bar}
             aboveSeek={data.creator ? <CreatorPill name={data.creator} creatorKey={clipCreatorKey(data)} /> : undefined}

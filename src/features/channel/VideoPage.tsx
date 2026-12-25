@@ -123,7 +123,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
                   startAt={startAt}
                   title={video.title}
                   onMedia={setMedia}
-                  native={kick}
+                  native
                   onRetry={source.refresh}
                   onClip={
                     kick && session === "connected" && video.startedAt !== null

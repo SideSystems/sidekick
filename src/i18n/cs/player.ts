@@ -55,8 +55,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Video engine": "Jádro přehrávače",
   "Native (mpv)": "Nativní (mpv)",
   WebKit: "WebKit",
-  "Native plays Kick streams and recordings through mpv: catching up to live without flicker. Applies to the next one you open.":
-    "Nativní přehrává streamy a záznamy z Kicku přes mpv: dohání živé vysílání bez blikání. Platí od dalšího otevřeného.",
+  "Native plays streams and recordings through mpv: catching up to live without flicker. Applies to the next one you open.":
+    "Nativní přehrává streamy a záznamy přes mpv: dohání živé vysílání bez blikání. Platí od dalšího otevřeného.",
   "Video size: {v1}": "Velikost videa: {v1}",
   "Video size: {v1} (click for {v2})": "Velikost videa: {v1} (klik pro {v2})",
   Voice: "Hlas",

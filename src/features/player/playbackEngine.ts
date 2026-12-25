@@ -24,6 +24,8 @@ export interface EngineHandlers {
   onAd?(playing: boolean): void;
   /** The engine can't play at all (e.g. a native player that failed to start): the caller should fall back to another. */
   onFatal?(): void;
+  /** There is no room for another player of this kind: this one should play through another engine. */
+  onRefused?(): void;
 }
 
 /** "time" fires as the playhead moves or a seek starts (a `<video>`'s `timeupdate` and `seeking`). */

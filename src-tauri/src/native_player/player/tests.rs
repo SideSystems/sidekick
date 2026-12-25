@@ -3,12 +3,16 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use super::emit::{ENDED, FAILED, STATE};
+use super::emit::{ENDED, FAILED, NEEDS_NEW_SOURCE, STATE};
 use super::events::{attach, file_failed};
-use super::file::{file_found, file_is_opening, file_of, file_session, FilePlayback};
-use super::fixtures::{file_playback, record_events, sent, silent_core, variant, wait_for, wav};
-use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, PLAYBACK, PLAYERS, SOUND};
+use super::file::{file_found, file_is_opening, file_of, file_session, repeat, FilePlayback};
+use super::fixtures::{file_playback, record_events, sent, silent_core, tone, variant, wait_for, wav, with_live};
+use super::state::{core_of, lock, set_session, Playback, Sound, LIVE, LOOPS, PLAYBACK, PLAYERS, SOUND};
+use super::stream::{start, Source};
 use super::*;
+use crate::native_player::hls::loader::StartAt;
+use crate::native_player::loop_range::LoopRange;
+use crate::native_player::owner::own;
 use crate::native_player::{ffi, file_source};
 
 #[test]
@@ -23,6 +27,41 @@ fn sound_sent_before_the_open_is_kept_per_player() {
     assert_eq!(sound(911), None);
     assert!(sound(912).is_some(), "closing a player leaves the others");
     close(912).unwrap();
+}
+
+#[test]
+fn only_an_open_player_was_heard() {
+    assert!(heard(931, 12.0).is_err());
+    let not_seconds = |seconds| heard(931, seconds).is_err_and(|e| e.contains("seconds"));
+    assert!(not_seconds(f64::NAN) && not_seconds(0.0) && not_seconds(61.0));
+}
+
+#[test]
+fn a_reused_core_does_not_hand_out_the_last_players_sound() {
+    if ffi::libmpv().is_none() {
+        eprintln!("skipped: no system libmpv");
+        return;
+    }
+    // In a window of its own: the other tests' cores come and go in the first one.
+    let player = own("heard-test", 1).unwrap();
+    let core = silent_core();
+    lock(&PLAYERS).take(player, || Ok(core.clone())).unwrap();
+    let path = tone("reused", 60);
+    core.set("speed", "20").unwrap();
+    core.load(path.to_str().unwrap(), file_session(player, None)).unwrap();
+    wait_for(10, &|| core.get("time-pos").and_then(|t| t.parse::<f64>().ok()).is_some_and(|t| t > 5.0));
+    // Not reported as this player's yet.
+    assert!(heard(player, 4.0).is_err());
+    with_live(player, |live| live.others_file = false);
+    assert_eq!(heard(player, 4.0).unwrap().len(), 4 * 16_000 * 2);
+    // Stopped, nothing plays.
+    set_session(player, 0);
+    assert!(heard(player, 4.0).is_err());
+
+    lock(&LIVE).remove(&player);
+    lock(&PLAYERS).clear_window(slot_of(player));
+    core.shutdown();
+    std::fs::remove_file(path).ok();
 }
 
 #[test]
@@ -108,7 +147,8 @@ fn a_live_stream_gets_the_core_as_it_was_before_the_file() {
         live.iter().filter(|(name, _)| *name != "tls-verify").map(|(name, _)| (*name, core.get(name))).collect()
     };
     let fresh = values();
-    for (name, value) in file_source::file_properties(20.0, Some("/etc/ssl/ca-bundle.pem")) {
+    let looping = [("loop-file", "inf".into()), ("ab-loop-a", "1".into()), ("ab-loop-b", "2".into())];
+    for (name, value) in file_source::file_properties(20.0, Some("/etc/ssl/ca-bundle.pem")).into_iter().chain(looping) {
         core.set(name, &value).unwrap();
     }
     assert!(values().iter().zip(&fresh).all(|(file, fresh)| file != fresh), "{:?}", values());
@@ -165,6 +205,22 @@ fn mpv_takes_every_fit_while_it_runs() {
     }
 }
 
+/// The commands and events of one window's page never reach another window's players.
+#[test]
+fn closing_a_windows_players_keeps_the_others_sound() {
+    let (a, b) = (own("pip-closing", 1).unwrap(), own("pip-staying", 1).unwrap());
+    for player in [a, b] {
+        set(player, None, Some(30.0), None, None, None).unwrap();
+        set_loop(player, LoopRange::All).unwrap();
+    }
+    close_all("pip-closing").unwrap();
+    assert!(!lock(&SOUND).contains_key(&a) && !lock(&LOOPS).contains_key(&a));
+    assert!(lock(&SOUND).contains_key(&b) && lock(&LOOPS).contains_key(&b));
+    close_all("a window without players").unwrap();
+    close_all("pip-staying").unwrap();
+    assert!(!lock(&SOUND).contains_key(&b));
+}
+
 #[test]
 fn zero_is_refused_before_anything_is_kept() {
     assert_eq!(core_for(0).err().as_deref(), Some("0 is not a player ID"));
@@ -207,15 +263,90 @@ fn a_stopped_players_core_is_silent_and_goes_to_the_next_player() {
     stop_player(923).unwrap();
     assert!(lock(&PLAYERS).ids().is_empty());
     assert_eq!((Arc::strong_count(&first), Arc::strong_count(&second)), (1, 2));
-    lock(&PLAYERS).clear();
+    lock(&PLAYERS).clear_window(0);
     std::fs::remove_file(file).ok();
+}
+
+/// The CDN may refuse the segments of a part Twitch muted. `SIDEKICK_TEST_MUTED_AT`: the second it starts at.
+#[test]
+#[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
+fn plays_through_a_muted_part_of_a_real_recording() {
+    let raw = std::env::var("SIDEKICK_TEST_RECORDING").expect("SIDEKICK_TEST_RECORDING");
+    let at: f64 = std::env::var("SIDEKICK_TEST_MUTED_AT").expect("SIDEKICK_TEST_MUTED_AT").parse().unwrap();
+    let url = file_source::allowed_file_url(&raw).expect("a recording");
+    let variants = tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
+
+    record_events();
+    let core = silent_core();
+    lock(&PLAYERS).take(918, || Ok(core.clone())).unwrap();
+    attach(&core, 918);
+    let id = file_session(918, None);
+    lock(&PLAYBACK).insert(918, Playback::File(FilePlayback { id, start_s: at - 8.0, ..file_playback(&raw, None) }));
+    file_found(918, id, Ok(variants));
+    let time = || sent(918, STATE).last().and_then(|s| s["timePos"].as_f64()).unwrap_or(0.0);
+    let t = Instant::now();
+    wait_for(50, &|| time() > at + 12.0 || !sent(918, FAILED).is_empty());
+    eprintln!("at {} s after {:?}, failed: {}", time() - at, t.elapsed(), !sent(918, FAILED).is_empty());
+
+    stop_player(918).unwrap();
+    lock(&PLAYERS).clear_window(0);
+    core.shutdown();
+}
+
+#[test]
+#[ignore = "needs a system libmpv, the network and a live stream's Usher address in SIDEKICK_TEST_TWITCH"]
+fn plays_a_real_twitch_stream() {
+    let raw = std::env::var("SIDEKICK_TEST_TWITCH").expect("SIDEKICK_TEST_TWITCH");
+    let master_url = crate::native_player::https_url(&raw).expect("an address");
+
+    record_events();
+    let core = silent_core();
+    crate::native_player::protocol::register(&core).unwrap();
+    lock(&PLAYERS).take(924, || Ok(core.clone())).unwrap();
+    attach(&core, 924);
+    for (name, value) in file_source::live_properties() {
+        core.set(name, &value).unwrap();
+    }
+    let source = Source { master_url, recording_url: None, low_latency: false, preference: None, audio_only: None };
+    start(&core, &mut lock(&PLAYBACK), 924, source, StartAt::LiveEdge).unwrap();
+    let last = || sent(924, STATE).pop().unwrap_or_default();
+    let time = || last()["timePos"].as_f64();
+    let failed = || !sent(924, NEEDS_NEW_SOURCE).is_empty() || !sent(924, ENDED).is_empty();
+    // Until `seconds` more have been played.
+    let play = |seconds: f64| {
+        let from = time().unwrap();
+        wait_for(seconds as u64 + 15, &|| failed() || time().is_some_and(|t| t >= from + seconds));
+    };
+
+    let t = Instant::now();
+    wait_for(20, &|| failed() || (time().is_some() && last()["wallMs"].is_i64()));
+    eprintln!("open: {:?}", t.elapsed());
+    assert!(!failed());
+    let (from, t) = (time().unwrap(), Instant::now());
+    play(20.0);
+    let before = last()["variant"].clone();
+    set_quality(924, Some(480), None).unwrap();
+    play(10.0);
+    let state = last();
+    let now_s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    let behind_s = now_s - state["wallMs"].as_i64().unwrap() as f64 / 1000.0;
+    eprintln!("{:.1} s played in {:?}, {behind_s:.1} s behind, {state}", time().unwrap() - from, t.elapsed());
+    assert!(!failed() && time().unwrap() >= from + 25.0);
+    assert!(behind_s.abs() < 30.0);
+    assert_ne!(state["variant"], before);
+    let height = core.get("video-params/h");
+    assert_eq!(height.as_deref(), Some("480"));
+
+    stop_player(924).unwrap();
+    lock(&PLAYERS).clear_window(0);
+    core.shutdown();
 }
 
 #[test]
 #[ignore = "needs a system libmpv, the network and a signed address in SIDEKICK_TEST_RECORDING"]
 fn opens_a_real_recording() {
     let raw = std::env::var("SIDEKICK_TEST_RECORDING").expect("SIDEKICK_TEST_RECORDING");
-    let url = file_source::allowed_file_url(&raw).expect("a Kick recording");
+    let url = file_source::allowed_file_url(&raw).expect("a recording");
     let variants = tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
     eprintln!("variants: {:?}", variants.iter().map(|v| &v.name).collect::<Vec<_>>());
     assert!(variants.len() > 1);
@@ -271,7 +402,7 @@ fn opens_a_real_recording() {
     assert!(sent(917, FAILED).is_empty() && sent(917, ENDED).is_empty());
 
     stop_player(917).unwrap();
-    lock(&PLAYERS).clear();
+    lock(&PLAYERS).clear_window(0);
     core.shutdown();
 }
 
@@ -311,4 +442,101 @@ fn a_closed_players_settings_and_events_do_not_reach_the_next_one() {
     wait_for(&|| paused_states(914) > 0);
     assert_eq!(paused_states(913), before);
     lock(&LIVE).remove(&914);
+}
+
+#[test]
+fn a_loop_starts_over_without_an_end() {
+    if ffi::libmpv().is_none() {
+        eprintln!("skipped: no system libmpv");
+        return;
+    }
+    const ID: PlayerId = 919;
+    record_events();
+    let core = silent_core();
+    attach(&core, ID);
+    let path = wav("loop", 3);
+    core.set("hr-seek", "yes").unwrap();
+    repeat(&core, &LoopRange::Part { start_s: 1.0, end_s: 2.0 }).unwrap();
+    core.load(path.to_str().unwrap(), file_session(ID, None)).unwrap();
+    // What the page takes over: not while mpv seeks. Without a picture the time runs a little behind mpv's own.
+    let times = |from: usize| -> Vec<f64> {
+        let states = sent(ID, STATE).split_off(from);
+        states.iter().filter(|s| s["seeking"] == false).filter_map(|s| s["timePos"].as_f64()).collect()
+    };
+    let lap = |from| times(from).windows(2).position(|w| w[1] < w[0] - 0.4);
+
+    wait_for(10, &|| lap(0).is_some());
+    let second_lap = times(0).split_off(lap(0).unwrap() + 1);
+    assert!(second_lap.iter().all(|t| (0.6..2.1).contains(t)), "{second_lap:?}");
+    let from = sent(ID, STATE).len();
+    repeat(&core, &LoopRange::All).unwrap();
+    wait_for(10, &|| lap(from).is_some());
+    assert!(times(from).iter().any(|t| *t > 2.1), "{:?}", times(from));
+    assert!(sent(ID, STATE).iter().all(|s| s["eofReached"] != true));
+    assert!(sent(ID, ENDED).is_empty());
+
+    repeat(&core, &LoopRange::None).unwrap();
+    core.command(&["seek", "2.5", "absolute"]).unwrap();
+    wait_for(10, &|| !sent(ID, ENDED).is_empty());
+
+    lock(&LIVE).remove(&ID);
+    core.shutdown();
+    std::fs::remove_file(path).ok();
+}
+
+#[test]
+#[ignore = "needs a system libmpv, the network and a clip's address in SIDEKICK_TEST_CLIP"]
+fn opens_a_real_clip() {
+    const ID: PlayerId = 918;
+    let raw = std::env::var("SIDEKICK_TEST_CLIP").expect("SIDEKICK_TEST_CLIP");
+    let url = file_source::allowed_file_url(&raw).expect("a clip");
+    let variants =
+        tauri::async_runtime::block_on(file_source::fetch_variants(&url)).expect("playlist");
+
+    record_events();
+    let core = silent_core();
+    lock(&PLAYERS).take(ID, || Ok(core.clone())).unwrap();
+    attach(&core, ID);
+    let id = file_session(ID, None);
+    let file = FilePlayback {
+        id,
+        start_s: 2.0,
+        ..file_playback(&raw, None)
+    };
+    lock(&PLAYBACK).insert(ID, Playback::File(file));
+    let last = || sent(ID, STATE).pop().unwrap_or_default();
+    let time = || last()["timePos"].as_f64().unwrap_or(-1.0);
+
+    let t = Instant::now();
+    file_found(ID, id, Ok(variants));
+    wait_for(10, &|| {
+        time() >= 1.5 && last()["duration"].as_f64().is_some_and(|d| d > 2.0)
+    });
+    eprintln!(
+        "open at 2 s: {:?}, {} s long",
+        t.elapsed(),
+        last()["duration"]
+    );
+
+    seek(ID, last()["duration"].as_f64().unwrap() - 1.0).unwrap();
+    wait_for(10, &|| !sent(ID, ENDED).is_empty());
+    // As the page's "replay" does.
+    seek(ID, 0.0).unwrap();
+    set(ID, Some(false), None, None, None, None).unwrap();
+    wait_for(10, &|| {
+        time() > 0.2 && time() < 5.0 && last()["paused"] == false
+    });
+    // A loop set while it plays.
+    let ends = sent(ID, ENDED).len();
+    set_loop(ID, LoopRange::Part { start_s: 1.0, end_s: 3.0 }).unwrap();
+    wait_for(10, &|| time() > 2.5);
+    wait_for(10, &|| (0.9..2.0).contains(&time()));
+    assert_eq!(sent(ID, ENDED).len(), ends);
+    assert!(set_loop(ID, LoopRange::Part { start_s: 3.0, end_s: 1.0 }).is_err());
+    lock(&LOOPS).remove(&ID);
+    assert!(sent(ID, FAILED).is_empty());
+
+    stop_player(ID).unwrap();
+    lock(&PLAYERS).clear_window(0);
+    core.shutdown();
 }

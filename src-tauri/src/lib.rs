@@ -505,6 +505,7 @@ pub fn run() {
             native_player::commands::native_player_seek_wall,
             native_player::commands::native_player_go_live,
             native_player::commands::native_player_set_recording,
+            native_player::commands::native_player_heard,
             kick::kick_request,
             shazam::recognize_song,
             kick::playlist::fetch_master_playlist,

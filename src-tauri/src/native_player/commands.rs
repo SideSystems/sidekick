@@ -144,6 +144,17 @@ pub fn native_player_set_recording(window: WebviewWindow, player: u32, url: Opti
     imp::set_recording(own(window.label(), player)?, url)
 }
 
+/// The last `seconds` of sound `player` played, for song recognition: raw 16 kHz mono 16-bit little-endian samples, before
+/// volume and mute. Fewer when it has not played that long.
+#[tauri::command]
+pub async fn native_player_heard(window: WebviewWindow, player: u32, seconds: f64) -> Result<tauri::ipc::Response, String> {
+    let player = own(window.label(), player)?;
+    let pcm = tauri::async_runtime::spawn_blocking(move || imp::heard(player, seconds))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(pcm))
+}
+
 #[cfg(not(target_os = "linux"))]
 mod other {
     use super::{CssRect, Fit, LoopRange};
@@ -217,6 +228,9 @@ mod other {
         Err(LINUX_ONLY.into())
     }
     pub fn set_recording(_player: PlayerId, _url: Option<String>) -> Result<(), String> {
+        Err(LINUX_ONLY.into())
+    }
+    pub fn heard(_player: PlayerId, _seconds: f64) -> Result<Vec<u8>, String> {
         Err(LINUX_ONLY.into())
     }
 }

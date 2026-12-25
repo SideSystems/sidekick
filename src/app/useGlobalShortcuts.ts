@@ -10,6 +10,7 @@ import { slugOf } from "@/lib/slug";
 import { toggleBigPicture } from "@/features/bigpicture/bigPicture";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import type { ChannelMe } from "@/kick/unofficial/kickEmotes";
+import { toggleSidePanel } from "./side/sideMotion";
 import { stepUiScale } from "./appearance";
 import { closeTab, cycleTab, newTab, useTabs } from "@/features/tabs/tabs";
 import { comboOf, hotkeyPressed, typesText, type HotkeyId } from "./hotkeys";
@@ -75,11 +76,8 @@ export function useGlobalShortcuts(onStreamPage: boolean): void {
         return input !== null;
       }
       case "sidebar":
-        updateSettings(
-          useSettings.getState().theme === "sidekick"
-            ? { sidePanelOpen: !useSettings.getState().sidePanelOpen }
-            : { sidebarExpanded: !useSettings.getState().sidebarExpanded },
-        );
+        if (useSettings.getState().theme === "sidekick") toggleSidePanel();
+        else updateSettings({ sidebarExpanded: !useSettings.getState().sidebarExpanded });
         return true;
       case "immersive":
         void setImmersive(!useUi.getState().immersive);

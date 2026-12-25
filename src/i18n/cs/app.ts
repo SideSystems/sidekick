@@ -7,6 +7,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Collapse the sidebar": "Sbalit postranní panel",
   Day: "Den",
   Details: "Podrobnosti",
+  "Click to collapse the sidebar": "Kliknutím panel sbalíš",
+  "Click to expand the sidebar": "Kliknutím panel rozbalíš",
   "Expand the sidebar": "Rozbalit postranní panel",
   FAV: "OBL",
   "Follow sync is off — the kick.com session expired.": "Synchronizace sledovaných je vypnutá, relace kick.com vypršela.",

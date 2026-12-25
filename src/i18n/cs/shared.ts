@@ -266,6 +266,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Sharp emotes": "Ostré emoty",
   Show: "Zobrazit",
   "Show all": "Zobrazit vše",
+  "Show less": "Zobrazit méně",
+  "Show more": "Zobrazit další",
   "Show deleted messages": "Zobrazit smazané zprávy",
   "Show stream latency above chat": "Zobrazit latenci streamu nad chatem",
   SideChat: "SideChat",

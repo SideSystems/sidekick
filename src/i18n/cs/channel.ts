@@ -28,7 +28,6 @@ export const texts: Readonly<Record<string, string>> = {
   "Open {streamerName}": "Otevřít {streamerName}",
   "More clips": "Další klipy",
   "More clips from {name}": "Další klipy od {name}",
-  "Show more": "Zobrazit další",
   original: "originál",
   "Recently streamed categories": "Naposledy streamované kategorie",
   "Saved in this app. Sign in with Kick to follow on your account.":

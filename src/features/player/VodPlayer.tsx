@@ -209,15 +209,32 @@ export function VodPlayer({
   };
   const choose = (value: QualityPreference) => view.current?.setPreference(value);
 
+  const stepVolume = (direction: 1 | -1) => {
+    const next = steppedVolume(muted ? 0 : volume, direction);
+    setSound(next, next === 0);
+    setOsd({ id: ++osdId.current, kind: "volume", volume: next, muted: next === 0 });
+  };
+
+  /**
+   * The keys work with the pointer over the video (a click to focus it would pause it), also after a button beside it was used. Fields,
+   * menus and dialogs keep them, and so does Big Picture, where the focus is what the user moves.
+   */
+  const takeKeys = () => {
+    const active = document.activeElement;
+    if (!container || container.contains(active)) return;
+    if (active && active !== document.body) {
+      if (bigPicture || active.closest("input, textarea, select, iframe, [contenteditable], [role=dialog], [role=menu]")) return;
+    }
+    container.focus({ preventScroll: true });
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (playerVerticalNav(event, container)) return;
     // Big Picture: Ctrl + arrows is volume (up, down) and time (left, right) wherever the focus is in the player.
     if (bigPicture && media && !event.defaultPrevented && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
-        const next = steppedVolume(muted ? 0 : volume, event.key === "ArrowUp" ? 1 : -1);
-        setSound(next, next === 0);
-        setOsd({ id: ++osdId.current, kind: "volume", volume: next, muted: next === 0 });
+        stepVolume(event.key === "ArrowUp" ? 1 : -1);
         revealControls();
         return;
       }
@@ -230,6 +247,16 @@ export function VodPlayer({
         revealControls();
         return;
       }
+    }
+    const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
+    // Volume also from a focused button, as in the live player; the sliders take their arrows first, and in an open menu they do nothing.
+    if (media && !bigPicture && plain && !event.defaultPrevented && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      const target = event.target as Element;
+      if (!event.currentTarget.contains(target) || target.closest("[data-player-popout]")) return;
+      event.preventDefault();
+      stepVolume(event.key === "ArrowUp" ? 1 : -1);
+      revealControls();
+      return;
     }
     if (!media || event.target !== event.currentTarget) return;
     const hotkey = hotkeyPressed(event);
@@ -274,6 +301,7 @@ export function VodPlayer({
           : undefined
       }
       onBlur={bigPicture ? () => setFocusOnControls(false) : undefined}
+      onMouseEnter={takeKeys}
       onMouseMove={revealControls}
       onMouseLeave={hideControls}
       className={cn("relative size-full overflow-hidden bg-black outline-none", !showControls && "cursor-none")}

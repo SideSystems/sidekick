@@ -249,6 +249,11 @@ export class MpvEngine implements PlaybackEngine, HeardPlayer {
     this.send("set_audio", { audio: shape });
   }
 
+  get staysPaused(): boolean {
+    // Until mpv first says something, only what the open will do is known.
+    return this.snapshot === INITIAL_SNAPSHOT ? this.pauseOnOpen : this.snapshot.paused;
+  }
+
   async lastSeconds(seconds: number): Promise<Uint8Array> {
     return new Uint8Array(await this.handle.send<ArrayBuffer>("heard", { seconds }));
   }

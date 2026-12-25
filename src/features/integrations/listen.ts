@@ -15,6 +15,8 @@ const BETWEEN_REQUESTS_MS = 6_000;
 /** Less than this is not worth a request: the player has just started, or gone elsewhere. */
 const MIN_SECONDS = 4;
 const RETRY_MS = 1_000;
+/** No more than `REQUESTS` within this long, also over several listenings: Shazam would refuse for a minute. */
+const REQUESTS_WINDOW_MS = 12_000;
 const SAMPLE_RATE = 16_000;
 /** Quieter than this the clip is silence (muted player, or nothing playing). */
 const SILENCE = 0.002;
@@ -117,10 +119,21 @@ async function* recordedClips(video: HTMLVideoElement, orCancelled: OrCancelled)
   }
 }
 
+/** When the last requests were sent (ms), oldest first. */
+let requestTimes: number[] = [];
+
+/** Until another request may be sent. */
+async function requestAllowed(orCancelled: OrCancelled): Promise<void> {
+  const oldest = requestTimes.length < REQUESTS ? undefined : requestTimes[0];
+  const left = oldest === undefined ? 0 : oldest + REQUESTS_WINDOW_MS - Date.now();
+  if (left > 0) await wait(left, orCancelled);
+}
+
 /** What a player has just played: the last seconds, a while later again. */
 async function* heardClips(player: HeardPlayer, orCancelled: OrCancelled): AsyncGenerator<Uint8Array> {
   for (let request = 0; request < REQUESTS; request++) {
     if (request > 0) await wait(BETWEEN_REQUESTS_MS, orCancelled);
+    await requestAllowed(orCancelled);
     yield await enoughHeard(player, orCancelled);
   }
 }
@@ -146,7 +159,8 @@ const secondsOf = (pcm: Uint8Array) => pcm.length / 2 / SAMPLE_RATE;
  * know. Null when it never does.
  */
 export async function listenForSong(signal: AbortSignal, source: SongSource): Promise<RecognizedSong | null> {
-  if (source.paused) throw new ListenError(t("Play it first."));
+  const isPaused = "lastSeconds" in source ? source.staysPaused : source.paused;
+  if (isPaused) throw new ListenError(t("Play it first."));
   logInfo(`shazam: listening, up to ${LISTEN_SECONDS} s`);
   const cancelled = new Promise<never>((_, reject) =>
     signal.addEventListener("abort", () => reject(new ListenError("Cancelled.")), { once: true }),
@@ -161,6 +175,7 @@ export async function listenForSong(signal: AbortSignal, source: SongSource): Pr
       logToFile("warn", "shazam: the recording is silent, nothing sent");
       throw new ListenError(t("Heard nothing: is it muted?"));
     }
+    requestTimes = [...requestTimes, Date.now()].slice(-REQUESTS);
     const song = await orCancelled(recognizeSong(pcm)).catch((error: unknown) => {
       if (error instanceof KickError && error.status === 429)
         throw new ListenError(t("Shazam says too many requests. Wait a minute and try again."));

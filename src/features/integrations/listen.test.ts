@@ -12,7 +12,9 @@ const recognize = vi.mocked(recognizeSong);
 
 let abort: AbortController;
 const lastSeconds = vi.fn<(seconds: number) => Promise<Uint8Array>>();
-const player = { paused: false, lastSeconds };
+const player = { staysPaused: false, lastSeconds };
+/** Each test starts long after the last one's requests. */
+let clock = Date.now();
 /** The outcome, held so that a rejection during the timers is not an unhandled one. */
 const listen = (source = player) =>
   listenForSong(abort.signal, source).then(
@@ -22,6 +24,7 @@ const listen = (source = player) =>
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime((clock += 60_000));
   abort = new AbortController();
   lastSeconds.mockReset().mockImplementation(async () => loud(12));
   recognize.mockReset().mockResolvedValue(null);
@@ -99,8 +102,20 @@ describe("listening to a player that knows what it played", () => {
   });
 
   it("does not listen to a paused player", async () => {
-    expect(await listen({ paused: true, lastSeconds })).toEqual({ error: new ListenError("Play it first.") });
+    expect(await listen({ staysPaused: true, lastSeconds })).toEqual({ error: new ListenError("Play it first.") });
     expect(lastSeconds).not.toHaveBeenCalled();
+  });
+
+  it("holds back a fourth request within 12 s, however often it is started again", async () => {
+    recognize.mockResolvedValue(song);
+    for (let i = 0; i < 3; i++) await listen();
+    await vi.advanceTimersByTimeAsync(2_000);
+    const outcome = listen();
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(recognize).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(outcome).resolves.toEqual({ found: song });
+    expect(recognize).toHaveBeenCalledTimes(4);
   });
 
   it("explains too many requests", async () => {

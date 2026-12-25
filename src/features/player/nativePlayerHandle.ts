@@ -50,7 +50,8 @@ export interface NativeEvents {
 
 /** A player that can say what it just played. */
 export interface HeardPlayer {
-  readonly paused: boolean;
+  /** Paused by choice. A player that is still opening is not, though nothing plays yet. */
+  readonly staysPaused: boolean;
   /** Up to the last `seconds` of its sound, before volume and mute: 16 kHz mono 16-bit little-endian samples. */
   lastSeconds(seconds: number): Promise<Uint8Array>;
 }

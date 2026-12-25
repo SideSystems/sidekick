@@ -257,6 +257,21 @@ describe("MpvEngine being listened to", () => {
   });
 });
 
+describe("MpvEngine.staysPaused", () => {
+  it("is not paused while it opens, unless it was asked to stay so", async () => {
+    const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
+    expect(engine.staysPaused).toBe(false);
+    expect(new MpvEngine(handlers(), { preference: "auto", lowLatency: true, autoplay: false }).staysPaused).toBe(true);
+    // Only the engine made last is told of states here.
+    const listening = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });
+    await new Promise((resolve) => setTimeout(resolve));
+    emit(listening, "native-player://state", state({ paused: true }));
+    expect(listening.staysPaused).toBe(true);
+    emit(listening, "native-player://state", state());
+    expect(listening.staysPaused).toBe(false);
+  });
+});
+
 describe("pictureHole", () => {
   it("shows mpv's picture at its level, but none while it is hidden", () => {
     const engine = new MpvEngine(handlers(), { preference: "auto", lowLatency: true });

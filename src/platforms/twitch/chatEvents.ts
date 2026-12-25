@@ -15,6 +15,32 @@ export function emoteUrl(id: string): string {
   return `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`;
 }
 
+/** Twitch's classic smileys by emote id. */
+const SMILEYS: ReadonlyArray<[id: string, word: RegExp]> = [
+  ["1", /^:-?\)$/],
+  ["2", /^:-?\($/],
+  ["3", /^:-?D$/],
+  ["4", /^>\($/],
+  ["5", /^:-?[zZ|]$/],
+  ["6", /^[oO][_.][oO]$/],
+  ["7", /^B-?\)$/],
+  ["8", /^:-?[oO]$/],
+  ["9", /^<3$/],
+  ["10", /^:-?[\\/]$/],
+  ["11", /^;-?\)$/],
+  ["12", /^:-?[pP]$/],
+  ["13", /^;-?[pP]$/],
+  ["14", /^R-?\)$/],
+];
+
+/** The smileys in a text we send: Twitch marks them for everyone else, but does not send our own message back. */
+export function smileysOf(text: string): Array<{ id: string; name: string }> {
+  return text.split(/\s+/).flatMap((name) => {
+    const id = SMILEYS.find(([, word]) => word.test(name))?.[0];
+    return id ? [{ id, name }] : [];
+  });
+}
+
 /** Text with Twitch's emotes (by word) as emote parts. Other emotes (7TV, BTTV, FFZ) are words the chat's catalog draws. */
 export function partsOf(text: string, emotes: ReadonlyArray<{ id: string; name: string }>): MessagePart[] {
   if (emotes.length === 0) return text ? [{ type: "text", text }] : [];

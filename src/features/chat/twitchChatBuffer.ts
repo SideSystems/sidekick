@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { ChatBadge, ChatMessage } from "@/kick/types";
 import { parseChannelKey } from "@/lib/channelKey";
 import { TwitchChatClient } from "@/platforms/twitch/chatClient";
-import { partsOf, toChatEvents, type EventContext } from "@/platforms/twitch/chatEvents";
+import { partsOf, smileysOf, toChatEvents, type EventContext } from "@/platforms/twitch/chatEvents";
 import type { Badge } from "@/platforms/twitch/emotes";
 import { parseIrc } from "@/platforms/twitch/irc";
 import { useTwitchSession } from "@/platforms/twitch/session";
@@ -119,7 +119,7 @@ export async function sendTwitchMessage(
           roles: [],
           badges: self.badges.flatMap((b) => chat.badge(b) ?? []),
         },
-        parts: partsOf(text.trim(), []),
+        parts: partsOf(text.trim(), smileysOf(text)),
         replyTo,
         deleted: false,
       },

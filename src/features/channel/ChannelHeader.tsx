@@ -254,11 +254,14 @@ function DropsChip({ slug, categoryId }: { slug: string; categoryId: number }) {
       c.category?.id === categoryId &&
       (c.channels.length === 0 || c.channels.some((ch) => ch.slug.toLowerCase() === slug)),
   );
-  if (!campaign) return null;
+  return campaign ? <DropsLink href="/drops" name={campaign.name} /> : null;
+}
+
+export function DropsLink({ href, name }: { href: string; name: string }) {
   return (
     <Link
-      href="/drops"
-      title={`Drops: ${campaign.name}`}
+      href={href}
+      title={`Drops: ${name}`}
       className="inline-flex items-center gap-1 rounded-full bg-amber/15 px-2 py-0.5 text-2xs font-semibold text-amber transition-colors hover:bg-amber/25"
     >
       <Gift className="size-3" />

@@ -238,7 +238,7 @@ function Frame() {
                     <Route path="/events/:slug">{(params) => <EventPage key={params.slug} slug={params.slug} />}</Route>
                     <Route path="/partners" component={PartnersPage} />
                     <Route path="/partners/all" component={AllPartnersPage} />
-                    <Route path="/drops" component={DropsPage} />
+                    <Route path="/drops/:platform?" component={DropsPage} />
                     <Route path="/subscriptions" component={SubscriptionsPage} />
                     <Route path="/collectibles" component={CollectiblesPage} />
                     <Route path="/wrapped" component={WrappedPage} />

@@ -53,7 +53,7 @@ function assetUrl(value: string | null | undefined): string | null {
   return value.startsWith("https://") ? kickImage(value) : kickImage(ASSET_BASE + value.replace(/^\/+/, ""));
 }
 
-function safeUrl(value: string | null | undefined): string | null {
+export function safeUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     return new URL(value).protocol === "https:" ? value : null;
@@ -204,10 +204,10 @@ export function parseDropCampaigns(raw: unknown): DropCampaign[] {
  * Merges per-user `/api/v1/drops/progress` entries into the public `/api/v1/drops/campaigns` list so active campaigns
  * show live progress bars and Claim buttons while keeping full campaign metadata (channels, category, connect link).
  */
-export function mergeCampaignProgress(
-  campaigns: readonly DropCampaign[],
+export function mergeCampaignProgress<C extends DropCampaign>(
+  campaigns: readonly C[],
   progressList: readonly DropCampaign[] | undefined,
-): DropCampaign[] {
+): C[] {
   if (!progressList || progressList.length === 0) return [...campaigns];
   const byId = new Map(progressList.map((c) => [c.id, c]));
   return campaigns.map((campaign) => {

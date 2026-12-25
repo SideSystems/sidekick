@@ -1,10 +1,11 @@
 import { openExternal } from "@/lib/open";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { AmbientGlow } from "@/features/player/AmbientGlow";
 import { PlayerSlot, TheaterWindowControls } from "./ChannelPage";
 import { useEffect } from "react";
-import { ExternalLink, Heart, HeartOff, PanelRightOpen } from "lucide-react";
+import { ExternalLink, Gift, Heart, HeartOff, PanelRightOpen } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { ErrorScene } from "@/components/ErrorScene";
 import { LivePill, Uptime } from "@/components/LiveSignal";
@@ -23,6 +24,11 @@ import { useChatPopout } from "@/features/chat/chatPopout";
 import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
+import { getTwitchChannelDrops } from "@/platforms/twitch/drops";
+import { useTwitchWindow, watchOnTwitch } from "@/platforms/twitch/web";
+import { isActiveCampaign } from "@/kick/unofficial/drops";
+import { duckLiveAudio } from "@/features/player/playbackStats";
+import { DropsLink } from "./ChannelHeader";
 import { CHAT_BELOW_PAGE, useChatBelow, useChatResize } from "./chatResize";
 import { ChannelMedia } from "./ChannelMedia";
 import { OfflineHero } from "./OfflineChannel";
@@ -48,6 +54,10 @@ export function TwitchChannelPage({ login }: { login: string }) {
   // As on a Kick channel: an offline channel shows its page, not an empty theatre.
   const theater = useUi((s) => s.theater || s.immersive || s.bigPicture) && !offline;
   usePlayerDropToMulti(key);
+
+  // The Twitch window plays this channel with sound, so the player here is silent meanwhile. Other channels are not.
+  const inTwitchWindow = useTwitchWindow((s) => s.watching === name);
+  useEffect(() => (inTwitchWindow ? duckLiveAudio() : undefined), [inTwitchWindow]);
 
   useEffect(() => {
     if (identity) recordWatch(identity);
@@ -150,6 +160,22 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
   const follows = useAllFollows();
   const following = follows.some((f) => followKeyOf(f) === key);
   const synced = following && isSyncedTwitchFollow(key);
+  const drops = useQuery({
+    queryKey: ["twitch-drops", "channel", login],
+    queryFn: () => getTwitchChannelDrops(login),
+    enabled: stream !== null,
+    staleTime: 5 * 60_000,
+  }).data;
+  const campaign = stream ? drops?.find((c) => isActiveCampaign(c)) : undefined;
+  const collecting = useTwitchWindow((s) => s.watching === login);
+  const [failed, setFailed] = useState(false);
+  const queryClient = useQueryClient();
+  const collect = () => {
+    setFailed(false);
+    void watchOnTwitch(login)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["twitch-drops", "inventory"] }))
+      .catch(() => setFailed(true));
+  };
   return (
     <div className="flex shrink-0 items-center gap-4 px-1 motion-safe:animate-[page-in_150ms_var(--ease-out-quick)]">
       <span className="relative shrink-0">
@@ -177,9 +203,9 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
             {stream.title}
           </p>
         )}
-        {stream?.category && (
+        {(stream?.category || campaign) && (
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {stream.category.slug ? (
+            {!stream?.category ? null : stream.category.slug ? (
               <Link
                 href={`/category/${stream.category.slug}`}
                 className="rounded-md bg-raised px-2 py-0.5 text-2xs font-semibold text-mist transition-colors hover:text-paper"
@@ -189,11 +215,28 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
             ) : (
               <span className="rounded-md bg-raised px-2 py-0.5 text-2xs font-semibold text-mist">{stream.category.name}</span>
             )}
+            {campaign && <DropsLink href="/drops/twitch" name={campaign.name} />}
+            {failed && (
+              <span className="text-2xs text-alert" role="alert">
+                {t("Couldn't open Twitch.")}
+              </span>
+            )}
           </span>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
         <div className="flex items-center gap-2">
+          {campaign && (
+            <button
+              type="button"
+              onClick={collect}
+              title={t("Drops need Twitch's own player: opens this stream on twitch.tv, where you sign in")}
+              className={cn(ACTION, collecting ? KEY_ON : KEY_GHOST, "px-3")}
+            >
+              <Gift className="size-4" />
+              {collecting ? t("Open in the Twitch window") : t("Watch for drops")}
+            </button>
+          )}
           {synced ? (
             <span title={t("Followed on Twitch")} className={cn(ACTION, KEY_ON, "w-9 justify-center")}>
               <Heart className="size-4 fill-signal text-signal" />

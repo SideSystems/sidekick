@@ -5,6 +5,25 @@ export const texts: Readonly<Record<string, string>> = {
   "Added to your collection": "Přidáno do tvé sbírky",
   alpha: "alpha",
   "Any channel in this category": "Jakýkoli kanál v této kategorii",
+  "Find in drops": "Hledat v dropech",
+  "No drops match your search.": "Hledání neodpovídají žádné dropy.",
+  Games: "Hry",
+  "In progress": "Rozdělané",
+  "Streamers' own campaigns": "Vlastní kampaně streamerů",
+  "Show live channels": "Zobrazit živé kanály",
+  "{count} campaigns": "{count} kampaň|{count} kampaně|{count} kampaní",
+  "Campaign details": "Podrobnosti kampaně",
+  "Open Twitch inventory": "Otevřít inventář Twitche",
+  "Sign in to twitch.tv to see your drops": "Přihlas se na twitch.tv, abys viděl své dropy",
+  "Being signed in to Twitch in SideKick isn't enough for drops. Twitch opens in its own window: sign in there too, then close it.":
+    "Přihlášení k Twitchi v SideKicku na dropy nestačí. Twitch se otevře ve vlastním okně: přihlas se i tam a pak ho zavři.",
+  "Twitch shows your drops only on its own site": "Twitch ukazuje tvoje dropy jen na svém webu",
+  "Watch streams in a campaign to earn rewards. Twitch doesn't count watching in SideKick's own player.":
+    "Sleduj streamy v kampani a získej odměny. Sledování v přehrávači SideKicku Twitch nepočítá.",
+  "Watch for drops": "Sbírat dropy",
+  "Open in the Twitch window": "Hraje v okně Twitche",
+  "Drops need Twitch's own player: opens this stream on twitch.tv, where you sign in":
+    "Dropy potřebují přehrávač Twitche: otevře tento stream na twitch.tv, kde se přihlásíš",
   "Campaign details on kick.com": "Podrobnosti kampaně na kick.com",
   Canceled: "Zrušeno",
   "Claimed — but Kick didn't say what you got. It's in your collection.":

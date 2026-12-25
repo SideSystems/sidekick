@@ -19,7 +19,7 @@ import {
 import { ChannelBubble, dropChannel, dropTargetAt, useChannelDrag, type DraggedChannel } from "@/features/multistream/channelDrag";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { EyeOff, Gamepad2, House, LayoutGrid, Link as LinkIcon, PanelLeftClose, PanelLeftOpen, Ticket } from "lucide-react";
+import { ChevronUp, EyeOff, Gamepad2, House, LayoutGrid, Link as LinkIcon, PanelLeftClose, PanelLeftOpen, Ticket } from "lucide-react";
 import { SideKickLogo } from "@/components/SideKickLogo";
 import { useSession } from "@/features/auth/session";
 import { AccountMenu } from "./AccountMenu";
@@ -160,12 +160,12 @@ export function Rail() {
 
       <div
         className={cn(
-          "flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-3 py-1 [scrollbar-width:none] [@media(max-height:820px)]:gap-2",
+          "min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-1 [scrollbar-width:none]",
           // On the brush stroke the list runs out into the ink, with no line across its ragged edge.
           inked && "[mask-image:linear-gradient(#000_calc(100%-40px),transparent)] pb-10",
         )}
       >
-        <RailChannels rail={rail} expanded={expanded} navRef={navRef} />
+        <RailChannels rail={rail} expanded={expanded} navRef={navRef} className="gap-3 [@media(max-height:820px)]:gap-2" />
       </div>
 
       <div
@@ -208,6 +208,10 @@ export function Rail() {
   );
 }
 
+/** How many offline channels the sidebar lists at first (favorites come first), and how many more each "Show more" adds. */
+const OFFLINE_FIRST = 10;
+const OFFLINE_MORE = 10;
+
 /** The followed channels as the sidebar lists them: split into favorites, live and offline, for the picked platform. */
 export function useRailChannels(expanded: boolean) {
   const [location] = useLocation();
@@ -224,6 +228,7 @@ export function useRailChannels(expanded: boolean) {
   const { snapshot } = useLiveFollows();
   const { favorites, live, offline } = railSections(follows, snapshot.streams, favoriteSlugs);
   const liveCount = favorites.length + live.length;
+  const [offlineShown, setOfflineShown] = useState(OFFLINE_FIRST);
 
   const isOpen = (follow: (typeof follows)[number]) => location.split("/").slice(0, 3).join("/") === channelHref(keyOf(follow));
   const channelProps = (follow: (typeof follows)[number], stream: (typeof favorites)[number]["stream"] | null) => ({
@@ -269,13 +274,16 @@ export function useRailChannels(expanded: boolean) {
   });
   const favoriteItems = favorites.map(({ follow, stream }) => item(follow, stream));
   const liveItems = live.map(({ follow, stream }) => item(follow, stream));
-  const offlineItems = offline.map((follow) => item(follow, null, true));
+  const offlineItems = offline.slice(0, offlineShown).map((follow) => item(follow, null, true));
 
   return {
     favoriteSlugs,
     favoriteItems,
     liveItems,
     offlineItems,
+    offlineLeft: offline.length - offlineItems.length,
+    showMoreOffline: () => setOfflineShown(offlineShown + OFFLINE_MORE),
+    showLessOffline: () => setOfflineShown(OFFLINE_FIRST),
     liveCount,
     showPlatformFilter,
     activePlatform,
@@ -293,12 +301,14 @@ export function RailChannels({
   expanded,
   navRef,
   words = false,
+  className,
 }: {
   rail: RailList;
   expanded: boolean;
   navRef: React.RefObject<HTMLElement | null>;
   /** Headings as words with a count instead of small capitals; narrow, a line of the same height, so no channel moves (src/app/side). */
   words?: boolean;
+  className?: string;
 }) {
   const { favoriteSlugs, favoriteItems, liveItems, offlineItems, liveCount, activePlatform, allFollows, visibleFollows, follows } = rail;
   const heading = (label: string, count: number) => (
@@ -312,7 +322,7 @@ export function RailChannels({
     </span>
   );
   return (
-    <RailDnd navRef={navRef} items={[...favoriteItems, ...liveItems, ...offlineItems]} allFavorites={favoriteSlugs}>
+    <RailDnd navRef={navRef} items={[...favoriteItems, ...liveItems, ...offlineItems]} allFavorites={favoriteSlugs} className={className}>
       {favoriteItems.length > 0 && (
         <section aria-label={t("Favorites")} className="flex flex-col gap-1.5 [@media(max-height:820px)]:gap-1">
           {words ? (
@@ -356,6 +366,15 @@ export function RailChannels({
           {offlineItems.map((item) => (
             <DraggableChannel key={item.id} item={item} />
           ))}
+          {(rail.offlineLeft > 0 || offlineItems.length > OFFLINE_FIRST) && (
+            <li>
+              <MoreButton
+                expanded={expanded}
+                left={rail.offlineLeft}
+                onClick={rail.offlineLeft > 0 ? rail.showMoreOffline : rail.showLessOffline}
+              />
+            </li>
+          )}
         </ul>
       )}
       {follows.length === 0 && visibleFollows.length > 0 && expanded && (
@@ -371,6 +390,26 @@ export function RailChannels({
         </div>
       )}
     </RailDnd>
+  );
+}
+
+/** Under the offline channels: lists more of them (`left` are not listed yet), or only the first ones again. */
+function MoreButton({ expanded, left, onClick }: { expanded: boolean; left: number; onClick(): void }) {
+  const label = left > 0 ? t("Show more") : t("Show less");
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={expanded ? undefined : label}
+      data-tip-side="right"
+      className={cn(
+        "flex h-8 items-center justify-center rounded-lg text-xs font-medium whitespace-nowrap text-fog tabular transition-colors duration-150 hover:bg-hover hover:text-paper",
+        expanded ? "w-full" : "w-10",
+      )}
+    >
+      {expanded ? label : left > 0 ? `+${Math.min(left, OFFLINE_MORE)}` : <ChevronUp className="size-4" />}
+    </button>
   );
 }
 
@@ -428,13 +467,23 @@ export function SidebarPlatformFilter({ value, expanded, inked }: { value: Sideb
   }
 
   const options: Array<{ id: SidebarPlatform; label: string; icon?: ReactNode }> = [
-    { id: "all", label: t("Both") },
+    {
+      id: "all",
+      label: t("Both"),
+      // Only where the words do not fit.
+      icon: (
+        <span className="hidden items-center gap-1 @max-[13rem]/filter:flex">
+          <KickMark className="h-[10px] w-auto fill-current" />
+          <SocialIcon platform="twitch" className="size-[11px]" />
+        </span>
+      ),
+    },
     { id: "kick", label: "Kick", icon: <KickMark className="h-[10px] w-auto fill-current" /> },
     { id: "twitch", label: "Twitch", icon: <SocialIcon platform="twitch" className="size-[11px]" /> },
   ];
 
   return (
-    <div className="flex flex-col gap-2 px-3 pb-1.5 [@media(max-height:820px)]:gap-1 [@media(max-height:820px)]:pb-1">
+    <div className="@container/filter flex flex-col gap-2 px-3 pb-1.5 [@media(max-height:820px)]:gap-1 [@media(max-height:820px)]:pb-1">
       {!inked && <div aria-hidden className="h-px w-full bg-white/[0.05]" />}
       <div
         role="group"
@@ -449,6 +498,8 @@ export function SidebarPlatformFilter({ value, expanded, inked }: { value: Sideb
               type="button"
               onClick={() => select(opt.id)}
               aria-pressed={active}
+              aria-label={opt.label}
+              title={opt.label}
               className={cn(
                 "flex h-6 items-center justify-center gap-1.5 rounded-md text-[0.6875rem] font-semibold transition-colors duration-150",
                 active
@@ -459,7 +510,7 @@ export function SidebarPlatformFilter({ value, expanded, inked }: { value: Sideb
               )}
             >
               {opt.icon}
-              {opt.label}
+              <span className="@max-[13rem]/filter:hidden">{opt.label}</span>
             </button>
           );
         })}
@@ -486,11 +537,13 @@ function RailDnd({
   navRef,
   items,
   allFavorites,
+  className,
   children,
 }: {
   navRef: React.RefObject<HTMLElement | null>;
   items: RailItem[];
   allFavorites: readonly string[];
+  className?: string;
   children: ReactNode;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -561,7 +614,11 @@ function RailDnd({
       onDragEnd={onDragEnd}
       onDragCancel={finish}
     >
-      <div className="contents" onClickCapture={(e) => justDragged.current && (e.preventDefault(), e.stopPropagation())}>
+      {/* A box of its own, not "contents": the smooth scrolling measures it to learn that the list has grown (smoothScroll.ts). */}
+      <div
+        className={cn("flex flex-col", className)}
+        onClickCapture={(e) => justDragged.current && (e.preventDefault(), e.stopPropagation())}
+      >
         {children}
       </div>
       {/* On the body: the sidebar clips what overflows it, and the channel has to be seen over the whole window. */}
@@ -807,8 +864,9 @@ function RailChannel({
         data-tip-preview={viewers !== null && thumbnail ? slug : undefined}
         draggable={false}
         className={cn(
-          "group/link relative isolate flex items-center gap-3 rounded-lg transition-[transform,translate,scale,opacity,background-color] duration-150 ease-out-quick",
-          expanded ? "w-full pr-3" : "w-10 hover:scale-[1.06]",
+          // As wide as the sidebar also when narrow (40px then): folding, the names fade where they are and the numbers do not jump.
+          "group/link relative isolate flex w-full items-center gap-3 rounded-lg transition-[transform,translate,scale,opacity,background-color] duration-150 ease-out-quick",
+          expanded ? "pr-3" : "hover:scale-[1.06]",
           sortable?.grab && "cursor-grab active:cursor-grabbing",
           lifted && "cursor-grabbing",
           dimmed && !active && "opacity-45 hover:opacity-100",

@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { useSettings } from "@/features/settings/settings";
+import { SIDE_PANEL_WIDTH_RANGE, useSettings } from "@/features/settings/settings";
 
 /** Whether the app wears the SIDEKICK theme, which has its own window: everything along the top, the channels on the left. */
 export function useSideTheme(): boolean {
@@ -11,9 +11,15 @@ export function sidePanelRoomy(location: string): boolean {
   return location !== "/multi" && !/^\/[ct]\//.test(location);
 }
 
-/** The panel's width in px. */
-export function sidePanelWidth(open: boolean, viewportWidth: number): number {
-  return open ? Math.round(Math.min(336, Math.max(264, viewportWidth * 0.26))) : 64;
+/** The most of the window's width a chosen width takes: one chosen in a big window must not crowd out the page in a small one. */
+const MAX_WIDTH_VW = 0.36;
+
+/** The panel's width in px; `chosen` is the one the user dragged it to. */
+export function sidePanelWidth(open: boolean, viewportWidth: number, chosen: number | null): number {
+  if (!open) return 64;
+  if (chosen === null) return Math.round(Math.min(336, Math.max(264, viewportWidth * 0.26)));
+  const { min, max } = SIDE_PANEL_WIDTH_RANGE;
+  return Math.round(Math.max(min, Math.min(chosen, max, viewportWidth * MAX_WIDTH_VW)));
 }
 
 /** Tells index.css whose channel is open, for the window's colour: Kick's or Twitch's. */

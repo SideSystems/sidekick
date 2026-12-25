@@ -78,7 +78,8 @@ export function TooltipLayer() {
     };
 
     const onOver = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
+      // Nor during a drag: what is dragged moves away from under its tip.
+      if (event.pointerType === "touch" || event.buttons !== 0) return;
       // Convert any hovered element (or ancestor) carrying a native `title` before the browser shows its native tooltip.
       let node = event.target as Element | null;
       let el: Element | null = null;
@@ -97,7 +98,7 @@ export function TooltipLayer() {
       current = el;
       setTip(null);
       if (warm) show(el);
-      else timer = setTimeout(() => current === el && show(el), SHOW_DELAY_MS);
+      else timer = setTimeout(() => current === el && el.matches(":hover") && show(el), SHOW_DELAY_MS);
     };
     const onOut = (event: PointerEvent) => {
       if (current && !(event.relatedTarget instanceof Node && current.contains(event.relatedTarget))) hide();

@@ -22,6 +22,8 @@ const SettingsSchema = z.object({
   sidebarExpanded: z.boolean(),
   /** The SIDEKICK theme's list of channels on the left shows names, not only pictures. */
   sidePanelOpen: z.boolean(),
+  /** That list's width in px with names; null until it is dragged: then the window's width decides. */
+  sidePanelWidth: z.number().min(200).max(480).nullable(),
   /** Which platform's channels appear in the sidebar list. */
   sidebarPlatform: z.enum(["all", "kick", "twitch"]),
   /** Channels (keys, see channelKey) left out of the sidebar, from its right-click menu. */
@@ -313,6 +315,7 @@ export const DEFAULT_MINI_PLAYER_LAYOUT: Settings["miniPlayerLayout"] = { corner
 
 export const CHAT_WIDTH_RANGE = { min: 280, max: 560 } as const;
 export const DEFAULT_CHAT_WIDTH = 340;
+export const SIDE_PANEL_WIDTH_RANGE = { min: 200, max: 480 } as const;
 export const CHAT_SHARE_RANGE = { min: 0.2, max: 0.8 } as const;
 
 const DEFAULT_SETTINGS: Settings = {
@@ -320,6 +323,7 @@ const DEFAULT_SETTINGS: Settings = {
   closeAction: "ask",
   sidebarExpanded: false,
   sidePanelOpen: true,
+  sidePanelWidth: null,
   sidebarPlatform: "all",
   hiddenChannels: [],
   bigPictureAtStart: false,

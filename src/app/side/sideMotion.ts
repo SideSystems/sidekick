@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import type { AroundNavHandler } from "wouter";
 import { shouldUseViewTransition, tileTransitionName } from "@/features/multistream/viewTransition";
-import { useSettings } from "@/features/settings/settings";
+import { updateSettings, useSettings } from "@/features/settings/settings";
 
 /** On a stream's picture (cards, the spotlight): the key of its channel. */
 export const SHOT_ATTR = "data-stream-shot";
@@ -141,3 +141,35 @@ export const sideNav: AroundNavHandler = (navigate, to, options) => {
   // A move cut short by the next one is no error.
   move.ready.then(moveOnGpu).catch(() => undefined);
 };
+
+/** As the sidebar of the other themes opens (Rail.tsx). */
+const FOLD_MS = 220;
+
+/**
+ * Folds the list of channels to its pictures, or opens it. The panel's width really changes and the page beside it follows, live: a
+ * view transition would fade between two pictures of the page, and Home would flicker. Pressed again on the way, it turns back from
+ * where it is. `alongside` is what else has to change in the same step.
+ */
+export function foldSidePanel(open: boolean, alongside?: () => void): void {
+  const panel = document.querySelector<HTMLElement>("[data-side-panel]");
+  const before = panel?.offsetWidth;
+  flushSync(() => {
+    updateSettings({ sidePanelOpen: open });
+    alongside?.();
+  });
+  if (!panel || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const animation of panel.getAnimations()) animation.cancel();
+  if (panel.offsetWidth === before) return;
+  // The first frame only: it ends at the panel's own width, also when that is being dragged.
+  panel.animate([{ width: `${before}px`, offset: 0 }], { duration: FOLD_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+}
+
+/** Once the panel stands still, also when it was turned back on the way. */
+export async function sidePanelSettled(): Promise<void> {
+  const moving = () => document.querySelector("[data-side-panel]")?.getAnimations()[0];
+  for (let fold = moving(); fold; fold = moving()) await fold.finished.catch(() => undefined);
+}
+
+export function toggleSidePanel(): void {
+  foldSidePanel(!useSettings.getState().sidePanelOpen);
+}

@@ -315,6 +315,7 @@ export const texts: Readonly<Record<string, string>> = {
   "to Lvl": "do úrovně",
   "Today you got": "Dnes jsi získal",
   "Top categories": "Nejlepší kategorie",
+  "Can't reach Twitch.": "Twitch neodpovídá.",
   "Try again": "Zkusit znovu",
   "Typing sound": "Zvuk psaní",
   Unban: "Odbanovat",

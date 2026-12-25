@@ -96,11 +96,13 @@ export async function startTwitchSignIn(): Promise<void> {
       // Asked once more after the window was closed: the code may have been confirmed just before.
       const last = closed;
       const user = await call<TwitchUser | null>("twitch_device_poll", { deviceCode: start.device_code });
+      // Cancelled meanwhile: the window may belong to a newer attempt.
+      if (mine !== attempt) return;
       if (user) {
         closeWindow();
         return signedIn(user);
       }
-      if (last && mine === attempt) return giveUp(mine);
+      if (last) return giveUp(mine);
     }
     if (mine === attempt) {
       closeWindow();

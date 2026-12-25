@@ -155,7 +155,10 @@ const STREAM_SCRIPT: &str = r#"(() => {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Collecting {
+    /// Twitch's player plays, or the page has asked for something else since.
     Collecting,
+    /// Twitch's player did not start; worth another try later.
+    Failed,
     /// Nobody is signed in to twitch.tv in the app's windows.
     SignedOut,
     /// Twitch plays nothing until the user has confirmed its content warning, whose lines these are.
@@ -215,19 +218,48 @@ async fn collect(app: &AppHandle, login: &str, confirmed: bool) -> AppResult<Col
         return signed_in.map(|_| Collecting::SignedOut);
     }
     window.navigate(player_url(login)).map_err(failed)?;
-    if let Some(warning) = unconfirmed_warning(&window, login, confirmed).await {
-        log::info!("twitch drops: content warning");
+    let page = player_state(&window, login, confirmed).await;
+    if !wanted(login) {
+        // Whoever asked for something else opens its own; after the main window closed, nobody does.
         close_collector(app).await;
-        return Ok(Collecting::Warning(warning));
+        return Ok(Collecting::Collecting);
     }
-    log::info!("twitch drops: collecting");
-    Ok(Collecting::Collecting)
+    match page {
+        Page::Plays => {
+            log::info!("twitch drops: collecting");
+            Ok(Collecting::Collecting)
+        }
+        Page::Warning(lines) => {
+            log::info!("twitch drops: content warning");
+            close_collector(app).await;
+            Ok(Collecting::Warning(lines))
+        }
+        Page::Silent => {
+            log::warn!("twitch drops: the player did not start");
+            close_collector(app).await;
+            Ok(Collecting::Failed)
+        }
+    }
 }
 
-/// Twitch's content warning when the player stands behind one the user has not confirmed; None as soon as it plays or the user goes
-/// elsewhere.
+/// Whether `login` is still the channel to collect for.
 #[cfg(not(target_os = "linux"))]
-async fn unconfirmed_warning(window: &WebviewWindow, login: &str, confirmed: bool) -> Option<Vec<String>> {
+fn wanted(login: &str) -> bool {
+    COLLECTED.lock().unwrap().as_deref() == Some(login)
+}
+
+#[cfg(not(target_os = "linux"))]
+enum Page {
+    Plays,
+    /// Twitch's content warning, which the user has not confirmed.
+    Warning(Vec<String>),
+    /// Neither within the time, or the user went elsewhere.
+    Silent,
+}
+
+/// Waits for the player to play or to stand behind Twitch's content warning, which it confirms if the user did.
+#[cfg(not(target_os = "linux"))]
+async fn player_state(window: &WebviewWindow, login: &str, confirmed: bool) -> Page {
     // The line with the link to Twitch's settings is left out: it says nothing about the content.
     const STATE: &str = r#"(() => {
       if (document.querySelector("video")?.currentTime > 1) return "plays";
@@ -237,21 +269,21 @@ async fn unconfirmed_warning(window: &WebviewWindow, login: &str, confirmed: boo
     const CONFIRM: &str = r#"document.querySelector('[data-a-target="content-classification-gate-overlay-start-watching-button"]')?.click()"#;
     let mut warned = 0;
     let mut last = None;
-    for _ in 0..15 {
+    for _ in 0..30 {
         tokio::time::sleep(Duration::from_secs(1)).await;
-        if COLLECTED.lock().unwrap().as_deref() != Some(login) {
-            return None;
+        if !wanted(login) {
+            return Page::Silent;
         }
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
         let asked = window.eval_with_callback(STATE, move |json| {
             let _ = sender.send(json);
         });
         if asked.is_err() {
-            return None;
+            return Page::Silent;
         }
         let answer = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await.ok().flatten().unwrap_or_default();
         if answer == r#""plays""# {
-            return None;
+            return Page::Plays;
         }
         last = serde_json::from_str::<Vec<String>>(&answer).ok();
         if last.is_none() {
@@ -267,7 +299,7 @@ async fn unconfirmed_warning(window: &WebviewWindow, login: &str, confirmed: boo
             break;
         }
     }
-    last
+    last.map_or(Page::Silent, Page::Warning)
 }
 
 /// Twitch's popout player: the whole channel page, with its chat, costs several times as much.
@@ -288,6 +320,11 @@ async fn close_collector(app: &AppHandle) {
 
 /// The main window is gone: nobody watches any more, and a hidden window would keep the app running.
 pub fn stop_collecting(app: &AppHandle) {
+    // A request still waiting or running must not open it again.
+    #[cfg(not(target_os = "linux"))]
+    {
+        *COLLECTED.lock().unwrap() = None;
+    }
     if let Some(window) = app.get_webview_window(STREAM) {
         let _ = window.close();
     }

@@ -51,18 +51,23 @@ export function confirmWarning(login: string, labels: readonly string[]): void {
 
 let asked = 0;
 
-/** Has Twitch count watching `login` toward drops (a hidden page of twitch.tv, twitch_web.rs), or nothing any more with null. */
-export async function collectDrops(login: string | null): Promise<void> {
+/**
+ * Has Twitch count watching `login` toward drops (a hidden page of twitch.tv, twitch_web.rs), or nothing any more with null. `labels` are
+ * the stream's content warnings now, undefined while unknown: only a warning confirmed for the same ones is confirmed there too. False
+ * when it did not start and is worth another try.
+ */
+export async function collectDrops(login: string | null, labels?: readonly string[]): Promise<boolean> {
   const mine = ++asked;
   if (login === null) useDropCollecting.setState({ login: null });
-  const answer = await call<"collecting" | "signed_out" | { warning: string[] }>("collect_twitch_drops", {
+  const answer = await call<"collecting" | "failed" | "signed_out" | { warning: string[] }>("collect_twitch_drops", {
     login,
-    confirmed: login !== null && login in useConfirmedWarnings.getState(),
+    confirmed: login !== null && labels !== undefined && useConfirmedWarnings.getState()[login] === warningKey(labels),
   }).catch(() => null);
-  if (mine !== asked || login === null) return;
+  if (mine !== asked || login === null) return true;
   useDropCollecting.setState({
     login: answer === "collecting" ? login : null,
     signedOut: answer === "signed_out",
     warning: answer !== null && typeof answer === "object" ? { login, text: answer.warning } : null,
   });
+  return answer !== null && answer !== "failed";
 }

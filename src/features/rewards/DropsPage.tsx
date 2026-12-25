@@ -166,11 +166,23 @@ function useOpenTwitchInventory() {
   });
 }
 
+/** `ErrorLine` words errors for Kick. */
+function TwitchError({ onRetry }: { onRetry(): void }) {
+  return (
+    <div className="flex items-center gap-3 text-[0.8125rem] text-fog">
+      {t("Can't reach Twitch.")}
+      <Button size="sm" onClick={onRetry}>
+        {t("Try again")}
+      </Button>
+    </div>
+  );
+}
+
 function TwitchCampaigns() {
   const campaigns = useQuery({ queryKey: ["twitch-drops", "campaigns"], queryFn: getTwitchDropCampaigns, staleTime: 5 * 60_000 });
   const inventory = useTwitchInventory().data;
   const open = useOpenTwitchInventory();
-  if (campaigns.error) return <ErrorLine error={campaigns.error} onRetry={() => void campaigns.refetch()} />;
+  if (campaigns.error) return <TwitchError onRetry={() => void campaigns.refetch()} />;
   if (!campaigns.data) return <GridSkeleton />;
   const active = withTwitchProgress(campaigns.data, inventory).filter((c) => isActiveCampaign(c));
   if (active.length === 0) return <p className="text-[0.8125rem] text-fog">{t("No drops campaigns are running right now.")}</p>;
@@ -248,7 +260,7 @@ function TwitchInventory() {
   if (inventory.error && !inventory.isFetching)
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <ErrorLine error={inventory.error} onRetry={() => void inventory.refetch()} />
+        <TwitchError onRetry={() => void inventory.refetch()} />
         {openButton}
       </div>
     );

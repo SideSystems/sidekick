@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePlayerDock } from "@/features/player/miniPlayer";
 import { useSettings } from "@/features/settings/settings";
 import { usePlaybackStats } from "@/features/player/playbackStats";
 import { isActiveCampaign } from "@/kick/unofficial/drops";
 import { parseChannelKey } from "@/lib/channelKey";
 import { platform } from "@/lib/platform";
+import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
 import { getTwitchChannelDrops } from "@/platforms/twitch/drops";
 import { useTwitchSession } from "@/platforms/twitch/session";
 import { collectDrops, useDropCollecting } from "@/platforms/twitch/web";
 
 /** Flicking through channels must not load twitch.tv for each. */
 const SETTLE_MS = 5_000;
+const RETRY_MS = 60_000;
 
 /** The drops campaigns of a Twitch channel; empty while it is null. */
 export function useTwitchChannelDrops(login: string | null) {
@@ -20,6 +22,8 @@ export function useTwitchChannelDrops(login: string | null) {
     queryFn: () => getTwitchChannelDrops(login as string),
     enabled: login !== null,
     staleTime: 5 * 60_000,
+    // A campaign may start while the stream is on.
+    refetchInterval: 5 * 60_000,
   }).data;
 }
 
@@ -36,14 +40,29 @@ export function TwitchDropCollector() {
   const warned = useDropCollecting((s) => s.warning !== null && s.warning.login === watched);
   const login = enabled && playing && hasDrops && !signedOut && !warned ? watched : null;
 
+  // Keeps the stream's content labels current away from its page too.
+  useTwitchChannel(watched ?? "");
+  const queryClient = useQueryClient();
+
   // Signing in to Twitch signs its pages in too.
   useEffect(() => useDropCollecting.setState({ signedOut: false }), [account]);
 
   useEffect(() => {
     if (login === null) return void collectDrops(null);
-    const timer = setTimeout(() => void collectDrops(login), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [login, account]);
+    let stopped = false;
+    let timer = setTimeout(start, SETTLE_MS);
+    async function start() {
+      const stream = queryClient.getQueryData<TwitchChannel | null>(["twitch-channel", login])?.stream;
+      const ok = await collectDrops(login, stream ? (stream.contentWarnings ?? []) : undefined);
+      if (!ok && !stopped) timer = setTimeout(start, RETRY_MS);
+    }
+    // Also when the app hides into the tray, which unmounts this.
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      void collectDrops(null);
+    };
+  }, [login, account, queryClient]);
 
   return null;
 }

@@ -63,7 +63,7 @@ export function TwitchChannelPage({ login }: { login: string }) {
     const { slug, kept } = usePlayerDock.getState();
     return slug === key || kept.includes(key);
   });
-  if (!started && !offline && !channel.isPending && (!warnings || confirmed)) setStarted(true);
+  if (!started && !offline && channel.data && (!warnings || confirmed)) setStarted(true);
 
   useEffect(() => {
     if (identity) recordWatch(identity);
@@ -120,7 +120,24 @@ export function TwitchChannelPage({ login }: { login: string }) {
                   {...{ [DROP_ATTR]: "player" }}
                 >
                   <div className={cn("relative size-full overflow-hidden bg-black", !theater && "rounded-2xl ring-1 ring-white/[0.06]")}>
-                    {started ? <PlayerSlot slug={key} /> : warnings && identity && <ContentWarning identity={identity} labels={warnings} />}
+                    {started ? (
+                      <PlayerSlot slug={key} />
+                    ) : (
+                      <div className="flex size-full items-center justify-center">
+                        {warnings && identity ? (
+                          <ContentWarning identity={identity} labels={warnings} />
+                        ) : (
+                          channel.isError && (
+                            <div className="flex items-center gap-3 text-[0.8125rem] text-mist">
+                              {t("Can't reach Twitch.")}
+                              <Button size="sm" disabled={channel.isFetching} onClick={() => void channel.refetch()}>
+                                {t("Try again")}
+                              </Button>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
                     <MultiDropOverlay id="player" current={{ key, name: identity?.name ?? name, avatarUrl: identity?.avatarUrl ?? null }} />
                   </div>
                 </div>

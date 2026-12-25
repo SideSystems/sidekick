@@ -54,6 +54,24 @@ describe("Twitch session", () => {
     expect(openExternal).not.toHaveBeenCalled();
   });
 
+  it("leaves the window of a newer attempt open when a cancelled one is confirmed late", async () => {
+    const closed = vi.fn();
+    calls.close_twitch_sign_in = closed;
+    calls.twitch_device_start = () => device;
+    let confirm: (user: unknown) => void = () => undefined;
+    const asked = new Promise<void>((resolve) => {
+      calls.twitch_device_poll = () => new Promise((answer) => ((confirm = answer), resolve()));
+    });
+    const old = startTwitchSignIn();
+    await asked;
+    cancelTwitchSignIn();
+    closed.mockClear();
+    confirm({ login: "a", user_id: "1" });
+    await old;
+    expect(closed).not.toHaveBeenCalled();
+    expect(useTwitchSession.getState().phase).toBe("signed-out");
+  });
+
   it("gives up once the window is closed without confirming, but still asks a last time", async () => {
     let polls = 0;
     calls.twitch_device_start = () => device;

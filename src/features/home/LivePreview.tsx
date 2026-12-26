@@ -36,19 +36,14 @@ export function LivePreview({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
 
-  // First of the effects, so the others find the element. On unmount they still hold it; the next preview takes it only after
-  // every cleanup has run.
+  // First of the effects, so the others find the element. The last one gives it back.
   useEffect(() => {
     const video = previewVideos.take();
     const onPlaying = () => setPlaying(true);
     video.addEventListener("playing", onPlaying);
     boxRef.current?.append(video);
     videoRef.current = video;
-    return () => {
-      videoRef.current = null;
-      video.removeEventListener("playing", onPlaying);
-      previewVideos.release(video);
-    };
+    return () => video.removeEventListener("playing", onPlaying);
   }, []);
 
   useEffect(() => {
@@ -135,6 +130,15 @@ export function LivePreview({
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [volume, url]);
+
+  // Last of the effects, as cleanups run in order: hls.js only empties an element that still has its source.
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      videoRef.current = null;
+      if (video) previewVideos.release(video);
+    };
+  }, []);
 
   return (
     <div

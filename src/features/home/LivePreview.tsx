@@ -4,6 +4,7 @@ import { platform } from "@/lib/platform";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { usePlaybackStats } from "@/features/player/playbackStats";
 import { hoverPreviewHlsOptions } from "@/features/player/hoverPreviewOptions";
+import { previewVideos } from "./previewVideos";
 
 const VOLUME_FADE_MS = 400;
 
@@ -31,8 +32,19 @@ export function LivePreview({
 }) {
   const url = useWebChannel(slug).data?.playbackUrl ?? null;
   const volume = usePlaybackStats((s) => s.silenced) ? 0 : wanted;
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
+
+  // First of the effects, so the others find the element. The last one gives it back.
+  useEffect(() => {
+    const video = previewVideos.take();
+    const onPlaying = () => setPlaying(true);
+    video.addEventListener("playing", onPlaying);
+    boxRef.current?.append(video);
+    videoRef.current = video;
+    return () => video.removeEventListener("playing", onPlaying);
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -70,6 +82,8 @@ export function LivePreview({
           }
           // Sound refused (no key or click yet): carry on muted rather than not at all.
           void video.play().catch(() => {
+            // Refused because this preview is gone: the element may already play the next one.
+            if (cancelled) return;
             video.muted = true;
             void video.play().catch(() => undefined);
           });
@@ -117,15 +131,21 @@ export function LivePreview({
     return () => cancelAnimationFrame(frame);
   }, [volume, url]);
 
+  // Last of the effects, as cleanups run in order: hls.js only empties an element that still has its source.
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      videoRef.current = null;
+      if (video) previewVideos.release(video);
+    };
+  }, []);
+
   return (
-    <video
-      ref={videoRef}
-      muted
-      playsInline
+    <div
+      ref={boxRef}
       aria-hidden
-      onPlaying={() => setPlaying(true)}
       className={cn(
-        "pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-500",
+        "pointer-events-none absolute inset-0 size-full transition-opacity duration-500",
         playing ? "opacity-100" : "opacity-0",
       )}
     />

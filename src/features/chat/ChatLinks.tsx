@@ -10,7 +10,7 @@ import { formatDuration } from "@/lib/format";
 import { clipQuery } from "@/features/channel/channelMediaQueries";
 import { kickClipId, type ChannelClip } from "@/kick/unofficial/channelMedia";
 import { ClipModal } from "@/features/channel/ClipModal";
-import { exitVideoFullscreen } from "@/features/player/fullscreen";
+import { uncoverPage } from "@/features/player/fullscreen";
 import { duckLiveAudio } from "@/features/player/playbackStats";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { kickChannelSlug } from "@/kick/channelLink";
@@ -306,7 +306,7 @@ export const ChatImages = memo(function ChatImages({ urls }: { urls: readonly st
     // macOS has no element fullscreen; useVideoFullscreen marks the player instead.
     if (!isMainWindow() || !(document.fullscreenElement ?? document.querySelector("[data-native-fullscreen]"))) return setOpen(media);
     useOverlayMedia.setState({ media });
-    void exitVideoFullscreen();
+    void uncoverPage();
   };
   return (
     <span className="mt-1 flex flex-wrap gap-1.5">

@@ -318,6 +318,17 @@ pub async fn upload_media(state: State<'_, AppState>, request: tauri::ipc::Reque
     }
 }
 
+/// Whether a kappalol object is an image or a video. Some mp4 uploads carry the type `image/mp4`.
+fn media_kind(mime: &str) -> Option<&'static str> {
+    if mime.starts_with("video/") || mime == "image/mp4" {
+        Some("video")
+    } else if mime.starts_with("image/") {
+        Some("image")
+    } else {
+        None
+    }
+}
+
 /// Resolves a `https://kappalol.com/<id>` share link via `GET /api/object?id=<id>` so chat knows whether it is an image or video.
 #[tauri::command]
 pub async fn resolve_kappalol(state: State<'_, AppState>, id: String) -> AppResult<Option<KappalolMedia>> {
@@ -336,11 +347,7 @@ pub async fn resolve_kappalol(state: State<'_, AppState>, id: String) -> AppResu
     }
     let body: serde_json::Value = response.json().await?;
     let mime = body["type"].as_str().unwrap_or("").to_ascii_lowercase();
-    let kind = if mime.starts_with("image/") {
-        "image"
-    } else if mime.starts_with("video/") {
-        "video"
-    } else {
+    let Some(kind) = media_kind(&mime) else {
         return Ok(None);
     };
     Ok(Some(KappalolMedia { url: format!("{KAPPALOL_BASE}{id}"), kind: kind.into() }))
@@ -390,6 +397,14 @@ mod tests {
         );
         assert!(parse_auth_header("no-colon").is_err());
         assert!(parse_auth_header("Bad Header: x").is_err());
+    }
+
+    #[test]
+    fn tells_kappalol_images_from_videos() {
+        assert_eq!(media_kind("image/png"), Some("image"));
+        assert_eq!(media_kind("video/webm"), Some("video"));
+        assert_eq!(media_kind("image/mp4"), Some("video"));
+        assert_eq!(media_kind("text/plain"), None);
     }
 
     #[test]

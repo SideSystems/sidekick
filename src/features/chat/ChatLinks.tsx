@@ -1,7 +1,7 @@
 import { KEY_BASE, KEY_NEUTRAL } from "@/components/buttonStyles";
 import { twitchKeyFromUrl } from "@/platforms/twitch/channel";
 import { twitchClipIdFromUrl } from "@/platforms/twitch/media";
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { openExternal } from "@/lib/open";
 import { Check, EyeOff, ExternalLink, ImageOff, ImagePlus, LoaderCircle, Maximize2, Play, X } from "lucide-react";
@@ -10,7 +10,10 @@ import { formatDuration } from "@/lib/format";
 import { clipQuery } from "@/features/channel/channelMediaQueries";
 import { kickClipId, type ChannelClip } from "@/kick/unofficial/channelMedia";
 import { ClipModal } from "@/features/channel/ClipModal";
+import { duckLiveAudio } from "@/features/player/playbackStats";
+import { VodPlayer } from "@/features/player/VodPlayer";
 import { kickChannelSlug } from "@/kick/channelLink";
+import { ChatVideo } from "./ChatVideo";
 import { linkChip, openChannelInApp } from "./ChannelLinkCard";
 import { isMainWindow, openClipWindow } from "@/app/openInApp";
 import { ctrlvCode, imageUrlFor, kappalolId, tenorSlug } from "@/lib/imageLinks";
@@ -283,19 +286,19 @@ function ClipCard({ id, onOpen }: { id: string; onOpen(clip: ChannelClip): void 
  */
 export const ChatImages = memo(function ChatImages({ urls }: { urls: readonly string[] }) {
   const mode = useChatImagesMode();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<ResolvedMedia | null>(null);
   if (mode === "off" || urls.length === 0) return null;
   return (
     <span className="mt-1 flex flex-wrap gap-1.5">
       {urls.map((url) => (
         <ChatImage key={url} source={url} blur={mode === "blur"} onOpen={setOpen} />
       ))}
-      {open && <ImageLightbox url={open} onClose={() => setOpen(null)} />}
+      {open && <ImageLightbox url={open.url} kind={open.kind} onClose={() => setOpen(null)} />}
     </span>
   );
 });
 
-function ChatImage({ source, blur, onOpen }: { source: string; blur: boolean; onOpen(url: string): void }) {
+function ChatImage({ source, blur, onOpen }: { source: string; blur: boolean; onOpen(media: ResolvedMedia): void }) {
   const media = useMediaSource(source);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -305,21 +308,9 @@ function ChatImage({ source, blur, onOpen }: { source: string; blur: boolean; on
   const kind = savableKind(link);
   if (media.kind === "video") {
     return (
-      <span className="group/save relative inline-flex max-w-full overflow-hidden rounded-lg bg-black ring-1 ring-white/[0.06]">
-        <video
-          src={media.url}
-          controls
-          muted
-          playsInline
-          preload="metadata"
-          onError={() => setFailed(true)}
-          className={cn(
-            "block max-h-56 max-w-full rounded-lg transition-[filter] duration-200",
-            blur && "blur-xl hover:blur-none focus-visible:blur-none",
-          )}
-        />
+      <ChatVideo url={media.url} blur={blur} onEnlarge={() => onOpen(media)} onFailed={() => setFailed(true)}>
         {kind && <SaveChatImage link={link} kind={kind} />}
-      </span>
+      </ChatVideo>
     );
   }
   const url = media.url;
@@ -327,7 +318,7 @@ function ChatImage({ source, blur, onOpen }: { source: string; blur: boolean; on
     <span className="group/save relative inline-flex max-w-full">
       <button
         type="button"
-        onClick={() => onOpen(url)}
+        onClick={() => onOpen(media)}
         title={t("Open image")}
         className={cn(
           "group/img relative block max-w-full overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line",
@@ -400,9 +391,25 @@ function SaveChatImage({ link, kind }: { link: string; kind: SavableKind }) {
   );
 }
 
+/** A linked video in the app's own player, over the page; the stream is quiet meanwhile. */
+function LightboxPlayer({ url }: { url: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => duckLiveAudio(), []);
+  // The keys go to the player at once instead of the field the viewer was opened from.
+  useEffect(() => box.current?.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true }), []);
+  return (
+    <div
+      ref={box}
+      className="aspect-video w-[min(1100px,100%,calc((100vh-150px)*16/9))] overflow-hidden rounded-2xl ring-1 ring-white/[0.08] motion-safe:animate-[pop-in_160ms_var(--ease-out-quick)]"
+    >
+      <VodPlayer src={url} title={t("Video")} ownSound />
+    </div>
+  );
+}
+
 export function ImageLightbox({ url, kind = "image", onClose }: { url: string; kind?: "image" | "video"; onClose(): void }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.fullscreenElement && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -414,7 +421,9 @@ export function ImageLightbox({ url, kind = "image", onClose }: { url: string; k
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/80 p-8 motion-safe:animate-[fade-in_150ms_ease-out]"
     >
-      {kind === "video" ? (
+      {kind === "video" && isMainWindow() ? (
+        <LightboxPlayer url={url} />
+      ) : kind === "video" ? (
         <video
           src={url}
           controls

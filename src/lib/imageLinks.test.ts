@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ctrlvCode, imageUrlFor, kappalolId, shortLink, tenorSlug } from "./imageLinks";
+import { ctrlvCode, gridPreview, imageUrlFor, kappalolId, shortLink, tenorSlug } from "./imageLinks";
 
 describe("imageUrlFor", () => {
   it("embeds direct images from known hosts", () => {
@@ -69,6 +69,27 @@ describe("kappalolId", () => {
     expect(kappalolId("https://kappalol.com/api/upload")).toBeNull();
     expect(kappalolId("http://kappalol.com/aB39_x")).toBeNull();
     expect(kappalolId("https://evil.example/aB39_x")).toBeNull();
+  });
+});
+
+describe("gridPreview", () => {
+  it("takes the small version of Giphy and Tenor GIFs", () => {
+    expect(gridPreview("https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif")).toBe(
+      "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.webp",
+    );
+    expect(gridPreview("https://media1.tenor.com/m/7GtPTxJ5VCIAAAAC/robert-pattinson.gif")).toBe(
+      "https://media1.tenor.com/m/7GtPTxJ5VCIAAAAM/robert-pattinson.gif",
+    );
+  });
+
+  it("leaves other images alone", () => {
+    for (const url of [
+      "https://i.imgur.com/DrSYc6d.jpeg",
+      "https://i.giphy.com/3o7TKSjRrfIPjeiVyM.gif",
+      "https://media.tenor.com/x/y.gif",
+      "hello",
+    ])
+      expect(gridPreview(url)).toBe(url);
   });
 });
 

@@ -264,6 +264,10 @@ async fn fetch_manifest(state: &AppState, url: &str) -> AppResult<Option<Manifes
 /// Looks for a newer release. `Ok(None)`: up to date (or nothing published yet).
 #[tauri::command]
 pub async fn update_check(state: State<'_, AppState>, updates: State<'_, UpdateState>) -> AppResult<Option<UpdateInfo>> {
+    // `tauri dev`: an update would replace the installed app and close this one.
+    if cfg!(debug_assertions) {
+        return Ok(None);
+    }
     let nightly = crate::channel::nightly();
     let manifest_url = if nightly { NIGHTLY_MANIFEST_URL } else { MANIFEST_URL };
     let Some(manifest) = fetch_manifest(&state, manifest_url).await? else {

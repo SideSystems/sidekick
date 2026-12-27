@@ -572,6 +572,7 @@ export const texts: Readonly<Record<string, string>> = {
   "Click to show {badge}": "Kliknutím zobrazíš {badge}",
   "Video preview": "Náhled videa",
   "Play video": "Přehrát video",
+  "Enlarge video": "Zvětšit video",
   "Chat will show this video with your message.": "Chat toto video zobrazí u tvé zprávy.",
   "Only Twitch Turbo and Prime can use a colour of their own.": "Vlastní barvu můžou mít jen uživatelé Twitch Turbo a Prime.",
   "Your own (Turbo and Prime)": "Vlastní (Turbo a Prime)",

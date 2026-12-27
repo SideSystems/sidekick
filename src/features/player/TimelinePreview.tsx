@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { formatDuration } from "@/lib/format";
-import { isMp4, vodLoaderConfig } from "./vodSource";
+import { isPlainFile, vodLoaderConfig } from "./vodSource";
 import { storyboardTile, type Storyboard } from "@/kick/unofficial/channelMedia";
 
 const WIDTH = 288;
@@ -71,7 +71,7 @@ export function TimelinePreview({
       setReady(false);
       setLanded(null);
     };
-    if (isMp4(src)) {
+    if (isPlainFile(src)) {
       video.src = src;
       return () => {
         stop();

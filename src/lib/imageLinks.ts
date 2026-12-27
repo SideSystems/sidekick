@@ -63,6 +63,25 @@ const CTRLV_HOSTS = new Set(["ctrlv.cz", "www.ctrlv.cz", "ctrlv.link", "www.ctrl
 // Newer media links carry a long "v1.<base64>" segment before the id.
 const GIPHY_MEDIA = /^\/media\/(?:v1\.[A-Za-z0-9_-]+\/)?([A-Za-z0-9]{8,24})\/[^/]+$/;
 
+/** Tenor names a GIF's size by the letter after "AAAA": C is the full size (several MB), M the small one. */
+const TENOR_MEDIA = /^((?:\/m)?\/[A-Za-z0-9_-]{11}AAAA)[A-Za-z0-9](\/[^/]+\.gif)$/;
+
+/** A small version of a Giphy or Tenor GIF for a grid of many; any other image as it is. */
+export function gridPreview(image: string): string {
+  let url: URL;
+  try {
+    url = new URL(image);
+  } catch {
+    return image;
+  }
+  if (url.protocol !== "https:" || !GIF_CDN.test(url.hostname)) return image;
+  if (url.hostname.endsWith("giphy.com")) {
+    const id = GIPHY_MEDIA.exec(url.pathname)?.[1];
+    return id ? `https://media.giphy.com/media/${id}/200w.webp` : image;
+  }
+  return TENOR_MEDIA.test(url.pathname) ? url.origin + url.pathname.replace(TENOR_MEDIA, "$1M$2") : image;
+}
+
 /** A shorter link that shows the same GIF (Giphy: giphy.com/gifs/ID, Tenor: tenor.com/view/gif-ID), or the link itself when there is none. */
 export function shortLink(link: string): string {
   let url: URL;

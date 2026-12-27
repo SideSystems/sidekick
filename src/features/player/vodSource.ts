@@ -2,10 +2,11 @@ import type { HlsConfig, Loader, LoaderCallbacks, LoaderConfiguration, LoaderCon
 import { call } from "@/lib/ipc";
 import { MasterViaIpcLoader } from "./manifestLoader";
 
-/** A source that plays as a plain file (a Twitch clip's mp4) rather than through hls.js. */
-export function isMp4(src: string): boolean {
+/** A source that plays as a plain file (a Twitch clip's mp4, a kappalol video, whose address has no extension) rather than through hls.js. */
+export function isPlainFile(src: string): boolean {
   try {
-    return new URL(src).pathname.endsWith(".mp4");
+    const url = new URL(src);
+    return url.pathname.endsWith(".mp4") || url.hostname === "kappalol.com";
   } catch {
     return false;
   }

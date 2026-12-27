@@ -11,7 +11,15 @@ const SHARED = [
   "features/player/hlsMedia.ts",
 ];
 /** Small previews, still in a `<video>` on Linux too. */
-const PREVIEWS = ["ChatLinks.tsx", "HoverPreview.tsx", "LivePreview.tsx", "MetroWelcome.tsx", "SidePicker.tsx", "TimelinePreview.tsx"];
+const PREVIEWS = [
+  "ChatLinks.tsx",
+  "ChatVideo.tsx",
+  "HoverPreview.tsx",
+  "LivePreview.tsx",
+  "MetroWelcome.tsx",
+  "SidePicker.tsx",
+  "TimelinePreview.tsx",
+];
 
 /** `source` without its comments, which may name a `<video>`. A URL's `//` is no comment. */
 function code(source: string): string {

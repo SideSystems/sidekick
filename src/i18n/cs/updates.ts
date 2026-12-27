@@ -53,6 +53,7 @@ export const texts: Readonly<Record<string, string>> = {
   "Report a bug, suggest an idea or send a fix.": "Nahlas chybu, navrhni nápad nebo pošli opravu.",
   "Nothing changes for you": "Pro tebe se nic nemění",
   "Same app, same settings. Updates keep coming.": "Stejná aplikace, stejné nastavení. Aktualizace chodí dál.",
+  " · Updates are off in development builds": " · Ve vývojovém sestavení jsou aktualizace vypnuté",
   " · Version {version} is available": " · Je k dispozici verze {version}",
   "SideKick {version} is available": "Je k dispozici SideKick {version}",
   "Hide a channel from the sidebar": "Skryj streamera ze sidebaru",

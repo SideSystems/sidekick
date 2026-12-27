@@ -1,17 +1,23 @@
-import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { call } from "@/lib/ipc";
 import { ChevronLeft, ImageOff, Maximize2, Pencil, Play, Plus, Search, Star, Trash2 } from "lucide-react";
+import { useInView } from "@/features/emotes/inView";
 import { usePanelPosition } from "@/features/emotes/EmotePicker";
 import { ImageLightbox, imageSourceFor, useMediaSource } from "@/features/chat/ChatLinks";
 import { KEY_BASE, KEY_NEUTRAL, KEY_ON, KEY_PRIMARY } from "@/components/buttonStyles";
 import { cn } from "@/lib/cn";
+import { gridPreview } from "@/lib/imageLinks";
 import { t } from "@/i18n";
 import { addPicture, removePicture, renamePicture, searchPictures, toggleFavorite, useSidePicker, type SavedPicture } from "./store";
 import { defaultName, savableKind } from "./savable";
+import { tileRatio } from "./tileRatio";
 import { reuploadDiscordImage, uploadClipboardImage } from "./upload";
 import { countPicture } from "@/features/wrapped/activity";
+
+/** Tiles added at a time: every one asks its site for the picture, so hundreds at once would stall the app. */
+const PAGE = 30;
 
 /**
  * The pictures and GIFs the user chose to keep ("Save to SidePicker" under the composer's image preview): search by name,
@@ -23,6 +29,7 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
   const [adding, setAdding] = useState(false);
   const [inFolder, setInFolder] = useState(false);
   const [online, setOnline] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
   const searchLabel = online ? t("Search GIFs") : t("Search your pictures");
   const deferredQuery = useDeferredValue(query);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -46,17 +53,25 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
     };
   }, [onClose]);
 
-  const found = searchPictures(pictures, deferredQuery);
+  const found = useMemo(() => searchPictures(pictures, deferredQuery), [pictures, deferredQuery]);
   const searching = deferredQuery.trim() !== "";
   const favorites = searching ? [] : found.filter((p) => p.favorite);
   // Like Discord: the favourites also have a folder, the first tile of the list. Every picture stays in the list itself.
   const folderOpen = inFolder && favorites.length > 0;
 
-  const pick = (url: string) => {
-    countPicture(url);
-    onPick(url);
-    onClose();
+  const openFolder = (open: boolean) => {
+    setInFolder(open);
+    setLimit(PAGE);
   };
+
+  // One function for the life of the panel, so typing in the search doesn't render every tile again.
+  const done = useRef({ onPick, onClose });
+  done.current = { onPick, onClose };
+  const pick = useCallback((url: string) => {
+    countPicture(url);
+    done.current.onPick(url);
+    done.current.onClose();
+  }, []);
 
   // The last tile of the list asks for a new picture, so adding doesn't hinge on the small + by the search.
   const addTile = (
@@ -70,15 +85,23 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
     </button>
   );
 
-  // Three columns of one width; a tile is as tall as its picture, so the columns fill up unevenly like a bento wall.
   const grid = (list: SavedPicture[], withAdd = false, lead?: ReactNode) => (
-    <div className="columns-3 gap-2 px-3 pt-1.5 pb-2">
-      {lead}
-      {list.map((picture) => (
-        <Tile key={picture.id} picture={picture} onPick={pick} />
-      ))}
-      {withAdd && <div className="mb-2 aspect-square break-inside-avoid">{addTile}</div>}
-    </div>
+    <>
+      <Columns lead={lead}>
+        {[
+          ...list.slice(0, limit).map((picture) => <Tile key={picture.id} picture={picture} onPick={pick} />),
+          ...(withAdd && list.length <= limit
+            ? [
+                <div key="add" className="aspect-square">
+                  {addTile}
+                </div>,
+              ]
+            : []),
+        ]}
+      </Columns>
+      {/* A new sentinel for every batch: one that is still in view after a batch would not report again. */}
+      {list.length > limit && <LoadMoreSentinel key={limit} onVisible={() => setLimit(limit + PAGE)} busy={false} />}
+    </>
   );
 
   return (
@@ -101,7 +124,10 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
                   autoFocus
                   value={query}
                   spellCheck={false}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setLimit(PAGE);
+                  }}
                   onKeyDown={(e) => {
                     const first = online ? undefined : found[0];
                     if (e.key === "Enter" && first) {
@@ -116,7 +142,10 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
               </label>
               <button
                 type="button"
-                onClick={() => setOnline((on) => !on)}
+                onClick={() => {
+                  setOnline((on) => !on);
+                  setLimit(PAGE);
+                }}
                 aria-pressed={online}
                 title={t("Search GIFs")}
                 className={cn("h-10 shrink-0 rounded-lg px-2.5 text-xs font-bold", KEY_BASE, online ? KEY_ON : KEY_NEUTRAL)}
@@ -151,7 +180,7 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
                 <>
                   <button
                     type="button"
-                    onClick={() => setInFolder(false)}
+                    onClick={() => openFolder(false)}
                     className="mx-3 mt-1 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold text-mist transition-colors hover:bg-hover hover:text-paper"
                   >
                     <ChevronLeft className="size-4" />
@@ -160,13 +189,30 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
                   {grid(favorites)}
                 </>
               ) : (
-                grid(found, true, favorites.length > 0 && <FavoritesTile pictures={favorites} onOpen={() => setInFolder(true)} />)
+                grid(found, true, favorites.length > 0 && <FavoritesTile pictures={favorites} onOpen={() => openFolder(true)} />)
               )}
             </div>
           </div>,
           document.body,
         )}
     </>
+  );
+}
+
+/**
+ * Three columns of one width; a tile is as tall as its picture, so they fill up unevenly like a bento wall. Each item keeps its column:
+ * CSS `columns` would deal all of them out again whenever a picture loads or more are added.
+ */
+function Columns({ lead, children }: { lead?: ReactNode; children: ReactNode[] }) {
+  return (
+    <div className="flex items-start gap-2 px-3 pt-1.5 pb-2">
+      {[0, 1, 2].map((column) => (
+        <div key={column} className="flex min-w-0 flex-1 flex-col gap-2">
+          {column === 0 && lead}
+          {children.filter((_, i) => i % 3 === column)}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -194,25 +240,25 @@ function GifGrid({ query, onPick }: { query: string; onPick(link: string): void 
   if (gifs.length === 0) return <p className="px-3 py-6 text-center text-xs text-fog">{t("No GIFs found.")}</p>;
   return (
     <>
-      <div className="columns-3 gap-2 px-3 pt-1.5 pb-2">
+      <Columns>
         {gifs.map((gif) => (
           <button
             key={gif.link}
             type="button"
             onClick={() => onPick(gif.link)}
-            style={gif.width && gif.height ? { aspectRatio: `${gif.width} / ${gif.height}` } : undefined}
-            className="mb-2 block w-full break-inside-avoid overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line"
+            style={{ aspectRatio: tileRatio(gif.width, gif.height) }}
+            className="block w-full overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line"
           >
-            <img src={gif.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-cover" />
+            <img src={gif.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="size-full object-cover" />
           </button>
         ))}
-      </div>
+      </Columns>
       {results.hasNextPage && <LoadMoreSentinel onVisible={() => void results.fetchNextPage()} busy={results.isFetchingNextPage} />}
     </>
   );
 }
 
-/** Calls `onVisible` whenever it scrolls into view and nothing is loading, so the list keeps filling as the user scrolls. */
+/** Calls `onVisible` whenever it comes near the view of the scrolling box it lies in and nothing is loading, so the list keeps filling as the user scrolls. */
 function LoadMoreSentinel({ onVisible, busy }: { onVisible(): void; busy: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const callback = useRef(onVisible);
@@ -220,7 +266,10 @@ function LoadMoreSentinel({ onVisible, busy }: { onVisible(): void; busy: boolea
   useEffect(() => {
     const element = ref.current;
     if (!element || busy) return;
-    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && callback.current());
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && callback.current(), {
+      root: element.parentElement,
+      rootMargin: "400px",
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, [busy]);
@@ -234,7 +283,7 @@ function FavoritesTile({ pictures, onOpen }: { pictures: SavedPicture[]; onOpen(
       type="button"
       onClick={onOpen}
       title={t("Favourites")}
-      className="group/folder relative mb-2 block aspect-square w-full break-inside-avoid overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line"
+      className="group/folder relative block aspect-square w-full overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line"
     >
       <span className="block size-full [&>*]:size-full">{pictures[0] && <Thumb url={pictures[0].url} />}</span>
       <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-signal/55 text-paper backdrop-blur-[1px] transition-colors group-hover/folder:bg-signal/45">
@@ -252,7 +301,25 @@ function Thumb({ url }: { url: string }) {
   if (resolved.kind === "video") {
     return <video src={resolved.url} muted playsInline preload="metadata" className="size-full object-cover" />;
   }
-  return <img src={resolved.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-cover" />;
+  return <GridImage url={resolved.url} />;
+}
+
+/** A picture in the grid: the small version of a GIF where its site has one, else the picture itself. */
+function GridImage({ url, onRatio, onFailed }: { url: string; onRatio?(width: number, height: number): void; onFailed?(): void }) {
+  const [full, setFull] = useState(false);
+  const src = full ? url : gridPreview(url);
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onLoad={(e) => onRatio?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+      onError={() => (src === url ? onFailed?.() : setFull(true))}
+      className="block size-full object-cover"
+    />
+  );
 }
 
 /** What the typed link shows, before it is added. */
@@ -397,80 +464,74 @@ function AddRow({ onDone }: { onDone(): void }) {
   );
 }
 
-/** Width over height of the pictures seen so far, so a tile has its shape from the second time it shows. */
+/** Tile shapes of the pictures seen so far, so a tile has its shape from the second time it shows. */
 const ratios = new Map<string, number>();
 
-function Tile({ picture, onPick }: { picture: SavedPicture; onPick(url: string): void }) {
+const Tile = memo(function Tile({ picture, onPick }: { picture: SavedPicture; onPick(url: string): void }) {
   const source = imageSourceFor(picture.url);
   const media = useMediaSource(source ?? "");
   const [ratio, setRatio] = useState(() => ratios.get(picture.url));
-  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const broken = source === null || media === null || failed;
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Every <video> holds a decoder and is slow to open: only those that stay on screen for a moment get one, not those scrolled past.
+  const inView = useInView(rootRef, false);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!inView) return;
+    const timer = window.setTimeout(() => setSettled(true), 200);
+    return () => {
+      window.clearTimeout(timer);
+      setSettled(false);
+    };
+  }, [inView]);
+  const onRatio = (width: number, height: number) => {
+    if (width === 0 || height === 0) return;
+    ratios.set(picture.url, tileRatio(width, height));
+    setRatio(tileRatio(width, height));
+  };
   const action = "flex size-6 items-center justify-center rounded-md bg-black/65 text-paper transition-colors hover:bg-black/85";
 
   return (
     <div
+      ref={rootRef}
       className={cn(
-        "group/tile relative mb-2 break-inside-avoid overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line",
-        // Room for the question even on a very wide, short picture.
+        "group/tile relative overflow-hidden rounded-lg bg-raised ring-1 ring-white/[0.06] transition-shadow hover:ring-signal-line",
+        // Room for the question even on a wide, short picture.
         confirming && "min-h-[4.75rem]",
       )}
-      // Until the picture is in, hold the shape it had last time; then its own height rules, like Giphy.
-      style={loaded ? undefined : { aspectRatio: ratio ?? 1 }}
+      style={{ aspectRatio: ratio ?? 1 }}
     >
       <button
         type="button"
         disabled={broken}
         onClick={() => onPick(picture.url)}
         title={picture.name}
-        className={cn("flex w-full items-center justify-center", broken ? "h-24 cursor-default" : loaded ? "" : "size-full")}
+        className={cn("flex size-full items-center justify-center", broken && "cursor-default")}
       >
         {broken ? (
           <ImageOff className="size-6 text-fog" aria-label={t("This picture no longer loads.")} />
         ) : media === undefined ? (
           <span className="size-full animate-pulse" aria-hidden />
         ) : media.kind === "video" ? (
-          <span className="relative block w-full bg-black">
-            <video
-              src={media.url}
-              muted
-              playsInline
-              preload="metadata"
-              onLoadedMetadata={(e) => {
-                const { videoWidth, videoHeight } = e.currentTarget;
-                if (videoWidth > 0 && videoHeight > 0) {
-                  ratios.set(picture.url, videoWidth / videoHeight);
-                  setRatio(videoWidth / videoHeight);
-                }
-                setLoaded(true);
-              }}
-              onError={() => setFailed(true)}
-              className={cn("block w-full object-cover", loaded ? "h-auto max-h-80" : "size-full")}
-            />
-            <span className="pointer-events-none absolute top-1.5 left-1.5 flex size-5 items-center justify-center rounded-full bg-black/70 text-paper">
-              <Play className="size-2.5 fill-current" aria-hidden />
-            </span>
+          <span className="block size-full bg-black">
+            {settled && (
+              <video
+                src={media.url}
+                muted
+                playsInline
+                preload="metadata"
+                onLoadedMetadata={(e) => onRatio(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
+                onError={() => setFailed(true)}
+                className="block size-full object-cover"
+              />
+            )}
           </span>
         ) : (
-          <img
-            src={media.url}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onLoad={(e) => {
-              const { naturalWidth, naturalHeight } = e.currentTarget;
-              if (naturalWidth === 0 || naturalHeight === 0) return;
-              ratios.set(picture.url, naturalWidth / naturalHeight);
-              setRatio(naturalWidth / naturalHeight);
-              setLoaded(true);
-            }}
-            onError={() => setFailed(true)}
-            className={cn("block w-full object-cover", loaded ? "h-auto max-h-80" : "size-full")}
-          />
+          <GridImage url={media.url} onRatio={onRatio} onFailed={() => setFailed(true)} />
         )}
       </button>
       <div className="absolute top-1 right-1 flex gap-1 opacity-0 transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100">
@@ -519,6 +580,17 @@ function Tile({ picture, onPick }: { picture: SavedPicture; onPick(url: string):
           </p>
         )
       )}
+      {!broken && media?.kind === "video" && !renaming && (
+        <button
+          type="button"
+          onClick={() => setViewing(true)}
+          title={t("Play video")}
+          aria-label={t("Play video")}
+          className={cn(action, "absolute right-1 bottom-1 rounded-full")}
+        >
+          <Play className="size-3 fill-current" aria-hidden />
+        </button>
+      )}
       {confirming && (
         <div
           role="alertdialog"
@@ -554,4 +626,4 @@ function Tile({ picture, onPick }: { picture: SavedPicture; onPick(url: string):
       {viewing && media && <ImageLightbox url={media.url} kind={media.kind} onClose={() => setViewing(false)} />}
     </div>
   );
-}
+});

@@ -1,7 +1,7 @@
 import Hls, { ErrorTypes, Events } from "hls.js";
 import { useSettings } from "@/features/settings/settings";
 import { pickLevel, type Quality, type QualityPreference } from "./hlsEngine";
-import { isMp4, vodLoaderConfig } from "./vodSource";
+import { isPlainFile, vodLoaderConfig } from "./vodSource";
 
 export interface HlsMediaOptions {
   src: string;
@@ -27,9 +27,9 @@ export function loadHlsMedia(
   const play = () => {
     if (autoplay) void video.play().catch(() => undefined);
   };
-  // A Twitch clip is a plain mp4. shortcut: one quality (the best), add a quality menu if anyone asks.
-  if (isMp4(src)) {
-    // Its CDN allows any origin: with CORS on, the audio enhancer can still hear it.
+  // A Twitch clip or a kappalol video. shortcut: one quality (the best), add a quality menu if anyone asks.
+  if (isPlainFile(src)) {
+    // Both hosts allow any origin: with CORS on, the audio enhancer can still hear it.
     video.crossOrigin = "anonymous";
     video.src = src;
     if (startAt > 0) video.currentTime = startAt;

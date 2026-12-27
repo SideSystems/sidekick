@@ -48,3 +48,13 @@ export async function exitVideoFullscreen(): Promise<void> {
   // Immersive mode (F11) and a fullscreen Big Picture own window fullscreen; leave it alone then.
   if (!windowKeptFullscreen()) await leaveWindowFullscreen();
 }
+
+/**
+ * Leaves fullscreen so that a dialog over the page can be seen. On macOS a player covers the page for as long as the window is
+ * fullscreen, whoever keeps it so, so F11 immersive ends too.
+ */
+export async function uncoverPage(): Promise<void> {
+  if (platform !== "macos") return exitVideoFullscreen();
+  useUi.setState({ immersive: false });
+  await leaveWindowFullscreen();
+}

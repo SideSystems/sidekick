@@ -32,6 +32,7 @@ import { PlayerHost } from "@/features/player/PlayerHost";
 import { TwitchDropCollector } from "@/features/rewards/TwitchDropCollector";
 import { ChatKeeper } from "@/features/chat/ChatKeeper";
 import { RaidPrompt } from "@/features/channel/RaidPrompt";
+import { OverlayMediaLightbox } from "@/features/chat/ChatLinks";
 import { NotificationToasts } from "@/features/notifications/TopBarExtras";
 import { useRewardReveal } from "@/features/rewards/revealStore";
 import { useClipCreator } from "@/features/clips/clipEditorStore";
@@ -271,6 +272,7 @@ function Frame() {
       <TwitchDropCollector />
       <ChatKeeper />
       <RaidPrompt />
+      <OverlayMediaLightbox />
       <LazyFrameModals />
       <NotificationToasts />
       <ClipDownloadToast />

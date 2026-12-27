@@ -13,13 +13,14 @@ export function UpdatesSection() {
   useEffect(() => {
     void getVersion().then(setVersion, () => undefined);
   }, []);
-  const { phase, info, error, upToDate } = useUpdates();
+  const { phase, info, error, upToDate, disabled } = useUpdates();
 
   let status = version ? t("Version {version}", { version: version }) : "Version …";
   if (phase === "checking") status += " · Checking…";
   else if (phase === "available" && info) status += t(" · Version {version} is available", { version: info.version });
   else if (phase === "installing") status += " · Installing, SideKick will restart";
   else if (phase === "error") status += ` · ${error ?? t("The update failed")}`;
+  else if (disabled) status += t(" · Updates are off in development builds");
   else if (upToDate) status += " · You're up to date";
 
   return (

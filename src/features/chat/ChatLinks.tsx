@@ -10,6 +10,7 @@ import { formatDuration } from "@/lib/format";
 import { clipQuery } from "@/features/channel/channelMediaQueries";
 import { kickClipId, type ChannelClip } from "@/kick/unofficial/channelMedia";
 import { ClipModal } from "@/features/channel/ClipModal";
+import { exitVideoFullscreen } from "@/features/player/fullscreen";
 import { duckLiveAudio } from "@/features/player/playbackStats";
 import { VodPlayer } from "@/features/player/VodPlayer";
 import { kickChannelSlug } from "@/kick/channelLink";
@@ -22,6 +23,7 @@ import { reuploadDiscordImage } from "@/features/sidepicker/upload";
 import type { PendingSave } from "@/features/sidepicker/pendingSave";
 import { addPicture, useSidePicker } from "@/features/sidepicker/store";
 import { useQuery } from "@tanstack/react-query";
+import { create } from "zustand";
 import { call } from "@/lib/ipc";
 import { linkify } from "@/lib/linkify";
 import type { MessagePart } from "@/kick/types";
@@ -280,6 +282,18 @@ function ClipCard({ id, onOpen }: { id: string; onOpen(clip: ChannelClip): void 
 }
 
 /**
+ * Opened from the chat over a fullscreen video. A dialog cannot be seen there, so fullscreen ends, and that chat goes with it:
+ * the viewer is kept here instead.
+ */
+const useOverlayMedia = create<{ media: ResolvedMedia | null }>(() => ({ media: null }));
+
+export function OverlayMediaLightbox() {
+  const media = useOverlayMedia((s) => s.media);
+  if (!media) return null;
+  return <ImageLightbox url={media.url} kind={media.kind} onClose={() => useOverlayMedia.setState({ media: null })} />;
+}
+
+/**
  * Images linked in a message, under its text. Depending on the setting they
  * show at once, stay blurred until hovered (for surprises nobody asked for),
  * or aren't shown. A click opens the full size.
@@ -288,10 +302,16 @@ export const ChatImages = memo(function ChatImages({ urls }: { urls: readonly st
   const mode = useChatImagesMode();
   const [open, setOpen] = useState<ResolvedMedia | null>(null);
   if (mode === "off" || urls.length === 0) return null;
+  const openMedia = (media: ResolvedMedia) => {
+    // macOS has no element fullscreen; useVideoFullscreen marks the player instead.
+    if (!isMainWindow() || !(document.fullscreenElement ?? document.querySelector("[data-native-fullscreen]"))) return setOpen(media);
+    useOverlayMedia.setState({ media });
+    void exitVideoFullscreen();
+  };
   return (
     <span className="mt-1 flex flex-wrap gap-1.5">
       {urls.map((url) => (
-        <ChatImage key={url} source={url} blur={mode === "blur"} onOpen={setOpen} />
+        <ChatImage key={url} source={url} blur={mode === "blur"} onOpen={openMedia} />
       ))}
       {open && <ImageLightbox url={open.url} kind={open.kind} onClose={() => setOpen(null)} />}
     </span>

@@ -29,9 +29,11 @@ interface UpdateState {
   error: string | null;
   /** The last check finished and found nothing newer. */
   upToDate: boolean;
+  /** This is a development build, which does not look for updates. */
+  disabled: boolean;
 }
 
-export const useUpdates = create<UpdateState>(() => ({ phase: "idle", info: null, error: null, upToDate: false }));
+export const useUpdates = create<UpdateState>(() => ({ phase: "idle", info: null, error: null, upToDate: false, disabled: false }));
 
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 /** Quiet period after a stream stops before an automatic update restarts the app. */
@@ -84,8 +86,8 @@ export async function checkForUpdates(): Promise<void> {
   if (phase === "checking" || phase === "installing") return;
   useUpdates.setState({ phase: "checking", error: null });
   try {
-    const info = await call<UpdateInfo | null>("update_check");
-    useUpdates.setState(info ? { phase: "available", info, upToDate: false } : { phase: "idle", info: null, upToDate: true });
+    const { info, disabled } = await call<{ info: UpdateInfo | null; disabled: boolean }>("update_check");
+    useUpdates.setState({ phase: info ? "available" : "idle", info, upToDate: !info && !disabled, disabled });
     if (info && info.version !== announcedVersion) {
       announcedVersion = info.version;
       announce(info.version, false, info.installable);

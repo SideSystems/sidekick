@@ -261,16 +261,29 @@ async fn fetch_manifest(state: &AppState, url: &str) -> AppResult<Option<Manifes
     Ok(Some(manifest))
 }
 
-/// Looks for a newer release. `Ok(None)`: up to date (or nothing published yet).
+/// What `update_check` found.
+#[derive(Serialize)]
+pub struct UpdateCheck {
+    /// This build does not look for updates, so `info` says nothing about newer versions.
+    disabled: bool,
+    info: Option<UpdateInfo>,
+}
+
+/// Looks for a newer release.
 #[tauri::command]
-pub async fn update_check(state: State<'_, AppState>, updates: State<'_, UpdateState>) -> AppResult<Option<UpdateInfo>> {
+pub async fn update_check(state: State<'_, AppState>, updates: State<'_, UpdateState>) -> AppResult<UpdateCheck> {
     // `tauri dev`: an update would replace the installed app and close this one.
     if cfg!(debug_assertions) {
-        return Ok(None);
+        return Ok(UpdateCheck { disabled: true, info: None });
     }
+    Ok(UpdateCheck { disabled: false, info: find_update(&state, &updates).await? })
+}
+
+/// `Ok(None)`: up to date (or nothing published yet).
+async fn find_update(state: &AppState, updates: &UpdateState) -> AppResult<Option<UpdateInfo>> {
     let nightly = crate::channel::nightly();
     let manifest_url = if nightly { NIGHTLY_MANIFEST_URL } else { MANIFEST_URL };
-    let Some(manifest) = fetch_manifest(&state, manifest_url).await? else {
+    let Some(manifest) = fetch_manifest(state, manifest_url).await? else {
         return Ok(None);
     };
     let prefix = if nightly { NIGHTLY_DOWNLOAD_PREFIX } else { DOWNLOAD_PREFIX };

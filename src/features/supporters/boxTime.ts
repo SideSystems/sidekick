@@ -1,5 +1,5 @@
 /** Time with SideKick towards the daily box. The server adds the minutes up; the app only says "still here", never what is watched. */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { z } from "zod";
 import { useSession } from "@/features/auth/session";
@@ -53,6 +53,22 @@ export function rememberBoxes(user: number, { boxes, minutesToday }: { boxes: nu
   write({ user, next: readBoxState(user)?.next ?? 0, boxes, minutesToday });
 }
 
+/**
+ * The minutes to show now. The app beats only every five minutes and adds the minutes since then itself, while something plays here.
+ * `known` is what the server said when it was last asked for everything. The last minute waits for the server, which gives the box.
+ */
+export function shownMinutes(state: BoxState | null, known: number, now: number, active: boolean): number {
+  if (!state || now > state.next + 2 * TICK_MS) return known;
+  const last = state.next - BEAT_MS;
+  // It rests: the box is earned, or the support has ended.
+  if (now < last) return Math.max(known, state.minutesToday);
+  const midnight = now - (now % DAY_MS);
+  const base = last >= midnight ? state.minutesToday : 0;
+  if (!active || base >= BOX_MINUTES) return base;
+  const since = Math.floor((Math.min(now, state.next) - Math.max(last, midnight)) / 60_000);
+  return Math.min(BOX_MINUTES - 1, base + since);
+}
+
 interface Tick {
   user: number;
   active: boolean;
@@ -92,10 +108,24 @@ const running = new Map<symbol, Kind>();
 const clock = createBoxClock((start) => call("supporters_beat", { start }));
 let timer: ReturnType<typeof setInterval> | undefined;
 
+const isActive = () => [...running.values()].some((kind) => kind === "player" || !document.hidden);
+
+/** The minutes today, going up while the settings are open. Sends nothing. */
+export function useShownMinutes(known: number): number {
+  const user = useSession((s) => s.user?.id);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 5_000);
+    return () => clearInterval(id);
+  }, []);
+  const counting = useSettings((s) => s.countBoxTime);
+  return user === undefined ? known : shownMinutes(readBoxState(user), known, now, counting && isActive());
+}
+
 function tick(): void {
   const user = useSession.getState().user?.id;
   if (user === undefined || !useSettings.getState().countBoxTime) return;
-  const active = [...running.values()].some((kind) => kind === "player" || !document.hidden);
+  const active = isActive();
   void clock.tick({ user, active, now: Date.now() });
 }
 

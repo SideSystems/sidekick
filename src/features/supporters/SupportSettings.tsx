@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
 import { ART } from "./art";
 import { BoxOpening, Chances } from "./BoxOpening";
-import { BOX_MINUTES, rememberBoxes } from "./boxTime";
+import { BOX_MINUTES, rememberBoxes, useShownMinutes, useWaitingBoxes } from "./boxTime";
 import { CardPreview } from "./CardPreview";
 import { LookEditor } from "./LookEditor";
 import { DEFAULT_LOOK, tierFor } from "./looks";
@@ -123,7 +123,13 @@ export function SupportSettings(): ReactElement {
 /** Today's minutes, the boxes that wait, and the way to open them. */
 function DailyBox({ me, active, onOpen }: { me: MySupport; active: boolean; onOpen(): void }) {
   const counting = useSettings((s) => s.countBoxTime);
-  const minutes = Math.min(BOX_MINUTES, me.minutesToday);
+  const minutes = Math.min(BOX_MINUTES, useShownMinutes(me.minutesToday));
+  const client = useQueryClient();
+  // Earned while this page is open.
+  const earned = useWaitingBoxes((s) => s.boxes) > me.boxes;
+  useEffect(() => {
+    if (earned) void client.invalidateQueries({ queryKey: ["my-support"] });
+  }, [earned, client]);
   return (
     <Section title="Daily box">
       {active && (

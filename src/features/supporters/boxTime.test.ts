@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createBoxClock, readBoxState } from "./boxTime";
+import { createBoxClock, readBoxState, shownMinutes } from "./boxTime";
 import { KickError } from "@/kick/errors";
 
 const MINUTE = 60_000;
@@ -101,5 +101,37 @@ describe("time for the daily box", () => {
     const { open, run } = setup();
     await run([open()], 1);
     expect(readBoxState(2)).toBeNull();
+  });
+});
+
+describe("the minutes shown between two beats", () => {
+  const beatAt = (minutesToday: number, at = NOON) => ({ user: 1, boxes: 0, minutesToday, next: at + 5 * MINUTE });
+
+  it("go up by the minute without asking the server", () => {
+    const shown = [0, 0.9, 1, 4.5].map((later) => shownMinutes(beatAt(20), 15, NOON + later * MINUTE, true));
+    expect(shown).toEqual([20, 20, 21, 24]);
+  });
+
+  it("wait for a late beat and never run ahead of it", () => {
+    expect(shownMinutes(beatAt(20), 15, NOON + 5.5 * MINUTE, true)).toBe(25);
+    expect(shownMinutes(beatAt(20), 15, NOON + 60 * MINUTE, true)).toBe(15);
+  });
+
+  it("stand still while nothing plays", () => {
+    expect(shownMinutes(beatAt(20), 15, NOON + 4 * MINUTE, false)).toBe(20);
+  });
+
+  it("leave the last minute to the server, which gives the box", () => {
+    expect(shownMinutes(beatAt(57), 57, NOON + 4 * MINUTE, true)).toBe(59);
+    expect(shownMinutes({ ...beatAt(60), next: NOON + 700 * MINUTE }, 55, NOON + MINUTE, true)).toBe(60);
+  });
+
+  it("begin again after midnight UTC", () => {
+    const midnight = Date.UTC(2027, 0, 11);
+    expect(shownMinutes(beatAt(40, midnight - 2 * MINUTE), 0, midnight + 1.5 * MINUTE, true)).toBe(1);
+  });
+
+  it("are what the server said when this computer has not counted", () => {
+    expect(shownMinutes(null, 42, NOON, true)).toBe(42);
   });
 });

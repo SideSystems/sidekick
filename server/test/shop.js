@@ -232,3 +232,11 @@ test("only the shop's own page may call from a browser", async () => {
     assert.equal((await ask(origin)).headers["access-control-allow-origin"], undefined);
   }
 });
+
+test("checkout puts a person among the supporters only when they tick it, and never takes them off", async () => {
+  const listed = (result) => result.seen.filter((r) => r.method === "PATCH" && r.body.listed !== undefined).map((r) => r.body.listed);
+  assert.deepEqual(listed(await shop("checkout", { plan: "month", lang: "cs", listed: true })), [true]);
+  assert.deepEqual(listed(await shop("checkout", { plan: "month", lang: "cs", listed: false })), []);
+  assert.deepEqual(listed(await shop("checkout", { plan: "month", lang: "cs" })), []);
+  assert.equal((await shop("checkout", { plan: "month", lang: "cs", listed: "yes" })).status, 400);
+});

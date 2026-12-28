@@ -246,6 +246,14 @@ function Switches({ me, active }: { me: MySupport; active: boolean }) {
           </Button>
         </div>
       )}
+      {active && (
+        <SwitchRow
+          label={t("Show me among the supporters")}
+          hint={t("Your Kick name in About SideKick and on our website, where anybody can see it")}
+          checked={now.listed}
+          onChange={(listed) => save.mutate({ listed })}
+        />
+      )}
       {save.error && (
         <p role="alert" className="text-xs text-live">
           {supportError(save.error)}

@@ -73,6 +73,12 @@ export const texts: Readonly<Record<string, string>> = {
   "You already have every look. The box waits for new ones.": "Všechny vzhledy už máš. Bedna počká na nové.",
   "{count} boxes wait": "Čeká {count} bedna|Čekají {count} bedny|Čeká {count} beden",
 
+  "Show me among the supporters": "Ukázat mě mezi podporovateli",
+  "Your Kick name in About SideKick and on our website, where anybody can see it":
+    "Tvoje jméno z Kicku v O aplikaci SideKick a na našem webu, kde ho uvidí každý",
+  "They support SideKick": "Ti, co podporují SideKick",
+  "and {count} more": "a další: {count}",
+
   // The editor
   "Back to support": "Zpět na podporu",
   Colours: "Barvy",

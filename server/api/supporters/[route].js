@@ -19,12 +19,14 @@ import {
   publicList,
   stateOf,
   supporterFor,
+  thanksList,
   twitchUser,
   updateSupporter,
 } from "../_supporters.js";
 
 const ROUTES = {
   list: { method: "GET", run: list },
+  thanks: { method: "GET", run: thanks },
   me: { method: "GET", run: me },
   look: { method: "POST", run: look },
   choose: { method: "POST", run: choose },
@@ -79,10 +81,19 @@ function allowShop(req, res) {
   res.setHeader("Access-Control-Max-Age", "3600");
 }
 
+const cachePublic = (res) => res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+
 async function list(_req, res) {
   const rows = await publicList();
-  res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+  cachePublic(res);
   return rows;
+}
+
+/** For the website and the app's About page: the people who agreed to be named. */
+async function thanks(_req, res) {
+  const people = await thanksList();
+  cachePublic(res);
+  return people;
 }
 
 const STRANGER = {
@@ -228,11 +239,13 @@ function langOf(value = "en") {
 
 /** Opens Stripe's payment page. */
 async function checkout(req) {
-  const { plan: name, amount, lang: rawLang } = readBody(req);
+  const { plan: name, amount, lang: rawLang, listed = false } = readBody(req);
   const lang = langOf(rawLang);
   const plan = planOf(name, amount);
-  if (!plan) throw new HttpError(400);
+  if (!plan || typeof listed !== "boolean") throw new HttpError(400);
   const row = await supporterFor(await shopUser(req));
+  // An unticked box is no wish to leave the list: the switch in the app does that.
+  if (listed && !row.listed) await updateSupporter(row.id, { listed: true });
   const customer = row.stripe_customer_id ?? (await newCustomer(row));
   return { url: await openCheckout({ customer, supporterId: row.id, plan, lang, shopUrl: shopUrl(lang) }) };
 }

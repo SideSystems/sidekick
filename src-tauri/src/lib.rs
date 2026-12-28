@@ -635,6 +635,7 @@ pub fn run() {
             supporters::supporters_link_twitch,
             supporters::supporters_unlink_twitch,
             supporters::supporters_portal,
+            supporters::supporters_thanks,
             supporters::supporters_beat,
             supporters::supporters_open,
             updater::update_check,

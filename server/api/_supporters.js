@@ -158,6 +158,8 @@ export async function stateOf(row) {
   };
 }
 
+const tierOf = (totalDays) => TIER_DAYS.filter((days) => totalDays >= days).length;
+
 /** What anybody may see about a supporter: nothing about payments. */
 export function publicRow(row, state) {
   const past = state.activeUntil === null;
@@ -165,7 +167,7 @@ export function publicRow(row, state) {
   return {
     kickUserId: row.kick_user_id,
     twitchLogin: row.on_twitch ? row.twitch_login : null,
-    tier: TIER_DAYS.filter((days) => state.totalDays >= days).length,
+    tier: tierOf(state.totalDays),
     past,
     look,
     accent: !past && row.accent,
@@ -176,18 +178,35 @@ export function publicRow(row, state) {
   };
 }
 
-/** Everybody who supports or once did, except those who hide it. */
-export async function publicList() {
+/** Everybody's row with the state of their support. `filter` narrows the rows in the database. */
+async function rowsWithState(filter = "") {
   const [rows, returned] = await Promise.all([
-    allRows("sidekick_supporters", `select=${LIST_COLUMNS}&order=id`),
+    allRows("sidekick_supporters", `select=${LIST_COLUMNS}${filter}&order=id`),
     allRows("sidekick_returns", "select=*&order=payment_intent"),
   ]);
   const returns = byIntent(returned);
-  return rows
-    .filter((row) => !row.badge_hidden)
-    .map((row) => ({ row, state: supportOf(row, returns) }))
-    .filter(({ state }) => state.state !== "none")
-    .map(({ row, state }) => publicRow(row, state));
+  return rows.filter((row) => !row.badge_hidden).map((row) => ({ row, state: supportOf(row, returns) }));
+}
+
+/** Everybody who supports or once did, except those who hide it. */
+export async function publicList() {
+  return (await rowsWithState()).filter(({ state }) => state.state !== "none").map(({ row, state }) => publicRow(row, state));
+}
+
+const THANKS = 60;
+
+/** People who agreed to be named and support now, the longest support first. */
+export async function thanksList() {
+  const listed = (await rowsWithState("&listed=is.true"))
+    .filter(({ row, state }) => row.listed && state.activeUntil !== null)
+    .sort((a, b) => b.state.totalDays - a.state.totalDays);
+  const people = listed.slice(0, THANKS).map(({ row, state }) => ({
+    name: row.kick_name,
+    tier: tierOf(state.totalDays),
+    palette: row.look.palette ?? "sidekick",
+    nameStyle: row.look.name ?? "gradient",
+  }));
+  return { total: listed.length, people };
 }
 
 /** A clean look of known pieces that are free or in `owned`. Throws 400 for nonsense and 403 for a piece the person does not have. */

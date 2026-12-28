@@ -255,3 +255,40 @@ test("an unknown route is 404 and a wrong method 405", async () => {
   assert.equal((await call({ route: "constructor" })).result.status, 404);
   assert.equal((await call({ route: "look" })).result.status, 405);
 });
+
+const thanksRow = (id, extra = {}) => row({ id, kick_user_id: id, kick_name: `Person${id}`, listed: true, ...extra });
+const paid = (days, before) => [{ kind: "once", days, paid_at: ago(before), payment_intent: null }];
+
+test("thanks names only people who agreed and support now, longest first", async () => {
+  const rows = [
+    thanksRow(1, { sidekick_payments: paid(365, 10) }),
+    thanksRow(2, { sidekick_payments: paid(365, 200) }),
+    thanksRow(3, { listed: false }),
+    thanksRow(4, { sidekick_payments: paid(30, 100) }),
+    thanksRow(5, { sidekick_payments: [] }),
+  ];
+  const { result } = await call({ route: "thanks", token: null }, rows);
+  assert.equal(result.status, 200);
+  assert.match(result.headers["cache-control"], /s-maxage=60/);
+  // No ids, days or amounts.
+  assert.deepEqual(result.body, {
+    total: 2,
+    people: [
+      { name: "Person2", tier: 2, palette: "ocean", nameStyle: "solid" },
+      { name: "Person1", tier: 0, palette: "ocean", nameStyle: "solid" },
+    ],
+  });
+});
+
+test("thanks shows sixty people and counts the rest, also with no saved look", async () => {
+  const rows = Array.from({ length: 70 }, (_, i) => thanksRow(i + 1, { look: {} }));
+  const { result } = await call({ route: "thanks", token: null }, rows);
+  assert.equal(result.body.total, 70);
+  assert.equal(result.body.people.length, 60);
+  assert.deepEqual(result.body.people[0], { name: "Person1", tier: 1, palette: "sidekick", nameStyle: "gradient" });
+});
+
+test("thanks respects a hidden heart", async () => {
+  const { result } = await call({ route: "thanks", token: null }, [thanksRow(1, { badge_hidden: true })]);
+  assert.deepEqual(result.body, { total: 0, people: [] });
+});

@@ -75,6 +75,7 @@ import { ambientSupported } from "@/features/player/AmbientGlow";
 import { PartnerSettings } from "@/features/partners/PartnerSettings";
 import { PendingDot } from "@/features/partners/PendingDot";
 import { BoxDot } from "@/features/supporters/BoxDot";
+import { Thanks } from "@/features/supporters/Thanks";
 import { SupportSettings } from "@/features/supporters/SupportSettings";
 
 /** A block that is a single card: the card's own title is its heading, so the block draws none. */
@@ -399,6 +400,7 @@ const ABOUT_PAGE: SettingsPage = {
     card("about-sidekick", "About SideKick", Info, () => (
       <>
         <AboutHero />
+        <Thanks />
         <Section title={t("Setup tour")}>
           <div className="flex items-center @max-2xl:flex-wrap justify-between gap-x-4 gap-y-2 text-[0.8125rem] text-mist">
             <span className="flex min-w-0 flex-col gap-0.5">

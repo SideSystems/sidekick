@@ -25,6 +25,12 @@ pub async fn supporters_list(state: State<'_, AppState>) -> AppResult<Value> {
     Ok(state.http.get(server_url("supporters/list")?).send().await?.error_for_status()?.json().await?)
 }
 
+/// The people who agreed to be named as supporters, public.
+#[tauri::command]
+pub async fn supporters_thanks(state: State<'_, AppState>) -> AppResult<Value> {
+    Ok(state.http.get(server_url("supporters/thanks")?).send().await?.error_for_status()?.json().await?)
+}
+
 #[tauri::command]
 pub async fn supporters_me(state: State<'_, AppState>) -> AppResult<Value> {
     send(&state, Method::GET, "me", None).await

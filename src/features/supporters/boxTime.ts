@@ -113,13 +113,16 @@ const isActive = () => [...running.values()].some((kind) => kind === "player" ||
 /** The minutes today, going up while the settings are open. Sends nothing. */
 export function useShownMinutes(known: number): number {
   const user = useSession((s) => s.user?.id);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 5_000);
-    return () => clearInterval(id);
-  }, []);
   const counting = useSettings((s) => s.countBoxTime);
-  return user === undefined ? known : shownMinutes(readBoxState(user), known, now, counting && isActive());
+  const [minutes, setMinutes] = useState(known);
+  // Storage and what plays are no React state, so a timer reads them.
+  useEffect(() => {
+    const read = () => setMinutes(user === undefined ? known : shownMinutes(readBoxState(user), known, Date.now(), counting && isActive()));
+    read();
+    const id = setInterval(read, 5_000);
+    return () => clearInterval(id);
+  }, [user, known, counting]);
+  return minutes;
 }
 
 function tick(): void {

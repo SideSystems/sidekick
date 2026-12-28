@@ -170,7 +170,8 @@ export function publicRow(row, state) {
     accent: !past && row.accent,
     since: new Date(state.since).toISOString().slice(0, 10),
     number: look?.showNumber ? row.number : null,
-    days: look?.showDays ? state.totalDays : null,
+    // Shown unless turned off: a new supporter has no saved look yet.
+    days: look && look.showDays !== false ? state.totalDays : null,
   };
 }
 

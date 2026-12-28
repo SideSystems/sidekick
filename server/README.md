@@ -109,9 +109,22 @@ access token; a Kick channel is not needed.
 | `link`   | POST   | Connects a Twitch account; `{ twitchToken }` must be a token given to SideKick.       |
 | `unlink` | POST   | Forgets the Twitch account.                                                           |
 | `grant`  | POST   | Gives days by hand: `{ kickUserId, days, note }`. Only for ids in `PARTNER_ADMIN_IDS`. |
+| `checkout` | POST | Opens Stripe's payment page: `{ plan: "month" \| "d30" \| "d365" \| "custom", amount, lang }`. |
+| `portal` | POST | Opens Stripe's page to cancel, change the card and download receipts. |
+| `login`, `callback`, `session` | | Sign-in with Kick on the shop page. Only its origin may call from a browser. |
+| `webhook` | POST | Stripe tells about payments. The only thing that turns support on. |
 
 Setup:
 
 1. Run `server/sql/supporters.sql` once in the Supabase SQL editor.
 2. In Vercel, set `TWITCH_CLIENT_ID` to the client id the app signs in to Twitch with. `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and
    `PARTNER_ADMIN_IDS` are the same as for SideKick Partners.
+3. In Vercel, set `SESSION_SECRET` (at least 32 random characters), `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Preview
+   deployments get Stripe's test keys and their own database, never the live ones: a customer made with one key is unknown to the other.
+4. In Stripe, add a webhook endpoint at `https://<deployment>/api/supporters/webhook`, API version `2026-12-16.endive`, with the events
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded` and `charge.dispute.closed`.
+5. In Stripe's customer portal settings, allow cancelling at the end of the period, changing the card and the invoice history. Leave
+   switching plans off.
+6. In Kick's developer settings, add the return address `https://<deployment>/api/supporters/callback`.
+7. Only to try the shop from a local copy of the website: `SHOP_ORIGIN` in a preview deployment.

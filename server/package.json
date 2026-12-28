@@ -6,5 +6,8 @@
   "description": "Holds the Kick client secret so it never ships inside SideKick",
   "scripts": {
     "test": "node --test"
+  },
+  "dependencies": {
+    "stripe": "23.4.0"
   }
 }

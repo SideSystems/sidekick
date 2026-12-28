@@ -117,6 +117,12 @@ test("Twitch is shown only when the person turned it on", () => {
   assert.equal(publicRow(row({ twitch_login: "nightowl", on_twitch: true }), state).twitchLogin, "nightowl");
 });
 
+test("days show until the person turns them off, also before the first saved look", () => {
+  const state = { state: "once", activeUntil: Date.now() + DAY, totalDays: 12, since: Date.now() - DAY };
+  assert.equal(publicRow(row({ look: {} }), state).days, 12);
+  assert.equal(publicRow(row({ look: { ...LOOK, showDays: false } }), state).days, null);
+});
+
 test("me tells a stranger that they do not support, and stores nothing", async () => {
   const { result, seen } = await call({ route: "me" }, []);
   assert.equal(result.body.state, "none");

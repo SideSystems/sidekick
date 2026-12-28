@@ -1,7 +1,10 @@
 // SideKick Supporters: who supports, and what they wear. One function for all routes (/api/supporters/<route>).
-// Every route but `list` needs the person's Kick access token (`Authorization: Bearer ...`). See server/README.md.
+// Most routes need the person's Kick access token (`Authorization: Bearer ...`); `checkout` and `portal` also take the shop page's own
+// session, which starts at `login`. See server/README.md.
 
 import { HttpError, parseAdminIds, readBody } from "../_partners.js";
+import { randomToken, readToken, sha256, shopUser, signToken } from "../_session.js";
+import { openCheckout, planOf, stripeClient } from "../_stripe.js";
 import {
   checkLook,
   db,
@@ -24,11 +27,18 @@ const ROUTES = {
   link: { method: "POST", run: link },
   unlink: { method: "POST", run: unlink },
   grant: { method: "POST", run: grant },
+  login: { method: "GET", run: login },
+  callback: { method: "GET", run: callback },
+  session: { method: "POST", run: session },
+  checkout: { method: "POST", run: checkout },
+  portal: { method: "POST", run: portal },
 };
 
 export default async function handler(req, res) {
   const route = Object.hasOwn(ROUTES, req.query.route) ? ROUTES[req.query.route] : undefined;
   if (!route) return res.status(404).end();
+  allowShop(req, res);
+  if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== route.method) {
     res.setHeader("Allow", route.method);
     return res.status(405).end();
@@ -37,12 +47,30 @@ export default async function handler(req, res) {
     const result = await route.run(req, res);
     if (result === undefined) return res.status(204).end();
     if (!res.getHeader("Cache-Control")) res.setHeader("Cache-Control", "no-store");
+    if (result.redirect) {
+      res.setHeader("Location", result.redirect);
+      return res.status(302).end();
+    }
     return res.status(200).json(result);
   } catch (error) {
     if (error instanceof HttpError) return error.body ? res.status(error.status).json(error.body) : res.status(error.status).end();
     console.error("supporters", req.query.route, error?.message);
     return res.status(500).end();
   }
+}
+
+/** The website. SHOP_ORIGIN replaces it only in a preview deployment, to try the shop from a local copy. */
+const shopOrigin = () => process.env.SHOP_ORIGIN || "https://sidekick.side-systems.eu";
+const shopUrl = (lang) => `${shopOrigin()}/${lang === "cs" ? "support" : "support-en"}`;
+
+/** Lets the shop page, and no other site, call from a browser. */
+function allowShop(req, res) {
+  res.setHeader("Vary", "Origin");
+  if (req.headers.origin !== shopOrigin()) return;
+  res.setHeader("Access-Control-Allow-Origin", shopOrigin());
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+  res.setHeader("Access-Control-Max-Age", "3600");
 }
 
 async function list(_req, res) {
@@ -162,4 +190,123 @@ async function grant(req) {
     headers: { Prefer: "return=minimal" },
     body: JSON.stringify({ supporter_id: row.id, days, note }),
   });
+}
+
+/** `lang` from the page: Czech or English. */
+function langOf(value = "en") {
+  if (value !== "cs" && value !== "en") throw new HttpError(400);
+  return value;
+}
+
+/** Opens Stripe's payment page. */
+async function checkout(req) {
+  const { plan: name, amount, lang: rawLang } = readBody(req);
+  const lang = langOf(rawLang);
+  const plan = planOf(name, amount);
+  if (!plan) throw new HttpError(400);
+  const row = await supporterFor(await shopUser(req));
+  const customer = row.stripe_customer_id ?? (await newCustomer(row));
+  return { url: await openCheckout({ customer, supporterId: row.id, plan, lang, shopUrl: shopUrl(lang) }) };
+}
+
+/** The key makes two clicks at once end with one customer. */
+async function newCustomer(row) {
+  const { id } = await stripeClient().customers.create(
+    { metadata: { app: "sidekick", supporter_id: String(row.id) } },
+    { idempotencyKey: `customer-${row.id}` },
+  );
+  await updateSupporter(row.id, { stripe_customer_id: id });
+  return id;
+}
+
+/** Opens Stripe's own page to cancel, change the card or download receipts. */
+async function portal(req) {
+  const lang = langOf(readBody(req).lang);
+  const row = await findSupporter(await shopUser(req));
+  if (!row?.stripe_customer_id) throw new HttpError(409, { error: "no_payments" });
+  const { url } = await stripeClient().billingPortal.sessions.create({
+    customer: row.stripe_customer_id,
+    locale: lang,
+    return_url: shopUrl(lang),
+  });
+  return { url };
+}
+
+// ---- Sign-in on the shop page ----
+// The page keeps a random verifier and sends only its hash. We send the person to Kick, learn who they are, forget the Kick token and
+// return a one-minute code that is worthless without the verifier. The page swaps both for a session.
+
+const KICK_OAUTH = "https://id.kick.com/oauth";
+const COOKIE = "sk_login";
+const LOGIN_MS = 10 * 60_000;
+const CODE_MS = 60_000;
+const SESSION_MS = 60 * 60_000;
+
+const callbackUrl = (req) => `https://${req.headers.host}/api/supporters/callback`;
+const loginCookie = (value, seconds) => `${COOKIE}=${value}; Path=/api/supporters; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
+
+async function login(req, res) {
+  const { challenge, next, plan, amount, lang: rawLang } = req.query;
+  const lang = langOf(rawLang);
+  if (typeof challenge !== "string" || !/^[\w-]{43}$/.test(challenge)) throw new HttpError(400);
+  if (next !== "pay" && next !== "portal") throw new HttpError(400);
+  if (next === "pay" && !planOf(plan, Number(amount))) throw new HttpError(400);
+  const state = randomToken();
+  const verifier = randomToken();
+  const wish = { next, ...(next === "pay" && { plan }), ...(plan === "custom" && { amount: String(Number(amount)) }) };
+  const cookie = signToken({ kind: "login", challenge, state, verifier, lang, wish }, LOGIN_MS);
+  res.setHeader("Set-Cookie", loginCookie(cookie, LOGIN_MS / 1000));
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: process.env.KICK_CLIENT_ID ?? "",
+    redirect_uri: callbackUrl(req),
+    scope: "user:read",
+    code_challenge: sha256(verifier),
+    code_challenge_method: "S256",
+    state,
+  });
+  return { redirect: `${KICK_OAUTH}/authorize?${query}` };
+}
+
+async function callback(req, res) {
+  const cookie = new RegExp(`(?:^|; )${COOKIE}=([^;]+)`).exec(req.headers.cookie ?? "")?.[1];
+  const started = startedLogin(cookie, req.query.state);
+  res.setHeader("Set-Cookie", loginCookie("", 0));
+  const back = (values) => ({ redirect: `${shopUrl(started.lang)}#${new URLSearchParams({ ...values, ...started.wish })}` });
+  if (typeof req.query.code !== "string") return back({ error: "signin" });
+  const response = await fetch(`${KICK_OAUTH}/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: req.query.code,
+      client_id: process.env.KICK_CLIENT_ID ?? "",
+      client_secret: process.env.KICK_CLIENT_SECRET ?? "",
+      redirect_uri: callbackUrl(req),
+      code_verifier: started.verifier,
+    }),
+  });
+  if (!response.ok) return back({ error: "signin" });
+  const { access_token: kickToken } = await response.json();
+  const user = await kickUser({ headers: { authorization: `Bearer ${kickToken}` } });
+  return back({ code: signToken({ kind: "code", challenge: started.challenge, ...user }, CODE_MS) });
+}
+
+/** The sign-in this browser started; 400 when the way back belongs to another one. */
+function startedLogin(cookie, state) {
+  let started;
+  try {
+    started = readToken(cookie, "login");
+  } catch {
+    throw new HttpError(400);
+  }
+  if (typeof state !== "string" || state !== started.state) throw new HttpError(400);
+  return started;
+}
+
+async function session(req) {
+  const { code, verifier } = readBody(req);
+  const { challenge, kickUserId, name } = readToken(code, "code");
+  if (typeof verifier !== "string" || sha256(verifier) !== challenge) throw new HttpError(401);
+  return { token: signToken({ kind: "session", kickUserId, name }, SESSION_MS), name };
 }

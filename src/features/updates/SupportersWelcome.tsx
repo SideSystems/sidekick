@@ -234,7 +234,7 @@ function SupportersShow() {
         </div>
         <p {...enter(500)} className={cn("mt-2 max-w-[60ch] text-base leading-relaxed text-pretty text-mist", enter(0).className)}>
           {t(
-            "Your support pays for developing the app and running its servers. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.",
+            "Your support pays for developing the app, its servers and a steady supply of white Monster. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.",
           )}
         </p>
         <ul {...enter(650)} className={cn("mt-6 flex flex-wrap justify-center gap-x-9 gap-y-2.5", enter(0).className)}>

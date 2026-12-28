@@ -99,7 +99,7 @@ function Hero() {
           {supports
             ? me && [supportCopy(me).title, supportCopy(me).line].filter(Boolean).join(". ")
             : t(
-                "Your support pays for developing the app and running its servers. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.",
+                "Your support pays for developing the app, its servers and a steady supply of white Monster. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.",
               )}
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">

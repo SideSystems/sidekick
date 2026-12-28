@@ -66,8 +66,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Help build SideKick.": "Podpoř vývoj SideKicku.",
   "Support development": "Podpořit vývoj",
   "Be seen.": "Buď vidět.",
-  "Your support pays for developing the app and running its servers. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.":
-    "Podpora platí vývoj aplikace a provoz serverů. SideKick zůstává zdarma pro všechny a ty jako poděkování dostaneš srdíčko, barevné jméno a kartu, které uvidí ostatní.",
+  "Your support pays for developing the app, its servers and a steady supply of white Monster. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.":
+    "Podpora platí vývoj aplikace, servery a zásoby bílých Monsterů. SideKick zůstává zdarma pro všechny a ty jako poděkování dostaneš srdíčko, barevné jméno a kartu, které uvidí ostatní.",
   "My look and boxes": "Můj vzhled a bedny",
   "From $3 a month. Opens in your browser.": "Od $3 měsíčně. Otevře se v prohlížeči.",
   "Try the colours": "Vyzkoušet barvy",

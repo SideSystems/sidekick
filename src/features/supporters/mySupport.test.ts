@@ -1,0 +1,56 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getLanguage, setLanguage } from "@/i18n";
+import { missingPieces } from "./LookEditor";
+import { DEFAULT_LOOK } from "./looks";
+import { supportCopy, type MySupport, type SupportState } from "./mySupport";
+
+const until = Date.UTC(2027, 0, 14, 12);
+const me = (state: SupportState, more: Partial<MySupport> = {}) => ({ state, activeUntil: until, nextPaymentAt: null, ...more });
+const buttons = (copy: ReturnType<typeof supportCopy>) => copy.buttons.map((b) => `${b.label}: ${b.opens}`);
+const says = (copy: ReturnType<typeof supportCopy>) => `${copy.title} ${copy.line} ${copy.hint}`;
+
+describe("supportCopy", () => {
+  const before = getLanguage();
+  beforeEach(() => setLanguage("en"));
+  afterEach(() => setLanguage(before));
+
+  it("offers in each state what can be done about it", () => {
+    expect(buttons(supportCopy(me("month")))).toEqual(["Manage payments: portal"]);
+    expect(buttons(supportCopy(me("once")))).toEqual(["Extend: shop", "Receipts: portal"]);
+    expect(buttons(supportCopy(me("cancelled")))).toEqual(["Resume the subscription: portal", "Manage payments: portal"]);
+    expect(buttons(supportCopy(me("failed")))).toEqual(["Fix the payment: portal"]);
+    expect(buttons(supportCopy(me("ended", { activeUntil: null })))).toEqual(["Support again: shop", "Receipts: portal"]);
+    expect(buttons(supportCopy(me("none", { activeUntil: null })))).toEqual(["Support SideKick: shop"]);
+  });
+
+  it("names the next payment only where one will come", () => {
+    expect(says(supportCopy(me("month", { nextPaymentAt: until })))).toContain("Next payment on January 14, 2027");
+    expect(says(supportCopy(me("month")))).not.toMatch(/next payment/i);
+  });
+
+  it("says that nothing more is charged for a one-time payment", () => {
+    const text = says(supportCopy(me("once")));
+    expect(text).toContain("January 14, 2027");
+    expect(text).toContain("Nothing is charged by itself");
+    expect(text).not.toMatch(/next payment/i);
+  });
+
+  it("names the end of a cancelled subscription and no next payment", () => {
+    const text = says(supportCopy(me("cancelled", { nextPaymentAt: until })));
+    expect(text).toContain("runs until January 14, 2027");
+    expect(text).toContain("No more payments will come");
+  });
+
+  it("writes the dates in Czech", () => {
+    setLanguage("cs");
+    expect(supportCopy(me("once")).title).toBe("Podpora do 14. ledna 2027");
+  });
+});
+
+describe("missingPieces", () => {
+  it("lists what the look needs and the person does not have", () => {
+    const look = { ...DEFAULT_LOOK, name: "tiger", frame: "dragon" };
+    expect(missingPieces(DEFAULT_LOOK, [])).toEqual([]);
+    expect(missingPieces(look, ["name:tiger"]).map((piece) => piece.id)).toEqual(["frame:dragon"]);
+  });
+});

@@ -223,7 +223,6 @@ export const texts: Readonly<Record<string, string>> = {
   "Loading screen": "Načítací obrazovka",
   "Shown while the app starts. Off shows the usual one.": "Ukáže se při spuštění aplikace. Vypnuto ukáže tu obvyklou.",
   Poster: "Plakát",
-  Sunset: "Západ slunce",
   "Pictures on Home": "Obrázky tématu",
   "Key art and the release countdown on Home, the sunset in the title bar. Off keeps only the colours.":
     "Plakát a odpočet do vydání na Domů, západ slunce v horním pruhu. Vypnuto nechá jen barvy.",

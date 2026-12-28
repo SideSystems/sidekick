@@ -11,6 +11,7 @@ import {
   Gamepad2,
   Gift,
   History,
+  Heart,
   Info,
   Keyboard,
   KeyRound,
@@ -73,6 +74,7 @@ import { osName, platform, secretStoreName } from "@/lib/platform";
 import { ambientSupported } from "@/features/player/AmbientGlow";
 import { PartnerSettings } from "@/features/partners/PartnerSettings";
 import { PendingDot } from "@/features/partners/PendingDot";
+import { SupportSettings } from "@/features/supporters/SupportSettings";
 
 /** A block that is a single card: the card's own title is its heading, so the block draws none. */
 const card = (id: string, label: string, icon: SettingsTab["icon"], render: () => ReactNode): SettingsTab => ({
@@ -558,7 +560,20 @@ const PARTNER_PAGE: SettingsPage = {
   groups: [card("partner-card", "SideKick Partner", BadgeCheck, () => <PartnerSettings />)],
 };
 
-const ALL_PAGES = [...PAGES, PARTNER_PAGE, TIPS_PAGE, UPDATES_PAGE, ABOUT_PAGE];
+/** Pinned to the bottom of the sidebar, above SideKick Partner: supporting SideKick and the look it brings. */
+const SUPPORT_PAGE: SettingsPage = {
+  id: "support",
+  get label() {
+    return t("Support");
+  },
+  icon: Heart,
+  get description() {
+    return t("Everything in SideKick stays free. Supporters get a thank-you in how they look.");
+  },
+  groups: [card("support-card", "Support", Heart, () => <SupportSettings />)],
+};
+
+const ALL_PAGES = [...PAGES, SUPPORT_PAGE, PARTNER_PAGE, TIPS_PAGE, UPDATES_PAGE, ABOUT_PAGE];
 
 /** What a search matches, besides a block's name: the settings and cards inside it. */
 const KEYWORDS: Record<string, string> = {
@@ -603,6 +618,7 @@ const KEYWORDS: Record<string, string> = {
   "chat-reset": "reset defaults restore chat settings",
   "kick-account": "sign in sign out follows sync login",
   "partner-card": "partner sidekick partner streamer badge apply application spotify discord lanyard music approve",
+  "support-card": "support supporter donate pay subscription cancel receipt heart badge colours look card frame flag twitch",
   "kick-app": "developer app client id secret credentials",
   logs: "diagnostics log errors report copy detailed verbose debug",
   "about-sidekick": "version update integrations how it connects",
@@ -731,7 +747,14 @@ function Dialog({ tabId }: { tabId: string }) {
 
   const anyHeadings = page.groups.some((g) => !g.bare);
   if (bigPicture)
-    return <BigPictureSettings pages={PAGES} pinned={[PARTNER_PAGE, TIPS_PAGE, UPDATES_PAGE, ABOUT_PAGE]} page={page} bodyRef={bodyRef} />;
+    return (
+      <BigPictureSettings
+        pages={PAGES}
+        pinned={[SUPPORT_PAGE, PARTNER_PAGE, TIPS_PAGE, UPDATES_PAGE, ABOUT_PAGE]}
+        page={page}
+        bodyRef={bodyRef}
+      />
+    );
   return createPortal(
     <div
       role="dialog"
@@ -776,6 +799,7 @@ function Dialog({ tabId }: { tabId: string }) {
                   ))}
                 </div>
                 <div className="mt-auto flex flex-col gap-0.5 pt-3 @max-2xl:mt-0 @max-2xl:flex-row @max-2xl:flex-wrap @max-2xl:pt-0">
+                  <PageItem page={SUPPORT_PAGE} current={page.id} active={active} onGroup={goToGroup} onTop={goToTop} flat />
                   <PageItem page={PARTNER_PAGE} current={page.id} active={active} onGroup={goToGroup} onTop={goToTop} flat />
                   <PageItem page={TIPS_PAGE} current={page.id} active={active} onGroup={goToGroup} onTop={goToTop} flat />
                   <PageItem page={UPDATES_PAGE} current={page.id} active={active} onGroup={goToGroup} onTop={goToTop} flat />

@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { getLanguage, t, tn } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { ART, LOOPS, type ArtPart } from "./art";
@@ -22,21 +22,19 @@ function FrameArt({ src, behind = false }: { src: string | null; behind?: boolea
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The moving background; a loop that cannot play leaves the gradient under it. */
+/** The moving background; a loop that cannot play leaves its still picture. */
 function Loop({ file }: { file: string }) {
-  const [ready, setReady] = useState(false);
   return (
     <video
       src={`/looks/${file}.mp4`}
+      poster={`/looks/${file}.webp`}
       muted
       loop
       playsInline
       autoPlay={!still()}
       preload="auto"
       disablePictureInPicture
-      onLoadedData={() => setReady(true)}
-      onError={() => setReady(false)}
-      className={cn("absolute inset-0 size-full object-cover transition-opacity duration-200", ready ? "opacity-100" : "opacity-0")}
+      className="absolute inset-0 size-full object-cover"
     />
   );
 }

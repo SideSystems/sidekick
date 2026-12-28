@@ -460,4 +460,5 @@ export const texts: Readonly<Record<string, string>> = {
   App: "Aplikace",
   Pages: "Stránky",
   "{count} days": "{count} den|{count} dny|{count} dní",
+  Sunset: "Západ slunce",
 };

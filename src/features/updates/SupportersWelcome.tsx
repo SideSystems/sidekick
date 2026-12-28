@@ -1,15 +1,21 @@
-import { MousePointer2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Gift, Heart, IdCard } from "lucide-react";
 import { mountLazyOverlay } from "@/app/lazyOverlays";
 import { closeSettings } from "@/app/ui";
+import { Button } from "@/components/Button";
+import { useSession } from "@/features/auth/session";
+import { DotHeading } from "@/features/home/DotHeading";
+import { brandLine } from "@/features/supporters/brandLine";
 import { CardPreview } from "@/features/supporters/CardPreview";
-import { lookNameCss, PALETTES } from "@/features/supporters/looks";
+import { PALETTES } from "@/features/supporters/looks";
 import { sample, wholeSet } from "@/features/supporters/samples";
-import { SupporterHeart } from "@/features/supporters/SupporterHeart";
-import { TipDialog } from "@/features/wizard/TipDialog";
+import { heartUrl } from "@/features/supporters/SupporterHeart";
 import { createTip } from "@/features/wizard/tipStore";
-import { useActs } from "@/features/wizard/useActs";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
+import mark from "../../../assets/logo-mark.svg";
+import { SCENES, stage, startShow, type Show } from "./supporterShow";
 
 const STORAGE_KEY = "supporters-welcome";
 
@@ -25,169 +31,248 @@ const tip = createTip({
 export const offerSupportersWelcome = tip.offer;
 export const playSupportersWelcome = tip.play;
 
-/** A plain name in chat gets its heart and colours, a click on it opens the card, and a box brings the card a new look. */
-const ACTS = [
-  ["plain", 1100],
-  ["heart", 1700],
-  ["reach", 800],
-  ["click", 300],
-  ["card", 2200],
-  ["box", 1300],
-  ["burst", 350],
-  ["new", 3200],
-  ["reset", 600],
-] as const;
-type Act = (typeof ACTS)[number][0];
+type Scene = keyof typeof SCENES;
 
-const STEP: Record<Act, number> = { plain: 0, heart: 0, reach: 1, click: 1, card: 1, box: 2, burst: 2, new: 2, reset: 0 };
-
-/** Where the pointer is in each act, in % of the demo. */
-const AWAY = { left: 34, top: 88 };
-const NAME = { left: 10, top: 51 };
-const POINTER: Record<Act, { left: number; top: number }> = {
-  plain: AWAY,
-  heart: AWAY,
-  reach: NAME,
-  click: NAME,
-  card: AWAY,
-  box: AWAY,
-  burst: AWAY,
-  new: AWAY,
-  reset: AWAY,
-};
-
-const ME = "NightOwl";
-const BEFORE = sample(214, { background: "echo" });
-const AFTER = sample(214, wholeSet("dragon", "lava"));
-const OTHERS = [
-  { name: "jenda", color: PALETTES.copper.b, text: "hi everyone" },
-  { name: "Modrak", color: PALETTES.ocean.a, text: "that jump again" },
-  { name: "Ryska_Liska", color: PALETTES.forest.a, text: "when is the next tournament?" },
-  { name: "pan_da", color: PALETTES.candy.a, text: "good night all" },
+const FACTS = [
+  { icon: Heart, text: "A heart and a coloured name in chat" },
+  { icon: IdCard, text: "Your own card when somebody clicks you" },
+  { icon: Gift, text: "A box every day with another look" },
 ];
 
-function Line({ name, color, text }: (typeof OTHERS)[number]) {
-  return (
-    <p className="truncate px-3 text-mist">
-      <span className="font-semibold" style={{ color }}>
-        {name}
-      </span>
-      : {t(text)}
-    </p>
-  );
+const CARDS = [
+  sample(811, wholeSet("dragon", "lava")),
+  sample(402, wholeSet("koi", "ocean")),
+  sample(214, wholeSet("samurai", "raspberry")),
+  sample(402, { palette: "sidekick", background: "echo" }),
+  sample(811, wholeSet("tiger", "sunset")),
+  sample(402, wholeSet("king", "copper")),
+  sample(214, wholeSet("crystal", "ice")),
+];
+/** How long a card stays in front. */
+const TURN_MS = 3200;
+/** The cards from the front one to the sides; those past the last lie hidden behind. */
+const SPREAD = [
+  { x: 0, y: 0, turn: 0, scale: 1, light: 1 },
+  { x: 330, y: 34, turn: 6, scale: 0.8, light: 0.6 },
+  { x: 590, y: 98, turn: 12, scale: 0.64, light: 0.32 },
+];
+/** A card with its frame, in px at its full size. */
+const CARD_HEIGHT = 440;
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function useWindowHeight(): number {
+  const [height, setHeight] = useState(window.innerHeight);
+  useEffect(() => {
+    const measure = () => setHeight(window.innerHeight);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return height;
 }
 
-function Demo({ act }: { act: Act }) {
-  const dressed = act !== "plain" && act !== "reset";
-  const before = act === "card";
-  const after = act === "new";
-  const box = act === "box";
+/** The person's own card in one look after another, spread like a hand of cards. Before `out` they all sit in the middle, unseen. */
+function Fan({ out, height }: { out: boolean; height: number }) {
+  const user = useSession((s) => s.user);
+  const [front, setFront] = useState(0);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!out || reducedMotion()) return;
+    const timer = setInterval(() => {
+      setSettled(true);
+      setFront((at) => (at + 1) % CARDS.length);
+    }, TURN_MS);
+    return () => clearInterval(timer);
+  }, [out]);
+  const scale = height / CARD_HEIGHT;
   return (
-    <div aria-hidden className="relative aspect-[16/8.5] w-full overflow-hidden rounded-2xl bg-ink ring-1 ring-white/[0.06]">
-      <div className="absolute inset-y-0 left-0 flex w-[42%] flex-col justify-center gap-3.5 border-r border-white/[0.05] bg-graphite/60 text-[0.8125rem]">
-        <Line {...OTHERS[0]!} />
-        <Line {...OTHERS[1]!} />
-        <div className="relative flex items-center bg-white/[0.05] px-3 py-1.5 text-paper">
-          <span
-            className={cn(
-              "overflow-hidden transition-[width,opacity,scale] duration-500 ease-out-quick",
-              dressed ? "w-5 scale-100 opacity-100" : "w-0 scale-50 opacity-0",
-            )}
-          >
-            <SupporterHeart tier={2} palette="sidekick" className="size-4 max-w-none" />
-          </span>
-          {/* Two names over each other: a gradient cannot be eased into a plain colour. */}
-          <span className="relative shrink-0 font-semibold">
-            <span className={cn("transition-opacity duration-500", dressed && "opacity-0")}>{ME}</span>
-            <span
-              className={cn("absolute inset-0 transition-opacity duration-500", !dressed && "opacity-0")}
-              style={lookNameCss(BEFORE.look) ?? undefined}
-            >
-              {ME}
-            </span>
-          </span>
-          <span className="truncate">: {t("clean run, well played")}</span>
-        </div>
-        <Line {...OTHERS[2]!} />
-        <Line {...OTHERS[3]!} />
-      </div>
-
-      <div className="absolute inset-y-0 right-0 left-[42%]">
-        {[
-          { supporter: BEFORE, on: before, from: "scale-95" },
-          { supporter: AFTER, on: after, from: "scale-75" },
-        ].map(({ supporter, on, from }) => (
-          <div
-            key={supporter.look.background}
-            className={cn(
-              "absolute inset-0 grid place-items-center transition-[opacity,scale] ease-out-quick",
-              on ? "scale-100 opacity-100 duration-500" : cn(from, "opacity-0 duration-150"),
-            )}
-          >
-            <CardPreview supporter={supporter} name={ME} avatarUrl={null} scale={0.62} />
-          </div>
-        ))}
-        {/* The box: the folded heart. It draws itself together and bursts into the new look. */}
+    <div aria-hidden className="relative w-full" style={{ height }}>
+      {/* The light of the card in front, in its colours. */}
+      {CARDS.map(({ look }, i) => (
         <div
-          className={cn(
-            "absolute inset-0 grid place-items-center transition-[opacity,scale] ease-out-quick",
-            box
-              ? "scale-100 opacity-100 duration-500"
-              : act === "burst"
-                ? "scale-[1.7] opacity-0 duration-300"
-                : "scale-75 opacity-0 duration-0",
-          )}
-        >
-          <SupporterHeart tier={1} palette="sidekick" className="size-28" />
-        </div>
-      </div>
-
-      <div
-        className={cn(
-          "absolute transition-[left,top,opacity] duration-700 ease-[cubic-bezier(0.45,0,0.2,1)]",
-          act === "reset" || act === "burst" || after ? "opacity-0" : "opacity-100",
-        )}
-        style={{ left: `${POINTER[act].left}%`, top: `${POINTER[act].top}%` }}
-      >
-        <MousePointer2
-          className={cn(
-            "size-5 fill-paper text-black drop-shadow-[0_2px_6px_rgb(0_0_0/0.6)] transition-transform duration-150",
-            act === "click" && "scale-[0.8]",
-          )}
+          key={look.background}
+          className="absolute top-1/2 left-1/2 aspect-[1.7] h-[230%] -translate-1/2 transition-opacity duration-[1100ms]"
+          style={{
+            background: `radial-gradient(closest-side, color-mix(in srgb, ${PALETTES[look.palette].a} 30%, transparent), color-mix(in srgb, ${PALETTES[look.palette].b} 9%, transparent) 55%, transparent)`,
+            opacity: out && i === front ? 1 : 0,
+          }}
         />
-      </div>
+      ))}
+      {CARDS.map((card, i) => {
+        const half = Math.floor(CARDS.length / 2);
+        const at = ((i - front + CARDS.length + half) % CARDS.length) - half;
+        const side = Math.sign(at);
+        const spot = SPREAD[Math.abs(at)];
+        const { x, y, turn, scale: size, light } = spot ?? { ...SPREAD[2]!, scale: 0.5, light: 0 };
+        return (
+          <div
+            key={card.look.background}
+            className="absolute inset-0 grid place-items-center motion-safe:transition-[transform,opacity,filter] motion-safe:duration-[950ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
+            style={{
+              transform: out ? `translate(${side * x * scale}px, ${y * scale}px) rotate(${side * turn}deg) scale(${size})` : "scale(0.1)",
+              opacity: out && spot ? 1 : 0,
+              filter: `brightness(${light})`,
+              zIndex: 10 - Math.abs(at),
+              transitionDelay: settled ? "0ms" : `${Math.abs(at) * 90}ms`,
+            }}
+          >
+            <CardPreview supporter={card} name={user?.name ?? "NightOwl"} avatarUrl={user?.avatarUrl ?? null} scale={scale} />
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-const STEPS = ["A heart and a coloured name in chat", "Your own card when somebody clicks you", "A box every day with another look"];
+let shows = 0;
 
-/** "Support the development of SideKick": what supporters get, played in a small copy of the chat, and the way to the page about it. */
-export function SupportersWelcome() {
-  const open = tip.useOpen();
-  const act = useActs(ACTS, open, "new");
-  if (!open) return null;
-  return (
-    <TipDialog
-      eyebrow="New in SideKick"
-      title="Support the development of SideKick"
-      text="You can now support the development of the app. SideKick stays free for everybody, and as a thank-you others see your support on you."
-      steps={STEPS}
-      step={STEP[act]}
-      note="You find it any time under the heart in the title bar."
-      action={{
-        label: "See what you get",
-        onClick: () => {
-          tip.leave();
-          closeSettings();
-          window.location.hash = "/support";
-        },
-      }}
-      onClose={tip.close}
+/**
+ * SideKick Supporters are here: dots from all over the window gather into the logo, it beats like a heart and becomes one, and out
+ * of the heart fly cards with the person's own name. A click goes straight to the cards.
+ */
+function SupportersShow() {
+  const [scene, setScene] = useState<Scene>(() => (reducedMotion() ? "cards" : "dots"));
+  // A heading of its own each time, so that a replay writes it again.
+  const [heading] = useState(() => `supporters-show-${++shows}`);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fanRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLButtonElement>(null);
+  const showRef = useRef<Show | null>(null);
+  const height = useWindowHeight();
+  const fanHeight = Math.min(660, Math.max(220, height * 0.42));
+  const ended = scene === "cards";
+
+  const middle = stage(window.innerWidth, height);
+
+  useEffect(() => {
+    if (reducedMotion() || !canvasRef.current) return;
+    showRef.current = startShow(canvasRef.current, mark, heartUrl(1, "sidekick", false), () => {
+      const box = fanRef.current!.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    const timers = (["logo", "heart", "inhale", "cards"] as const).map((next) =>
+      setTimeout(() => setScene((now) => (now === "cards" ? now : next)), SCENES[next]),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      showRef.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") tip.close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // Focus moves to the button once it shows; earlier it would scroll the hidden part into view.
+  useEffect(() => {
+    if (ended) mainRef.current?.focus({ preventScroll: true });
+  }, [ended]);
+
+  const skip = () => {
+    if (ended) return;
+    showRef.current?.skip();
+    setScene("cards");
+  };
+  /** Comes in once the cards are out, one part after another. */
+  const enter = (delay: number) => ({
+    className: cn(
+      "motion-safe:transition-[opacity,translate] motion-safe:duration-700 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]",
+      ended ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0",
+    ),
+    style: { transitionDelay: ended ? `${delay}ms` : "0ms" },
+  });
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-escape-layer
+      aria-label={t("Support the development of SideKick")}
+      onClick={skip}
+      className={cn(
+        "fixed inset-0 z-[190] bg-[#050507] motion-safe:animate-[fade-in_400ms_ease-out]",
+        ended ? "overflow-x-hidden overflow-y-auto" : "overflow-hidden",
+      )}
     >
-      <Demo act={act} />
-    </TipDialog>
+      <canvas ref={canvasRef} aria-hidden className="pointer-events-none fixed inset-0 size-full" />
+
+      {(
+        [
+          ["logo", "SideKick is free. And it stays free."],
+          ["heart", "Now you can support its development."],
+        ] as const
+      ).map(([at, line]) => (
+        <p
+          key={at}
+          aria-hidden={scene !== at}
+          className={cn(
+            "pointer-events-none absolute inset-x-6 text-center font-display text-[clamp(1.75rem,4vw,3.25rem)] leading-tight font-semibold tracking-[-0.03em] text-balance text-paper transition-[opacity,translate,filter] ease-[cubic-bezier(0.32,0.72,0,1)]",
+            scene === at ? "translate-y-0 opacity-100 blur-none duration-700" : "translate-y-5 opacity-0 blur-sm duration-300",
+          )}
+          style={{ top: middle.y + middle.size / 2 + 28, transitionDelay: scene === "heart" && at === "heart" ? "750ms" : "0ms" }}
+        >
+          {t(line)}
+        </p>
+      ))}
+
+      <div
+        className={cn(
+          "relative flex min-h-full flex-col items-center justify-center px-8 py-6 text-center",
+          !ended && "pointer-events-none",
+        )}
+        inert={!ended}
+      >
+        <div ref={fanRef} className="w-full">
+          <Fan out={ended} height={fanHeight} />
+        </div>
+        {/* The room is kept: the heading is written only once it is its turn. */}
+        <div className="mt-6 h-[calc(max(3.5rem,6vh)*1.25)] w-[min(1200px,92vw)]">
+          {ended && <DotHeading id={heading} lines={[brandLine(t("Help build SideKick."))]} max="max(3.5rem, 6vh)" className="mx-auto" />}
+        </div>
+        <p {...enter(500)} className={cn("mt-2 max-w-[60ch] text-base leading-relaxed text-pretty text-mist", enter(0).className)}>
+          {t(
+            "Your support pays for developing the app and running its servers. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.",
+          )}
+        </p>
+        <ul {...enter(650)} className={cn("mt-6 flex flex-wrap justify-center gap-x-9 gap-y-2.5", enter(0).className)}>
+          {FACTS.map(({ icon: Icon, text }) => (
+            <li key={text} className="flex items-center gap-2.5 text-[0.875rem] text-paper">
+              <Icon className="size-[18px] text-signal" strokeWidth={1.9} aria-hidden />
+              {t(text)}
+            </li>
+          ))}
+        </ul>
+        <div {...enter(800)} className={cn("mt-7 flex items-center gap-3", enter(0).className)}>
+          <Button variant="ghost" onClick={tip.close} className="px-5">
+            {t("Later")}
+          </Button>
+          <Button
+            ref={mainRef}
+            variant="primary"
+            className="px-7"
+            onClick={() => {
+              tip.leave();
+              closeSettings();
+              window.location.hash = "/support";
+            }}
+          >
+            {t("See what you get")}
+          </Button>
+        </div>
+        <p {...enter(950)} className={cn("mt-4 text-xs text-fog", enter(0).className)}>
+          {t("You find it any time under the heart in the title bar.")}
+        </p>
+      </div>
+    </div>,
+    document.body,
   );
+}
+
+export function SupportersWelcome() {
+  return tip.useOpen() ? <SupportersShow /> : null;
 }
 
 mountLazyOverlay("supporters-welcome", SupportersWelcome);

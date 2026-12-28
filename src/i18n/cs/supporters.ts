@@ -104,13 +104,12 @@ export const texts: Readonly<Record<string, string>> = {
   // The announcement after the release notes
   "Support the development of SideKick": "Podpoř vývoj SideKicku",
   "The heart in the title bar": "Srdíčko v horní liště",
-  "You can now support the development of the app. SideKick stays free for everybody, and as a thank-you others see your support on you.":
-    "Nově můžeš podpořit vývoj aplikace. SideKick zůstává zdarma pro všechny a ty jako poděkování dostaneš vzhled, který uvidí ostatní.",
+  "SideKick is free. And it stays free.": "SideKick je zdarma. A zdarma zůstane.",
+  "Now you can support its development.": "Teď můžeš podpořit jeho vývoj.",
   "A heart and a coloured name in chat": "Srdíčko a barevné jméno v chatu",
   "Your own card when somebody clicks you": "Vlastní karta, když na tebe někdo klikne",
   "A box every day with another look": "Každý den bedna s dalším vzhledem",
   "You find it any time under the heart in the title bar.": "Kdykoliv to najdeš pod srdíčkem v horní liště.",
-  "good night all": "dobrou všem",
   "See what you get": "Co za to dostaneš",
 
   "SideKick box": "Bedna SideKicku",

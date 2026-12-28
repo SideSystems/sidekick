@@ -83,7 +83,7 @@ export function BoxOpening(props: {
     try {
       const got = await call<{ piece: string | null; boxes: number }>("supporters_open");
       setBoxes(got.boxes);
-      if (user !== undefined) rememberBoxes(user, { boxes: got.boxes, minutesToday: me.minutesToday });
+      if (user !== undefined) rememberBoxes(user, { boxes: got.boxes, minutesToday: me.minutesToday, supports: true });
       const found = LOOKS.find((look) => look.id === got.piece);
       if (!found) {
         setPhase("sealed");

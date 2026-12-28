@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactElement } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactElement } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
 import { signIn, useSession } from "@/features/auth/session";
@@ -9,43 +9,23 @@ import { t, tn } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
 import { ART } from "./art";
-import { BoxOpening, Chances } from "./BoxOpening";
-import { BOX_MINUTES, rememberBoxes, useShownMinutes, useWaitingBoxes } from "./boxTime";
+import { Chances } from "./BoxOpening";
+import { openBoxes } from "./BoxOverlay";
+import { BOX_MINUTES } from "./boxTime";
 import { CardPreview } from "./CardPreview";
 import { LookEditor } from "./LookEditor";
-import { DEFAULT_LOOK, tierFor } from "./looks";
 import {
-  linkTwitch,
   openPortal,
   openShop,
-  saveSupport,
+  ownPreview,
   supportCopy,
   supportError,
+  useBoxMinutes,
   useMySupport,
+  useSaveSupport,
   type MySupport,
-  type SupportChanges,
 } from "./mySupport";
 import type { Supporter } from "./supporters";
-
-const SAMPLE_DAYS = 126;
-
-/** The person's card as it is now; somebody without support sees a sample. */
-function previewOf(me: MySupport | undefined): Supporter {
-  const days = me?.totalDays || SAMPLE_DAYS;
-  const look = me?.look ?? DEFAULT_LOOK;
-  return {
-    kickUserId: 1,
-    twitchLogin: null,
-    tier: tierFor(days),
-    past: false,
-    look,
-    ownBackground: me?.background?.id ?? null,
-    accent: false,
-    since: new Date(me?.since ?? Date.now() - SAMPLE_DAYS * 86_400_000).toISOString().slice(0, 10),
-    number: look.showNumber ? (me?.number ?? null) : null,
-    days: look.showDays ? days : null,
-  };
-}
 
 /** Settings → Support: where the person's support stands, their look, and who sees it. */
 export function SupportSettings(): ReactElement {
@@ -53,13 +33,7 @@ export function SupportSettings(): ReactElement {
   const signedIn = useSession((s) => s.phase === "signed_in");
   const { data: me, error, isLoading, refetch } = useMySupport();
   const [editing, setEditing] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const closeBox = useCallback(() => setOpening(false), []);
-  const id = user?.id;
-  useEffect(() => {
-    if (me && id !== undefined) rememberBoxes(id, me);
-  }, [me, id]);
-  const preview = previewOf(me);
+  const preview = ownPreview(me);
   const name = user?.name ?? "NightOwl";
   const avatarUrl = user?.avatarUrl ?? null;
 
@@ -113,22 +87,15 @@ export function SupportSettings(): ReactElement {
         </div>
         {me.state !== "none" && <Switches me={me} active={active} />}
       </Section>
-      {(active || me.boxes > 0) && <DailyBox me={me} active={active} onOpen={() => setOpening(true)} />}
-      {opening && <BoxOpening me={me} preview={preview} name={name} avatarUrl={avatarUrl} onClose={closeBox} />}
+      {(active || me.boxes > 0) && <DailyBox me={me} active={active} />}
     </>
   );
 }
 
 /** Today's minutes, the boxes that wait, and the way to open them. */
-function DailyBox({ me, active, onOpen }: { me: MySupport; active: boolean; onOpen(): void }) {
+function DailyBox({ me, active }: { me: MySupport; active: boolean }) {
   const counting = useSettings((s) => s.countBoxTime);
-  const minutes = Math.min(BOX_MINUTES, useShownMinutes(me.minutesToday));
-  const client = useQueryClient();
-  // Earned while this page is open.
-  const earned = useWaitingBoxes((s) => s.boxes) > me.boxes;
-  useEffect(() => {
-    if (earned) void client.invalidateQueries({ queryKey: ["my-support"] });
-  }, [earned, client]);
+  const minutes = useBoxMinutes(me);
   return (
     <Section title="Daily box">
       {active && (
@@ -156,7 +123,7 @@ function DailyBox({ me, active, onOpen }: { me: MySupport; active: boolean; onOp
           <Chances />
           {!active && <p className="text-xs text-mist">{t("Boxes you earned wait until you support SideKick again.")}</p>}
         </div>
-        <Button variant={me.boxes > 0 ? "primary" : "secondary"} disabled={!active || me.boxes === 0} onClick={onOpen}>
+        <Button variant={me.boxes > 0 ? "primary" : "secondary"} disabled={!active || me.boxes === 0} onClick={openBoxes}>
           {me.boxes > 0 ? t("Open a box ({count})", { count: me.boxes }) : t("No box yet")}
         </Button>
       </div>
@@ -208,14 +175,8 @@ function Standing({ me }: { me: MySupport }) {
 }
 
 function Switches({ me, active }: { me: MySupport; active: boolean }) {
-  const client = useQueryClient();
   const twitch = useTwitchSession((s) => s.phase);
-  const save = useMutation({
-    mutationFn: (changes: SupportChanges) => (changes.onTwitch ? linkTwitch() : saveSupport(changes, me)),
-    onSettled: () => client.invalidateQueries({ queryKey: ["my-support"] }),
-  });
-  // The switch moves at once and goes back if the server refuses.
-  const now = save.isPending ? { ...me, ...save.variables } : me;
+  const { save, now } = useSaveSupport(me);
   return (
     <>
       <SwitchRow

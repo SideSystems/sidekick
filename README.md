@@ -161,6 +161,8 @@ Green is the app, purple is what the project runs or publishes. The diagram show
 - The same server handles SideKick Partners and badges.
 - An anonymous usage count sends a random id and the app version every few hours. No account, name or IP address is stored, and you
   can turn it off in **Settings → Updates**.
+- While a SideKick supporter watches or has a chat open, the app tells that server every five minutes that they are here, for their
+  daily box. It never says what they watch, and they can turn it off in **Settings → Support**. Nobody else's app sends this.
 - Everything else goes straight from your computer to Kick, Twitch and the services you turn on.
 
 ## Contributing

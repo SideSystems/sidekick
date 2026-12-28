@@ -6,6 +6,7 @@ import { useSession } from "@/features/auth/session";
 import { useSettings } from "@/features/settings/settings";
 import { toKickError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
+import { useSupportersStore } from "./supporters";
 
 const TICK_MS = 30_000;
 const BEAT_MS = 5 * 60_000;
@@ -24,6 +25,8 @@ const BoxStateSchema = z.object({
   next: z.number(),
   minutesToday: z.number(),
   boxes: z.number(),
+  /** The server said so. The public list does not name somebody who hides their heart. */
+  supports: z.boolean().default(false),
 });
 type BoxState = z.infer<typeof BoxStateSchema>;
 
@@ -36,11 +39,11 @@ export function readBoxState(user: number): BoxState | null {
   }
 }
 
-/** Boxes waiting to be opened, for the dot in the settings. */
-export const useWaitingBoxes = create<{ boxes: number }>(() => ({ boxes: 0 }));
+/** What this window last heard; the saved state also knows what another window heard. */
+export const useWaitingBoxes = create<{ boxes: number; supports: boolean }>(() => ({ boxes: 0, supports: false }));
 
 function write(state: BoxState): void {
-  useWaitingBoxes.setState({ boxes: state.boxes });
+  useWaitingBoxes.setState({ boxes: state.boxes, supports: state.supports });
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -49,8 +52,17 @@ function write(state: BoxState): void {
 }
 
 /** What the server said apart from a beat: the settings were opened, or a box was. */
-export function rememberBoxes(user: number, { boxes, minutesToday }: { boxes: number; minutesToday: number }): void {
-  write({ user, next: readBoxState(user)?.next ?? 0, boxes, minutesToday });
+export function rememberBoxes(user: number, said: { boxes: number; minutesToday: number; supports: boolean }): void {
+  const { boxes, minutesToday, supports } = said;
+  const known = readBoxState(user);
+  // Somebody who supports again does not wait out the rest after a refusal.
+  write({ user, next: known?.supports === supports ? known.next : 0, boxes, minutesToday, supports });
+}
+
+/** Only supporters earn boxes, so nobody else's app sends anything. */
+export function earnsBoxes(user: number): boolean {
+  const listed = useSupportersStore.getState().byKickId.get(user);
+  return (listed !== undefined && !listed.past) || (readBoxState(user)?.supports ?? false);
 }
 
 /**
@@ -67,6 +79,16 @@ export function shownMinutes(state: BoxState | null, known: number, now: number,
   if (!active || base >= BOX_MINUTES) return base;
   const since = Math.floor((Math.min(now, state.next) - Math.max(last, midnight)) / 60_000);
   return Math.min(BOX_MINUTES - 1, base + since);
+}
+
+/** Whether the signed-in person earns boxes, and how many wait to be opened. */
+export function useMyBoxes(): { earns: boolean; waiting: number } {
+  const user = useSession((s) => s.user?.id);
+  // These say when to look again.
+  useWaitingBoxes();
+  useSupportersStore((s) => s.json);
+  if (user === undefined) return { earns: false, waiting: 0 };
+  return { earns: earnsBoxes(user), waiting: readBoxState(user)?.boxes ?? 0 };
 }
 
 interface Tick {
@@ -87,16 +109,16 @@ export function createBoxClock(beat: (start: boolean) => Promise<{ minutesToday:
       const known = readBoxState(user);
       // A clock set back must not stop the beats for long.
       if (known && now < known.next && known.next - now <= DAY_MS) return;
-      const state = known ?? { user, next: 0, minutesToday: 0, boxes: 0 };
+      const state = known ?? { user, next: 0, minutesToday: 0, boxes: 0, supports: true };
       // Before the answer, so that no other window sends the same.
       write({ ...state, next: now + BEAT_MS });
       try {
         const { minutesToday, boxes } = await beat(fresh);
         fresh = false;
         const tomorrow = now - (now % DAY_MS) + DAY_MS;
-        write({ user, minutesToday, boxes, next: minutesToday >= BOX_MINUTES ? tomorrow : now + BEAT_MS });
+        write({ user, minutesToday, boxes, supports: true, next: minutesToday >= BOX_MINUTES ? tomorrow : now + BEAT_MS });
       } catch (error) {
-        if (toKickError(error).status === 403) write({ ...state, next: now + REFUSED_MS });
+        if (toKickError(error).status === 403) write({ ...state, supports: false, next: now + REFUSED_MS });
       }
     },
   };
@@ -127,12 +149,12 @@ export function useShownMinutes(known: number): number {
 
 function tick(): void {
   const user = useSession.getState().user?.id;
-  if (user === undefined || !useSettings.getState().countBoxTime) return;
+  if (user === undefined || !useSettings.getState().countBoxTime || !earnsBoxes(user)) return;
   const active = isActive();
   void clock.tick({ user, active, now: Date.now() });
 }
 
-/** Counts towards the daily box while `active`, if the person turned that on. */
+/** Counts towards a supporter's daily box while `active`, unless they turned that off. */
 export function useBoxTime(active: boolean, kind: Kind): void {
   useEffect(() => {
     if (!active) return;

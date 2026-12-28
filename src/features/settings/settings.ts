@@ -386,7 +386,7 @@ const DEFAULT_SETTINGS: Settings = {
   sevenTvCosmetics: true,
   supporterLooks: true,
   preferSevenTv: false,
-  countBoxTime: false,
+  countBoxTime: true,
   sidekickBadges: true,
   hiddenOwnSidekickBadges: [],
   uploaderPreset: "ctrlv",

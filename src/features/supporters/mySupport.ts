@@ -1,13 +1,14 @@
 /** The signed-in person's own support: how long it runs, what they own and wear. The server decides all of it. */
 import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/session";
 import { getLanguage, t } from "@/i18n";
 import { toKickError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
 import { openExternal } from "@/lib/open";
-import { knownLook, type Look } from "./looks";
-import { setSupporters, useSupportersStore } from "./supporters";
+import { BOX_MINUTES, rememberBoxes, useShownMinutes, useWaitingBoxes } from "./boxTime";
+import { DEFAULT_LOOK, knownLook, tierFor, type Look } from "./looks";
+import { setSupporters, useSupportersStore, type Supporter } from "./supporters";
 
 /** `month` renews by itself, `once` is paid for a time, `cancelled` runs out, `failed` waits for a working card. */
 export type SupportState = "none" | "month" | "once" | "cancelled" | "failed" | "ended";
@@ -49,6 +50,7 @@ export function useMySupport() {
     queryKey: [...KEY, id],
     queryFn: async (): Promise<MySupport> => {
       const me = await call<Omit<MySupport, "look"> & { look: unknown }>("supporters_me");
+      if (id !== null) rememberBoxes(id, { ...me, supports: me.activeUntil !== null });
       return { ...me, look: me.look === null ? null : knownLook(me.look) };
     },
     enabled: signedIn,
@@ -66,16 +68,63 @@ export function useMySupport() {
   return query;
 }
 
+/** Today's minutes towards the box, going up while they are shown. Asks the server again once a box is earned meanwhile. */
+export function useBoxMinutes({ boxes, minutesToday }: Pick<MySupport, "boxes" | "minutesToday">): number {
+  const minutes = Math.min(BOX_MINUTES, useShownMinutes(minutesToday));
+  const client = useQueryClient();
+  const earned = useWaitingBoxes((s) => s.boxes) > boxes;
+  useEffect(() => {
+    if (earned) void client.invalidateQueries({ queryKey: KEY });
+  }, [earned, client]);
+  return minutes;
+}
+
+const SAMPLE_DAYS = 126;
+
+/** The person's card as it is now; somebody without support sees a sample. */
+export function ownPreview(me: MySupport | undefined): Supporter {
+  const days = me?.totalDays || SAMPLE_DAYS;
+  const look = me?.look ?? DEFAULT_LOOK;
+  return {
+    kickUserId: 1,
+    twitchLogin: null,
+    tier: tierFor(days),
+    past: false,
+    look,
+    ownBackground: me?.background?.id ?? null,
+    accent: false,
+    since: new Date(me?.since ?? Date.now() - SAMPLE_DAYS * 86_400_000).toISOString().slice(0, 10),
+    number: look.showNumber ? (me?.number ?? null) : null,
+    days: look.showDays ? days : null,
+  };
+}
+
 export type SupportChanges = Partial<Pick<MySupport, "accent" | "badgeHidden" | "listed" | "onTwitch"> & { look: Look }>;
+
+/** What the public list says about this person, made here: it leaves them out while they hide their heart. */
+function ownRow(id: number, me: MySupport): Supporter {
+  return {
+    kickUserId: id,
+    twitchLogin: null,
+    tier: tierFor(me.totalDays),
+    past: me.activeUntil === null,
+    look: me.look ?? DEFAULT_LOOK,
+    ownBackground: null,
+    accent: me.accent,
+    since: new Date(me.since ?? Date.now()).toISOString().slice(0, 10),
+    number: null,
+    days: null,
+  };
+}
 
 /** Saves what is sent and shows it in this app at once; others see it when their list refreshes. */
 export async function saveSupport(changes: SupportChanges, me: MySupport): Promise<void> {
   await call("supporters_look", { changes });
   const id = useSession.getState().user?.id;
   const { byKickId } = useSupportersStore.getState();
-  if (id === undefined || !byKickId.has(id)) return;
+  if (id === undefined || (!byKickId.has(id) && me.state === "none")) return;
   const next = { ...me, ...changes };
-  const rows = [...byKickId.values()];
+  const rows = byKickId.has(id) ? [...byKickId.values()] : [...byKickId.values(), ownRow(id, me)];
   if (next.badgeHidden) return setSupporters(rows.filter((s) => s.kickUserId !== id));
   setSupporters(
     rows.map((s) => {
@@ -96,6 +145,16 @@ export async function saveSupport(changes: SupportChanges, me: MySupport): Promi
       };
     }),
   );
+}
+
+/** The switches: `now` moves at once and goes back if the server refuses. */
+export function useSaveSupport(me: MySupport) {
+  const client = useQueryClient();
+  const save = useMutation({
+    mutationFn: (changes: SupportChanges) => (changes.onTwitch ? linkTwitch() : saveSupport(changes, me)),
+    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+  });
+  return { save, now: save.isPending ? { ...me, ...save.variables } : me };
 }
 
 export const chooseStart = (id: string) => call("supporters_choose", { id });

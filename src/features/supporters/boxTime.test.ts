@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createBoxClock, readBoxState, shownMinutes } from "./boxTime";
+import { createBoxClock, earnsBoxes, readBoxState, rememberBoxes, shownMinutes } from "./boxTime";
+import { DEFAULT_LOOK } from "./looks";
+import { SupportersSchema, useSupportersStore } from "./supporters";
 import { KickError } from "@/kick/errors";
 
 const MINUTE = 60_000;
@@ -104,8 +106,52 @@ describe("time for the daily box", () => {
   });
 });
 
+describe("who earns boxes", () => {
+  const listed = (past: boolean) => {
+    const row = { kickUserId: 1, twitchLogin: null, tier: 1, past, look: DEFAULT_LOOK, accent: false, since: "2026-08-05" };
+    useSupportersStore.setState({ json: "", byKickId: new Map(SupportersSchema.parse([row]).map((s) => [s.kickUserId, s])) });
+  };
+  beforeEach(() => useSupportersStore.setState({ json: "[]", byKickId: new Map() }));
+
+  it("is nobody the app does not know as a supporter, so other people's apps send nothing", () => {
+    expect(earnsBoxes(1)).toBe(false);
+  });
+
+  it("is a supporter on the list, until the support ends", () => {
+    listed(false);
+    expect(earnsBoxes(1)).toBe(true);
+    listed(true);
+    expect(earnsBoxes(1)).toBe(false);
+  });
+
+  it("is a supporter who hides their heart and so is not on the list", () => {
+    rememberBoxes(1, { boxes: 0, minutesToday: 0, supports: true });
+    expect(earnsBoxes(1)).toBe(true);
+    expect(earnsBoxes(2)).toBe(false);
+  });
+
+  it("is no longer who the server refused", async () => {
+    rememberBoxes(1, { boxes: 0, minutesToday: 0, supports: true });
+    const { open, run } = setup(() => Promise.reject(new KickError("http", "refused", { status: 403 })));
+    await run([open()], 1);
+    expect(earnsBoxes(1)).toBe(false);
+  });
+
+  it("counts at once when the support starts again after a refusal", async () => {
+    const refused = setup(() => Promise.reject(new KickError("http", "refused", { status: 403 })));
+    await refused.run([refused.open()], 1);
+    rememberBoxes(1, { boxes: 0, minutesToday: 0, supports: true });
+    expect(readBoxState(1)?.next).toBe(0);
+  });
+
+  it("reads what an older version saved", () => {
+    localStorage.setItem("supporter-box", JSON.stringify({ user: 1, next: 5, minutesToday: 3, boxes: 2 }));
+    expect(readBoxState(1)).toMatchObject({ boxes: 2, supports: false });
+  });
+});
+
 describe("the minutes shown between two beats", () => {
-  const beatAt = (minutesToday: number, at = NOON) => ({ user: 1, boxes: 0, minutesToday, next: at + 5 * MINUTE });
+  const beatAt = (minutesToday: number, at = NOON) => ({ user: 1, boxes: 0, minutesToday, supports: true, next: at + 5 * MINUTE });
 
   it("go up by the minute without asking the server", () => {
     const shown = [0, 0.9, 1, 4.5].map((later) => shownMinutes(beatAt(20), 15, NOON + later * MINUTE, true));

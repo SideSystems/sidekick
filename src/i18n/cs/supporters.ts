@@ -84,6 +84,8 @@ export const texts: Readonly<Record<string, string>> = {
     "Otevře se, když na tebe někdo v chatu klikne. Pozadí, rámeček a barvy si skládáš.",
   "You can also upload a GIF or a video. We approve it before others see it.":
     "Nahrát si můžeš i vlastní GIF nebo video. Než ho uvidí ostatní, schválíme ho.",
+  "Your browser didn't open. Go to {address}.": "Prohlížeč se neotevřel. Otevři si v něm {address}.",
+  "And plenty more. New ones keep coming.": "A spousta dalších. Nové budou přibývat.",
   "The heart grows with you.": "Srdíčko roste s tebou.",
   "All the time you ever supported counts. If you take a break, the heart turns grey but the time stays yours.":
     "Počítá se celková doba podpory. Když si dáš pauzu, srdíčko zešedne, ale nasbíraný čas ti zůstane.",
@@ -109,6 +111,7 @@ export const texts: Readonly<Record<string, string>> = {
   "A heart and a coloured name in chat": "Srdíčko a barevné jméno v chatu",
   "Your own card when somebody clicks you": "Vlastní karta, když na tebe někdo klikne",
   "A box every day with another look": "Každý den bedna s dalším vzhledem",
+  "Plenty more looks, and new ones keep coming": "Spousta dalších vzhledů a nové budou přibývat",
   "You find it any time under the heart in the title bar.": "Kdykoliv to najdeš pod srdíčkem v horní liště.",
   "See what you get": "Co za to dostaneš",
 

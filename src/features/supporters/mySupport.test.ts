@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getLanguage, setLanguage } from "@/i18n";
 import { missingPieces, startLook, uploadStatus } from "./LookEditor";
 import { DEFAULT_LOOK } from "./looks";
-import { ownPreview, supportCopy, type MySupport, type SupportState } from "./mySupport";
+import { openShop, ownPreview, supportCopy, supportError, type MySupport, type SupportState } from "./mySupport";
 
 const until = Date.UTC(2027, 0, 14, 12);
 const me = (state: SupportState, more: Partial<MySupport> = {}) => ({ state, activeUntil: until, nextPaymentAt: null, ...more });
@@ -82,4 +82,9 @@ it("shows a new supporter their own days, and the sample only to somebody who ne
   const mine = { state: "once", totalDays: 0, since: Date.UTC(2026, 11, 28), look: null, background: null } as MySupport;
   expect(ownPreview(mine)).toMatchObject({ days: 0, tier: 0 });
   expect(ownPreview({ ...mine, state: "none" })).toMatchObject({ days: 126, tier: 1 });
+});
+
+it("gives the shop's address when the browser did not open", async () => {
+  const error = await openShop().catch((e: unknown) => e);
+  expect(supportError(error)).toContain("sidekick.side-systems.eu/support");
 });

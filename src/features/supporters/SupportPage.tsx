@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { openSettings } from "@/app/ui";
 import { Button } from "@/components/Button";
@@ -12,7 +13,7 @@ import { useMyBoxes } from "./boxTime";
 import { brandLines } from "./brandLine";
 import { CardPreview } from "./CardPreview";
 import { lookNameCss, PALETTES, type Look, type PaletteId, type Tier } from "./looks";
-import { openShop, ownPreview, supportCopy, useMySupport } from "./mySupport";
+import { openShop, ownPreview, supportCopy, supportError, useMySupport } from "./mySupport";
 import { sample, wholeSet } from "./samples";
 import { SupporterHeart } from "./SupporterHeart";
 import { ThanksNames, useThanks } from "./Thanks";
@@ -52,10 +53,18 @@ function useMine() {
 }
 
 function SupportNow() {
+  const open = useMutation({ mutationFn: openShop });
   return (
-    <Button variant="primary" className="px-6" onClick={() => void openShop()}>
-      {t("Support development")}
-    </Button>
+    <>
+      <Button variant="primary" className="px-6" disabled={open.isPending} onClick={() => open.mutate()}>
+        {t("Support development")}
+      </Button>
+      {open.error && (
+        <p role="alert" className="order-last basis-full text-xs text-live">
+          {supportError(open.error)}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -206,6 +215,7 @@ function Cards() {
           </li>
         ))}
       </ul>
+      <p className="mt-16 text-center text-lg text-paper">{t("And plenty more. New ones keep coming.")}</p>
     </Part>
   );
 }

@@ -160,9 +160,17 @@ export function useSaveSupport(me: MySupport) {
 export const chooseStart = (id: string) => call("supporters_choose", { id });
 export const linkTwitch = () => call("supporters_link_twitch");
 
-export function openShop(): Promise<void> {
+const shopUrl = () => `https://sidekick.side-systems.eu/${getLanguage() === "cs" ? "support" : "support-en"}`;
+
+class ShopNotOpened extends Error {}
+
+export async function openShop(): Promise<void> {
   away = true;
-  return openExternal(`https://sidekick.side-systems.eu/${getLanguage() === "cs" ? "support" : "support-en"}`);
+  try {
+    await openExternal(shopUrl());
+  } catch {
+    throw new ShopNotOpened();
+  }
 }
 
 /** Stripe's own page: cancel, change the card, receipts. */
@@ -173,6 +181,9 @@ export function openPortal(): Promise<void> {
 
 /** What went wrong, in words. The shared texts speak about Kick, which has no part in most of this. */
 export function supportError(error: unknown): string {
+  if (error instanceof ShopNotOpened) {
+    return t("Your browser didn't open. Go to {address}.", { address: shopUrl().replace("https://", "") });
+  }
   const { kind, detail } = toKickError(error);
   if (kind === "unauthorized") return t("Your Kick session ended. Sign in again.");
   switch (detail) {

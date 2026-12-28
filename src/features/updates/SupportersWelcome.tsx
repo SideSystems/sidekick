@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Gift, Heart, IdCard } from "lucide-react";
+import { Gift, Heart, IdCard, Palette } from "lucide-react";
 import { mountLazyOverlay } from "@/app/lazyOverlays";
 import { closeSettings } from "@/app/ui";
 import { Button } from "@/components/Button";
@@ -37,6 +37,7 @@ const FACTS = [
   { icon: Heart, text: "A heart and a coloured name in chat" },
   { icon: IdCard, text: "Your own card when somebody clicks you" },
   { icon: Gift, text: "A box every day with another look" },
+  { icon: Palette, text: "Plenty more looks, and new ones keep coming" },
 ];
 
 const CARDS = [
@@ -46,6 +47,8 @@ const CARDS = [
   sample(402, { palette: "sidekick", background: "echo" }),
   sample(811, wholeSet("tiger", "sunset")),
   sample(402, wholeSet("king", "copper")),
+  sample(402, { palette: "candy", background: "guilloche", ornament: "ring" }),
+  sample(214, { palette: "ice", background: "bars", ornament: "wings" }),
   sample(214, wholeSet("crystal", "ice")),
 ];
 /** How long a card stays in front. */
@@ -198,6 +201,8 @@ function SupportersShow() {
       )}
     >
       <canvas ref={canvasRef} aria-hidden className="pointer-events-none fixed inset-0 size-full" />
+      {/* The title bar is covered; the window still moves by its top. */}
+      <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-10 h-14" />
 
       {(
         [

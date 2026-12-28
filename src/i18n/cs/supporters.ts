@@ -59,6 +59,59 @@ export const texts: Readonly<Record<string, string>> = {
   "SideKick's server didn't answer. Try again in a moment.": "Server SideKicku neodpověděl. Zkus to za chvíli znovu.",
 
   "Daily box": "Denní bedna",
+  // The page about supporting, and its button in the title bar
+  "Support us": "Podpořit",
+  "Your support": "Tvoje podpora",
+  "You keep SideKick going.": "Díky tobě SideKick běží dál.",
+  "Support SideKick.": "Podpoř SideKick.",
+  "Be seen.": "Buď vidět.",
+  "SideKick is free and stays free. Whoever supports it gets a heart, a coloured name and a card that others see in the app.":
+    "SideKick je a zůstane zdarma. Kdo ho podpoří, dostane srdíčko, barevné jméno a kartu, které uvidí ostatní v appce.",
+  "My look and boxes": "Můj vzhled a bedny",
+  "From $3 a month. Opens in your browser.": "Od $3 měsíčně. Otevře se v prohlížeči.",
+  "Try the colours": "Vyzkoušet barvy",
+  "Nobody overlooks you in chat.": "V chatu tě nikdo nepřehlédne.",
+  "A heart goes before your name and the name itself wears your colours. People with SideKick see it on Kick and on Twitch.":
+    "Před jménem máš srdíčko a samotné jméno má tvoje barvy. Vidí to lidé v SideKicku, na Kicku i na Twitchi.",
+  "that jump again": "zase ten skok",
+  "hi everyone": "ahoj všichni",
+  "today is the day, wish me luck": "dneska konečně ten boss, držte palce",
+  "clean run, well played": "GG, to byl čistý run",
+  "when is the next tournament?": "kdy bude další turnaj?",
+  "A card of your own.": "Karta podle tebe.",
+  "It opens when somebody clicks you in chat. You put the background, the frame and the colours together.":
+    "Otevře se, když na tebe někdo v chatu klikne. Pozadí, rámeček a barvy si skládáš.",
+  "You can also upload a GIF or a video. We approve it before others see it.":
+    "Nahrát si můžeš i vlastní GIF nebo video. Než ho uvidí ostatní, schválíme ho.",
+  "The heart grows with you.": "Srdíčko roste s tebou.",
+  "All the time you ever supported counts. If you take a break, the heart turns grey but the time stays yours.":
+    "Počítá se celková doba podpory. Když si dáš pauzu, srdíčko zešedne, ale nasbíraný čas ti zůstane.",
+  "The start": "Začátek",
+  "3 months": "3 měsíce",
+  "Half a year": "Půl roku",
+  "1 year": "1 rok",
+  "2 years": "2 roky",
+  "A box every day.": "Každý den bedna.",
+  "An hour of streams or chat earns you a box. There is always something in it that you don't have yet.":
+    "Dostaneš ji za hodinu streamů nebo chatu. Vždycky je v ní něco, co ještě nemáš.",
+  "Boxes are not for sale, everybody has the same chances and a day you skip costs nothing.":
+    "Bedny se neprodávají, všichni mají stejné šance a vynechaný den nic nestojí.",
+  "Nothing gets locked.": "Nic se nezamyká.",
+  "Every feature and theme that is free today stays free. Support adds only looks, and the money goes to developing SideKick and running its servers.":
+    "Všechny funkce i motivy, které jsou dnes zdarma, zdarma zůstanou. Podpora přidává jen vzhled a peníze jdou na vývoj SideKicku a provoz serverů.",
+
+  // The announcement after the release notes
+  "Support SideKick, be seen": "Podpoř SideKick a buď vidět",
+  "The heart in the title bar": "Srdíčko v horní liště",
+  "SideKick is free and stays free. If you want to help it along, you can support it now, and everybody in the app sees it on you.":
+    "SideKick je a zůstane zdarma. Kdo mu chce pomoct, může ho teď podpořit a ostatní to na něm v appce uvidí.",
+  "A heart and a coloured name in chat": "Srdíčko a barevné jméno v chatu",
+  "Your own card when somebody clicks you": "Vlastní karta, když na tebe někdo klikne",
+  "A box every day with another look": "Každý den bedna s dalším vzhledem",
+  "You find it any time under the heart in the title bar.": "Kdykoliv to najdeš pod srdíčkem v horní liště.",
+  "good night all": "dobrou všem",
+  "See what you get": "Co za to dostaneš",
+
   "SideKick box": "Bedna SideKicku",
   "Earned today": "Dnes získaná",
   "Your time isn't being counted.": "Čas se nepočítá.",

@@ -4,6 +4,7 @@ import { DiscordButton } from "@/features/updates/DiscordWelcome";
 import { UpdateChip } from "@/features/updates/UpdateChip";
 import { ServiceStatusChips } from "@/features/status/ServiceStatusChip";
 import { TopBarPartnerBadge } from "@/features/partners/PartnerBadge";
+import { SupportButton } from "@/features/supporters/SupportButton";
 import { holeClip } from "@/features/player/videoHole";
 import { useTabs } from "@/features/tabs/tabs";
 import { cn } from "@/lib/cn";
@@ -60,6 +61,7 @@ export function SideTopBar() {
           <UpdateChip />
           <span className="contents @max-[1100px]/bar:hidden">
             <TopBarPartnerBadge />
+            <SupportButton />
             <DiscordButton />
           </span>
           <Account />

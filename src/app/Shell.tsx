@@ -80,6 +80,7 @@ const DropsPage = lazy(() => import("@/features/rewards/DropsPage").then((m) => 
 const SubscriptionsPage = lazy(() => import("@/features/rewards/SubscriptionsPage").then((m) => ({ default: m.SubscriptionsPage })));
 const TwitchChannelPage = warmPage(() => import("@/features/channel/TwitchChannelPage").then((m) => ({ default: m.TwitchChannelPage })));
 const WrappedPage = lazy(() => import("@/features/wrapped/WrappedPage").then((m) => ({ default: m.WrappedPage })));
+const SupportPage = warmPage(() => import("@/features/supporters/SupportPage").then((m) => ({ default: m.SupportPage })));
 const PartnersPage = warmPage(() => import("@/features/partners/PartnersPage").then((m) => ({ default: m.PartnersPage })));
 const AllPartnersPage = lazy(() => import("@/features/partners/AllPartnersPage").then((m) => ({ default: m.AllPartnersPage })));
 const CollectiblesPage = lazy(() => import("@/features/rewards/CollectiblesPage").then((m) => ({ default: m.CollectiblesPage })));
@@ -239,6 +240,7 @@ function Frame() {
                     <Route path="/browse" component={BrowsePage} />
                     <Route path="/events" component={EventsPage} />
                     <Route path="/events/:slug">{(params) => <EventPage key={params.slug} slug={params.slug} />}</Route>
+                    <Route path="/support" component={SupportPage} />
                     <Route path="/partners" component={PartnersPage} />
                     <Route path="/partners/all" component={AllPartnersPage} />
                     <Route path="/drops/:platform?" component={DropsPage} />

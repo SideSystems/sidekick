@@ -13,6 +13,7 @@ import { UpdateChip } from "@/features/updates/UpdateChip";
 import { ServiceStatusChips } from "@/features/status/ServiceStatusChip";
 import { DiscordButton } from "@/features/updates/DiscordWelcome";
 import { TopBarPartnerBadge } from "@/features/partners/PartnerBadge";
+import { SupportButton } from "@/features/supporters/SupportButton";
 import { useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
 import { setPaletteOpen } from "./ui";
@@ -95,6 +96,7 @@ export function TopBar() {
           <ServiceStatusChips />
           <UpdateChip />
           <TopBarPartnerBadge />
+          <SupportButton />
           <span className="contents @max-[900px]/bar:hidden">
             <DiscordButton />
           </span>

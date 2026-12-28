@@ -4,10 +4,9 @@ import { Bug, Layers, Moon, RefreshCw } from "lucide-react";
 import nightlyIcon from "../../../assets/logo-nightly.svg";
 import { Button } from "@/components/Button";
 import { Section } from "@/features/settings/controls";
-import { describeError } from "@/kick/errors";
 import { platform } from "@/lib/platform";
 import { t } from "@/i18n";
-import { installNightly } from "./updates";
+import { describeGitHubError, installNightly } from "./updates";
 
 const NIGHTLY_IDENTIFIER = "systems.side.sidekick.nightly";
 
@@ -38,7 +37,7 @@ export function NightlySection() {
     try {
       await installNightly();
     } catch (e) {
-      setError(describeError(e));
+      setError(describeGitHubError(e));
     } finally {
       setBusy(false);
     }

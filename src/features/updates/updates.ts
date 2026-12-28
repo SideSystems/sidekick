@@ -1,8 +1,10 @@
 import { create } from "zustand";
+import { z } from "zod";
 import { openExternal } from "@/lib/open";
 import { call } from "@/lib/ipc";
 import { rememberPlace } from "./resumeAfterUpdate";
-import { describeError } from "@/kick/errors";
+import { readPersisted, writePersisted } from "@/lib/persist";
+import { describeError, toKickError } from "@/kick/errors";
 import { useSettings } from "@/features/settings/settings";
 import { usePlayerDock } from "@/features/player/miniPlayer";
 import { usePip } from "@/features/multistream/pip";
@@ -34,6 +36,13 @@ interface UpdateState {
 }
 
 export const useUpdates = create<UpdateState>(() => ({ phase: "idle", info: null, error: null, upToDate: false, disabled: false }));
+
+/** Updates and their notes come from GitHub, so a failed request is not Kick's fault. */
+export function describeGitHubError(error: unknown): string {
+  return ["network", "http", "rate_limited", "invalid_response"].includes(toKickError(error).kind)
+    ? t("GitHub is not answering right now. Try again later.")
+    : describeError(error);
+}
 
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 /** Quiet period after a stream stops before an automatic update restarts the app. */
@@ -93,7 +102,7 @@ export async function checkForUpdates(): Promise<void> {
       announce(info.version, false, info.installable);
     }
   } catch (error) {
-    useUpdates.setState({ phase: "error", error: describeError(error) });
+    useUpdates.setState({ phase: "error", error: describeGitHubError(error) });
   }
 }
 
@@ -105,7 +114,9 @@ export async function installUpdate(): Promise<void> {
   const { phase, info } = useUpdates.getState();
   if (phase !== "available" && phase !== "error") return;
   if (info && !info.installable) {
-    await openExternal(info.downloadPage).catch((error: unknown) => useUpdates.setState({ phase: "error", error: describeError(error) }));
+    await openExternal(info.downloadPage).catch((error: unknown) =>
+      useUpdates.setState({ phase: "error", error: describeGitHubError(error) }),
+    );
     return;
   }
   if (info?.preview) {
@@ -120,7 +131,7 @@ export async function installUpdate(): Promise<void> {
     await rememberPlace();
     await call("update_install");
   } catch (error) {
-    useUpdates.setState({ phase: "error", error: describeError(error) });
+    useUpdates.setState({ phase: "error", error: describeGitHubError(error) });
   }
 }
 
@@ -185,11 +196,10 @@ export function startUpdateWatcher(): () => void {
   };
 }
 
-export interface ReleaseNote {
-  version: string;
-  date: string | null;
-  notes: string;
-}
+const ReleaseNoteSchema = z.object({ version: z.string(), date: z.string().nullable(), notes: z.string() });
+export type ReleaseNote = z.infer<typeof ReleaseNoteSchema>;
+
+const HISTORY_KEY = "version-history";
 
 interface HistoryState {
   items: ReleaseNote[] | null;
@@ -199,15 +209,18 @@ interface HistoryState {
 
 export const useVersionHistory = create<HistoryState>(() => ({ items: null, loading: false, error: null }));
 
-/** The published versions and their release notes (GitHub releases). */
+/** The published versions and their release notes (GitHub releases). When GitHub refuses, those from the last time. */
 export async function loadVersionHistory(): Promise<void> {
   if (useVersionHistory.getState().loading) return;
   useVersionHistory.setState({ loading: true, error: null });
   try {
     const items = await call<ReleaseNote[]>("update_history");
     useVersionHistory.setState({ items, loading: false });
+    void writePersisted(HISTORY_KEY, items).catch(() => undefined);
   } catch (error) {
-    useVersionHistory.setState({ loading: false, error: describeError(error) });
+    const items =
+      useVersionHistory.getState().items ?? (await readPersisted(HISTORY_KEY, z.array(ReleaseNoteSchema)).catch(() => undefined));
+    useVersionHistory.setState(items ? { items, loading: false } : { loading: false, error: describeGitHubError(error) });
   }
 }
 

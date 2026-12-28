@@ -330,6 +330,7 @@ export const texts: Readonly<Record<string, string>> = {
   Verified: "Ověřeno",
   "Version …": "Verze …",
   "Version {version}": "Verze {version}",
+  "GitHub is not answering right now. Try again later.": "GitHub teď neodpovídá. Zkus to později.",
   "Version history": "Historie verzí",
   "Video size": "Velikost videa",
   "View your channel": "Zobrazit svůj kanál",

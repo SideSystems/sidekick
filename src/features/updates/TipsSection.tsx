@@ -14,7 +14,7 @@ import { playGuide } from "@/features/guides/GuideDialog";
 
 /** The animated how-to tips that come after an update, newest first, then the guides that only live here. */
 const TIPS = [
-  { title: "Support SideKick, be seen", hint: "The heart in the title bar", play: playSupportersWelcome },
+  { title: "Support the development of SideKick", hint: "The heart in the title bar", play: playSupportersWelcome },
   ...(canFollowStream()
     ? [{ title: "Closer to live, fewer freezes", hint: "Click the latency above the chat", play: playLatencyTip }]
     : []),

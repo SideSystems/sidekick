@@ -571,7 +571,9 @@ const SUPPORT_PAGE: SettingsPage = {
   },
   icon: Heart,
   get description() {
-    return t("Everything in SideKick stays free. Supporters get a thank-you in how they look.");
+    return t(
+      "Your support pays for developing the app. Everything in SideKick stays free, and supporters get a thank-you in how they look.",
+    );
   },
   groups: [card("support-card", "Support", Heart, () => <SupportSettings />)],
 };

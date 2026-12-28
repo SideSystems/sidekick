@@ -54,7 +54,7 @@ function useMine() {
 function SupportNow() {
   return (
     <Button variant="primary" className="px-6" onClick={() => void openShop()}>
-      {t("Support SideKick")}
+      {t("Support development")}
     </Button>
   );
 }
@@ -78,17 +78,17 @@ function Hero() {
         {side ? (
           <DotHeading
             id={supports ? "supporter" : "support"}
-            lines={supports ? brandLines(t("You keep SideKick going.")) : [...brandLines(t("Support SideKick.")), [t("Be seen.")]]}
+            lines={supports ? brandLines(t("You help build SideKick.")) : [...brandLines(t("Help build SideKick.")), [t("Be seen.")]]}
             max="4.5rem"
             className="leading-[1.12]"
           />
         ) : (
           <h1 className="font-display text-[clamp(2.75rem,6cqw,4.5rem)] leading-[1.02] font-bold tracking-[-0.045em] text-paper">
             {supports ? (
-              t("You keep SideKick going.")
+              t("You help build SideKick.")
             ) : (
               <>
-                {t("Support SideKick.")}
+                {t("Help build SideKick.")}
                 <br />
                 {t("Be seen.")}
               </>
@@ -99,7 +99,7 @@ function Hero() {
           {supports
             ? me && [supportCopy(me).title, supportCopy(me).line].filter(Boolean).join(". ")
             : t(
-                "SideKick is free and stays free. Whoever supports it gets a heart, a coloured name and a card that others see in the app.",
+                "Your support pays for developing the app and running its servers. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.",
               )}
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">

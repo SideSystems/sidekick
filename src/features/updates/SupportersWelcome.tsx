@@ -162,7 +162,7 @@ function Demo({ act }: { act: Act }) {
 
 const STEPS = ["A heart and a coloured name in chat", "Your own card when somebody clicks you", "A box every day with another look"];
 
-/** "Support SideKick, be seen": what supporters get, played in a small copy of the chat, and the way to the page about it. */
+/** "Support the development of SideKick": what supporters get, played in a small copy of the chat, and the way to the page about it. */
 export function SupportersWelcome() {
   const open = tip.useOpen();
   const act = useActs(ACTS, open, "new");
@@ -170,8 +170,8 @@ export function SupportersWelcome() {
   return (
     <TipDialog
       eyebrow="New in SideKick"
-      title="Support SideKick, be seen"
-      text="SideKick is free and stays free. If you want to help it along, you can support it now, and everybody in the app sees it on you."
+      title="Support the development of SideKick"
+      text="You can now support the development of the app. SideKick stays free for everybody, and as a thank-you others see your support on you."
       steps={STEPS}
       step={STEP[act]}
       note="You find it any time under the heart in the title bar."

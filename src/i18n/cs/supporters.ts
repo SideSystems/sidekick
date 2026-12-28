@@ -6,8 +6,8 @@ export const texts: Readonly<Record<string, string>> = {
 
   // Settings → Support
   Support: "Podpora",
-  "Everything in SideKick stays free. Supporters get a thank-you in how they look.":
-    "SideKick zůstává zdarma. Podporovatelé dostávají poděkování ve vzhledu.",
+  "Your support pays for developing the app. Everything in SideKick stays free, and supporters get a thank-you in how they look.":
+    "Podpora platí vývoj aplikace. SideKick zůstává zdarma a podporovatelé dostávají poděkování ve vzhledu.",
   "Your support belongs to your Kick account": "Podpora patří k tvému účtu na Kicku",
   "Sign in with Kick to support SideKick or to manage your support.":
     "Přihlas se přes Kick a můžeš SideKick podpořit nebo podporu spravovat.",
@@ -62,11 +62,12 @@ export const texts: Readonly<Record<string, string>> = {
   // The page about supporting, and its button in the title bar
   "Support us": "Podpořit",
   "Your support": "Tvoje podpora",
-  "You keep SideKick going.": "Díky tobě SideKick běží dál.",
-  "Support SideKick.": "Podpoř SideKick.",
+  "You help build SideKick.": "Díky tobě se SideKick vyvíjí dál.",
+  "Help build SideKick.": "Podpoř vývoj SideKicku.",
+  "Support development": "Podpořit vývoj",
   "Be seen.": "Buď vidět.",
-  "SideKick is free and stays free. Whoever supports it gets a heart, a coloured name and a card that others see in the app.":
-    "SideKick je a zůstane zdarma. Kdo ho podpoří, dostane srdíčko, barevné jméno a kartu, které uvidí ostatní v appce.",
+  "Your support pays for developing the app and running its servers. SideKick stays free for everybody, and as a thank-you you get a heart, a coloured name and a card that others see.":
+    "Podpora platí vývoj aplikace a provoz serverů. SideKick zůstává zdarma pro všechny a ty jako poděkování dostaneš srdíčko, barevné jméno a kartu, které uvidí ostatní.",
   "My look and boxes": "Můj vzhled a bedny",
   "From $3 a month. Opens in your browser.": "Od $3 měsíčně. Otevře se v prohlížeči.",
   "Try the colours": "Vyzkoušet barvy",
@@ -101,10 +102,10 @@ export const texts: Readonly<Record<string, string>> = {
     "Všechny funkce i motivy, které jsou dnes zdarma, zdarma zůstanou. Podpora přidává jen vzhled a peníze jdou na vývoj SideKicku a provoz serverů.",
 
   // The announcement after the release notes
-  "Support SideKick, be seen": "Podpoř SideKick a buď vidět",
+  "Support the development of SideKick": "Podpoř vývoj SideKicku",
   "The heart in the title bar": "Srdíčko v horní liště",
-  "SideKick is free and stays free. If you want to help it along, you can support it now, and everybody in the app sees it on you.":
-    "SideKick je a zůstane zdarma. Kdo mu chce pomoct, může ho teď podpořit a ostatní to na něm v appce uvidí.",
+  "You can now support the development of the app. SideKick stays free for everybody, and as a thank-you others see your support on you.":
+    "Nově můžeš podpořit vývoj aplikace. SideKick zůstává zdarma pro všechny a ty jako poděkování dostaneš vzhled, který uvidí ostatní.",
   "A heart and a coloured name in chat": "Srdíčko a barevné jméno v chatu",
   "Your own card when somebody clicks you": "Vlastní karta, když na tebe někdo klikne",
   "A box every day with another look": "Každý den bedna s dalším vzhledem",

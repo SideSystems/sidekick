@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { createBoxLight } from "./boxLight";
 import type { BoxPhase } from "./BoxOpening";
-import { frameAt, showTimes, type ShowFrame } from "./boxShow";
+import { createBoxSounds, type BoxSounds } from "./boxSounds";
+import { frameAt, SHOW, type ShowFrame } from "./boxShow";
 import { CardPreview } from "./CardPreview";
 import { RARITY } from "./LookEditor";
 import { DEFAULT_LOOK, PALETTES, wear, type LookPiece } from "./looks";
@@ -26,6 +27,7 @@ export function BoxStage(props: {
   avatarUrl: string | null;
   phase: BoxPhase;
   piece: LookPiece | null;
+  muted: boolean;
   onDone(): void;
   /** The words above. */
   children: ReactNode;
@@ -39,10 +41,17 @@ export function BoxStage(props: {
   const card = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const skip = useRef(() => {});
+  const sounds = useRef<BoxSounds | null>(null);
   const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
   });
+
+  useEffect(() => {
+    sounds.current = createBoxSounds();
+    return () => sounds.current?.dispose();
+  }, []);
+  useEffect(() => sounds.current?.applyVolume(), [props.muted]);
 
   useEffect(() => {
     const light = canvas.current && createBoxLight(canvas.current);
@@ -53,6 +62,8 @@ export function BoxStage(props: {
     let asked: number | null = null;
     let known: number | null = null;
     let request = 0;
+    let last = begun;
+    let spin = 0;
     const lean = { x: 0, y: 0, toX: 0, toY: 0 };
     const onMove = (event: PointerEvent) => {
       lean.toX = (event.clientX / window.innerWidth - 0.5) * 2;
@@ -60,7 +71,12 @@ export function BoxStage(props: {
     };
     skip.current = () => {
       const { phase: on, piece: got } = latest.current;
-      if (on === "playing" && got?.rarity && known !== null) known = Math.min(known, performance.now() - showTimes(got.rarity).suck);
+      if (on !== "playing" || !got?.rarity || known === null) return;
+      const { suck } = SHOW;
+      const now = performance.now();
+      if (now - known >= suck) return;
+      known = now - suck;
+      sounds.current?.play(got.rarity, suck);
     };
 
     const frame = () => {
@@ -77,12 +93,16 @@ export function BoxStage(props: {
         }
       } else if (known === null) {
         const rest = asked === null ? 0 : Math.max(0, GATHER_MS - (now - asked));
-        known = on === "shown" ? now - showTimes(got?.rarity ?? "common").end : now + rest;
+        known = on === "shown" ? now - SHOW.end : now + rest;
+        if (on === "playing") sounds.current?.play(got?.rarity ?? "common", now - known);
       }
       const rarity = got?.rarity ?? "common";
       const since = known === null ? null : Math.max(0, now - known);
       const at = frameAt(known === null ? null : rarity, asked === null ? null : now - asked, since);
-      if (on === "playing" && since !== null && since >= showTimes(rarity).end) onDone();
+      if (on === "playing" && since !== null && since >= SHOW.end) onDone();
+
+      spin += at.charge * Math.min(0.1, (now - last) / 1000);
+      last = now;
 
       const power = ["common", "rare", "epic", "legendary"].indexOf(rarity) / 3;
       const time = (now - begun) / 1000;
@@ -98,6 +118,7 @@ export function BoxStage(props: {
         glow,
         power,
         time: still ? 0 : time,
+        spin: still ? 0 : spin,
         center: [rect.left + rect.width / 2 + dx, rect.top + rect.height / 2 + dy],
       });
       moveHeart(heart.current!, at, still ? 0 : time);
@@ -158,14 +179,14 @@ export function BoxStage(props: {
 /** Shakes under the light, opens at its tip like a folded paper and is drawn into the dark. */
 function moveHeart(heart: SVGSVGElement, at: ShowFrame, time: number): void {
   const kick = Math.exp(-at.pulse * 9);
-  const tremble = at.charge ** 3 * (1 - at.open) * 2.6;
-  const scale = (1 - 0.1 * at.charge + 0.13 * kick + 0.1 * at.open) * (1 - 0.88 * at.suck);
+  const tremble = (at.charge ** 3 * 2 + at.strain * 2.6) * (1 - at.open);
+  const scale = (1 - 0.08 * at.charge - 0.14 * at.strain + 0.2 * kick + 0.1 * at.open) * (1 - 0.88 * at.suck);
   const x = tremble * Math.sin(time * 71);
   const y = Math.sin(time * 1.5) * 6 * (1 - at.charge) + tremble * Math.cos(time * 83);
   heart.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
   heart.style.opacity = at.burst < 0 ? String(1 - at.suck ** 3) : "0";
-  // Each new colour opens it a little.
-  const angle = Math.floor(at.level + 0.5) * 3 + 7 * kick + 64 * at.open;
+  // Each beat nearly opens it.
+  const angle = 13 * kick - 4 * at.strain + 64 * at.open;
   for (const band of heart.querySelectorAll<SVGPathElement>("[data-band]"))
     band.setAttribute("transform", `rotate(${band.dataset.band === "left" ? -angle : angle} ${HEART_TIP})`);
 }

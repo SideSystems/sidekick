@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
+import { Volume2 } from "@/components/animate-ui/icons/volume-2";
+import { VolumeX } from "lucide-react";
 import { X } from "@/components/animate-ui/icons/x";
+import { setSoundsMuted, soundsMuted } from "@/features/rewards/caseSounds";
 import { useSession } from "@/features/auth/session";
 import { t } from "@/i18n";
 import { call } from "@/lib/ipc";
@@ -62,6 +65,7 @@ export function BoxOpening(props: {
   const [phase, setPhase] = useState<BoxPhase>("sealed");
   const [piece, setPiece] = useState<LookPiece | null>(null);
   const [boxes, setBoxes] = useState(me.boxes);
+  const [muted, setMuted] = useState(soundsMuted);
   const [note, setNote] = useState<string | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
@@ -129,7 +133,7 @@ export function BoxOpening(props: {
       data-escape-layer
       className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-3 overflow-hidden bg-ink px-6 motion-safe:animate-[fade-in_300ms_ease-out]"
     >
-      <BoxStage {...{ me, preview, name, avatarUrl, phase, piece }} onDone={() => setPhase("shown")}>
+      <BoxStage {...{ me, preview, name, avatarUrl, phase, piece, muted }} onDone={() => setPhase("shown")}>
         {shown && (
           <>
             {piece.rarity && (
@@ -151,14 +155,28 @@ export function BoxOpening(props: {
         {phase === "sealed" && <p className="text-3xl font-bold tracking-tight text-paper">{t("Daily box")}</p>}
       </BoxStage>
       <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-14" />
-      <button
-        type="button"
-        aria-label={t("Close")}
-        onClick={onClose}
-        className="absolute top-5 right-5 z-20 rounded-lg p-2 text-mist transition-colors hover:bg-white/10 hover:text-paper"
-      >
-        <X animateOnHover className="size-5" />
-      </button>
+      <div className="absolute top-5 right-5 z-20 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            setSoundsMuted(!muted);
+            setMuted(!muted);
+          }}
+          aria-label={muted ? t("Unmute sounds") : t("Mute sounds")}
+          title={muted ? t("Sounds off") : t("Sounds on")}
+          className="rounded-lg p-2 text-mist transition-colors hover:bg-white/10 hover:text-paper"
+        >
+          {muted ? <VolumeX className="size-5" /> : <Volume2 animateOnHover animateOnTap className="size-5" />}
+        </button>
+        <button
+          type="button"
+          aria-label={t("Close")}
+          onClick={onClose}
+          className="rounded-lg p-2 text-mist transition-colors hover:bg-white/10 hover:text-paper"
+        >
+          <X animateOnHover className="size-5" />
+        </button>
+      </div>
 
       <div className="relative z-10 flex h-24 flex-col items-center gap-3">
         {shown ? (
@@ -173,7 +191,7 @@ export function BoxOpening(props: {
                 {wearIt.isSuccess ? t("You wear it") : t("Wear it")}
               </Button>
               {boxes > 0 && <Button onClick={() => void open()}>{t("Next box ({count})", { count: boxes })}</Button>}
-              <Button variant="ghost" onClick={onClose}>
+              <Button variant="ghost" className="text-paper" onClick={onClose}>
                 {t("Done")}
               </Button>
             </div>

@@ -5,6 +5,8 @@ type Rgb = readonly [number, number, number];
 export interface Light extends ShowFrame {
   /** Seconds; only for what moves on its own. */
   time: number;
+  /** Seconds times charge, added up: how far the vortex has turned. Only grows, however the charge moves. */
+  spin: number;
   /** In CSS pixels from the top left corner of the canvas. */
   center: readonly [number, number];
   /** The person's two colours and the colour of the moment. */
@@ -20,7 +22,7 @@ const UNIT = 300;
 const SPARKS = 2600;
 const HEAD = `#version 300 es
 precision highp float;
-uniform vec2 R,C;uniform float U,T,charge,suck,burst,pulse,power;uniform vec3 A,B,K;
+uniform vec2 R,C;uniform float U,T,spin,charge,suck,burst,pulse,power;uniform vec3 A,B,K;
 `;
 const SKY = `${HEAD}out vec4 O;
 float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -36,14 +38,14 @@ void main(){
   c+=mix(A,B,side)*pow(mist,3.)*(.20+.30*charge*live+.25*after);
   if(burst<0.){
     // Light drawn in: noise in turning rings, so that it never shows a seam.
-    float l=log(r+.03),t=T*(.35+charge*.9);vec2 turn=vec2(cos(l*1.7+t),sin(l*1.7+t));vec2 e=mat2(turn.x,-turn.y,turn.y,turn.x)*dir;
-    float arms=f3(vec3(e*1.9,l*1.5+T*(.5+1.6*charge))),fine=n3(vec3(e*7.,l*3.4+T*3.));
+    float l=log(r+.03),t=T*.35+spin*1.3;vec2 turn=vec2(cos(l*1.7+t),sin(l*1.7+t));vec2 e=mat2(turn.x,-turn.y,turn.y,turn.x)*dir;
+    float arms=f3(vec3(e*1.9,l*1.5+T*.5+spin*2.)),fine=n3(vec3(e*7.,l*3.4+T*3.));
     float v=smoothstep(.40,.74,arms)*(.45+.9*fine)*exp(-r*.95)*smoothstep(.10,.5,r);
     c+=mix(mix(A,B,.5+.5*e.x),K,.72)*v*charge*charge*2.5*live;
     float ray=pow(n3(vec3(dir*4.2,T*.5)),3.)*1.6+pow(n3(vec3(dir*13.,T*.8)),5.)*1.4;
     c+=K*ray*exp(-r*1.45)*charge*charge*1.7*live;
     c+=mix(K,vec3(1.),.45)*exp(-r*r*mix(16.,5.5,charge))*charge*1.15*live;
-    // Each new colour sends out one soft wave.
+    // Each beat sends out one soft wave.
     float w=r-pulse*2.6;c+=K*exp(-w*w*90.)*exp(-pulse*2.8)*1.5*live;c+=K*exp(-pulse*7.)*exp(-r*1.2)*.55*live;
     // What is left in the dark: one point and a thin line.
     float s=suck*suck;c+=mix(K,vec3(1.),.7)*(exp(-r*r*1500.)*2.6+exp(-abs(p.y)*190.)*exp(-abs(p.x)*mix(9.,2.2,s))*.9)*s;
@@ -69,7 +71,7 @@ vec2 fly(float s,float s2,float s3,float t){float a=s*6.2832,v=mix(.5,8.5,pow(s2
 void main(){
   float i=float(gl_InstanceID),s=h(i),s2=h(i+.31),s3=h(i+.73),s4=h(i+.57);vec2 p,o;float light,size=mix(.9,2.6,s4*s4);
   if(burst<0.){
-    float k=fract(s4+T*(.10+.16*s2)+charge*.8*(.4+s2));p=gather(s,s2,s3,k);o=gather(s,s2,s3,max(k-.012-.03*charge,0.));
+    float k=fract(s4+T*(.10+.16*s2)+spin*.55*(.4+s2));p=gather(s,s2,s3,k);o=gather(s,s2,s3,max(k-.012-.03*charge,0.));
     light=(.10+1.1*charge)*smoothstep(0.,.25,k)*smoothstep(1.,.88,k)*step(s3,.10+.9*charge)*(1.-suck*suck);
   }else if(s4<.10+.16*power){
     // Dust that stays in the light behind the card.
@@ -91,7 +93,7 @@ void main(){float a=exp(-at.y*at.y*4.5)*(1.-at.x*at.x);O=vec4(tint.rgb*tint.a*a*
 const SCREEN = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 
-const NUMBERS = ["T", "charge", "suck", "burst", "pulse", "power"] as const;
+const NUMBERS = ["T", "spin", "charge", "suck", "burst", "pulse", "power"] as const;
 
 export interface BoxLight {
   draw(light: Light): void;

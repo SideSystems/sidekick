@@ -3,6 +3,8 @@
 import LOOKS from "./_looks.json" with { type: "json" };
 import { HttpError } from "./_partners.js";
 import { countBeat, drawPiece } from "./_box.js";
+import { deleteMedia, storeMedia } from "./_media.js";
+import { supabaseFetch } from "./_supabase.js";
 import { DAY_MS, supportState } from "./_support.js";
 
 const KICK_USERS = "https://api.kick.com/public/v1/users";
@@ -20,29 +22,15 @@ const LOOK_BY_ID = new Map(LOOKS.map((look) => [look.id, look]));
 
 const COLUMNS =
   "*,sidekick_payments(kind,days,period_start,period_end,paid_at,payment_intent),sidekick_support_grants(days,created_at)," +
-  "sidekick_looks(look_id,source,gained_at),sidekick_box_days(day,minutes,last_beat,opened_at)";
+  "sidekick_looks(look_id,source,gained_at),sidekick_box_days(day,minutes,last_beat,opened_at),sidekick_backgrounds(id,status,created_at)";
 const LIST_COLUMNS =
   "kick_user_id,twitch_login,on_twitch,sub_id,sub_status,sub_period_end,sub_cancels,number,look,accent,badge_hidden," +
-  "sidekick_payments(kind,days,period_start,period_end,paid_at,payment_intent),sidekick_support_grants(days,created_at)";
+  "sidekick_payments(kind,days,period_start,period_end,paid_at,payment_intent),sidekick_support_grants(days,created_at)," +
+  "sidekick_backgrounds(id,status,created_at)";
 
-/** A request to Supabase's REST API. A value that must be unique and is taken throws 409, any other failure 502. */
-export async function db(table, query = "", init = {}) {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new HttpError(500);
-  const response = await fetch(`${url}/rest/v1/${table}${query}`, {
-    ...init,
-    headers: {
-      apikey: key,
-      // sb_secret_ keys are not JWTs and go in `apikey` only; the legacy service_role key is a JWT and needs Bearer too.
-      ...(key.startsWith("eyJ") && { Authorization: `Bearer ${key}` }),
-      "Content-Type": "application/json",
-      ...init.headers,
-    },
-  });
-  if (!response.ok) throw new HttpError(response.status === 409 ? 409 : 502);
-  return response;
-}
+/** A request to a table. A value that must be unique and is taken throws 409, any other failure 502. */
+export const db = (table, query = "", init = {}) =>
+  supabaseFetch(`rest/v1/${table}${query}`, { ...init, headers: { "Content-Type": "application/json", ...init.headers } });
 
 /** Every row of a table: Supabase answers with at most a thousand at a time. */
 async function allRows(table, query) {
@@ -154,13 +142,31 @@ export async function stateOf(row) {
     intents.length > 0 ? await allRows("sidekick_returns", `payment_intent=in.(${intents.join(",")})&order=payment_intent`) : [];
   const support = supportOf(row, byIntent(returns), now);
   const today = new Date(now).toISOString().slice(0, 10);
+  const background = backgroundOf(row);
   return {
     ...support,
-    owned: [...row.sidekick_looks.map((l) => l.look_id), ...MILESTONES.filter((m) => support.totalDays >= m.days).map((m) => m.id)],
+    background,
+    owned: [
+      ...row.sidekick_looks.map((l) => l.look_id),
+      ...MILESTONES.filter((m) => support.totalDays >= m.days).map((m) => m.id),
+      ...(background?.id ? ["background:own"] : []),
+    ],
     canChoose: support.activeUntil !== null && !row.sidekick_looks.some((l) => l.source === "start"),
     boxes: row.sidekick_box_days.filter((d) => d.minutes >= BOX_MINUTES && !d.opened_at).length,
     minutesToday: row.sidekick_box_days.find((d) => d.day === today)?.minutes ?? 0,
   };
+}
+
+/** The newest of the person's own backgrounds in one of these states. */
+function newest(row, ...states) {
+  const found = row.sidekick_backgrounds.filter((b) => states.includes(b.status));
+  return found.sort((a, b) => time(b.created_at) - time(a.created_at))[0] ?? null;
+}
+
+/** What the owner is told: how the last upload stands, and the file they see. Null when they never had one. */
+function backgroundOf(row) {
+  const last = newest(row, "pending", "approved", "rejected", "removed");
+  return last && { id: newest(row, "pending", "approved")?.id ?? null, status: last.status };
 }
 
 const tierOf = (totalDays) => TIER_DAYS.filter((days) => totalDays >= days).length;
@@ -168,13 +174,17 @@ const tierOf = (totalDays) => TIER_DAYS.filter((days) => totalDays >= days).leng
 /** What anybody may see about a supporter: nothing about payments. */
 export function publicRow(row, state) {
   const past = state.activeUntil === null;
-  const look = past ? null : row.look;
+  const ownBackground = !past && row.look.background === "own" ? (newest(row, "approved")?.id ?? null) : null;
+  // One that waits or was taken down gives way to the basic background.
+  const plain = row.look.background === "own" && !ownBackground;
+  const look = past ? null : plain ? { ...row.look, background: "gradient" } : row.look;
   return {
     kickUserId: row.kick_user_id,
     twitchLogin: row.on_twitch ? row.twitch_login : null,
     tier: tierOf(state.totalDays),
     past,
     look,
+    ownBackground,
     accent: !past && row.accent,
     since: new Date(state.since).toISOString().slice(0, 10),
     number: look?.showNumber ? row.number : null,
@@ -288,4 +298,86 @@ export async function openBox(row, state, random) {
 export function isStartPiece(id) {
   const piece = LOOK_BY_ID.get(id);
   return piece?.rarity === "common" || piece?.rarity === "rare";
+}
+
+// ---- Own background ----
+
+const BACKGROUNDS = "sidekick_backgrounds";
+
+/** Forgets the rows first: from then on nobody gets the files. */
+async function dropBackgrounds(ids) {
+  if (ids.length === 0) return;
+  await db(BACKGROUNDS, `?id=in.(${ids.join(",")})`, { method: "DELETE" });
+  await Promise.all(ids.map(deleteMedia));
+}
+
+/** Keeps a new background until an admin decides. It replaces the last one, except an approved one: others still see that. */
+export async function addBackground(row, media) {
+  const id = await storeMedia(media);
+  try {
+    await db(BACKGROUNDS, "", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ id, supporter_id: row.id }),
+    });
+  } catch (error) {
+    await deleteMedia(id);
+    throw error;
+  }
+  await dropBackgrounds(row.sidekick_backgrounds.filter((b) => b.status !== "approved").map((b) => b.id));
+  return id;
+}
+
+export async function removeBackground(row) {
+  if (row.look.background === "own") await updateSupporter(row.id, { look: { ...row.look, background: "gradient" } });
+  await dropBackgrounds(row.sidekick_backgrounds.map((b) => b.id));
+}
+
+/** One background with its owner's Kick id, or null. */
+export async function findBackground(id) {
+  const [found] = await (await db(BACKGROUNDS, `?id=eq.${id}&select=id,status,sidekick_supporters(kick_user_id)`)).json();
+  return found ?? null;
+}
+
+/** For the admins: what waits, and what others see now with the number of people who reported it. */
+export async function openBackgrounds() {
+  const columns = "id,status,created_at,sidekick_supporters(kick_user_id,kick_name),sidekick_background_reports(reporter)";
+  const rows = await allRows(BACKGROUNDS, `status=in.(pending,approved)&select=${columns}&order=created_at,id`);
+  return rows.map((b) => ({
+    id: b.id,
+    status: b.status,
+    createdAt: b.created_at,
+    kickUserId: b.sidekick_supporters.kick_user_id,
+    name: b.sidekick_supporters.kick_name,
+    reports: b.sidekick_background_reports.length,
+  }));
+}
+
+/** By the file and not by the person: they may have uploaded another one since the admin looked. False when it is gone. */
+export async function decideBackground(id, status) {
+  const response = await db(BACKGROUNDS, `?id=eq.${id}&status=in.(pending,approved)`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ status, decided_at: new Date().toISOString() }),
+  });
+  const [changed] = await response.json();
+  if (!changed) return false;
+  await db("sidekick_background_reports", `?background_id=eq.${id}`, { method: "DELETE" });
+  if (status !== "approved") {
+    await deleteMedia(id);
+    return true;
+  }
+  // Or taking this one down later would bring the older one back.
+  const older = await (await db(BACKGROUNDS, `?supporter_id=eq.${changed.supporter_id}&status=eq.approved&id=neq.${id}&select=id`)).json();
+  await dropBackgrounds(older.map((b) => b.id));
+  return true;
+}
+
+/** The database keeps one report per person. */
+export function reportBackground(id, reporter) {
+  return db("sidekick_background_reports", "?on_conflict=background_id,reporter", {
+    method: "POST",
+    headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    body: JSON.stringify({ background_id: id, reporter }),
+  });
 }

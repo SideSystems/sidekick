@@ -3,20 +3,27 @@
 // session, which starts at `login`. See server/README.md.
 
 import { randomInt } from "node:crypto";
+import { isMediaId, loadMedia, mimeOf, readMedia } from "../_media.js";
 import { HttpError, parseAdminIds, readBody } from "../_partners.js";
 import { randomToken, readToken, sha256, shopUser, signToken } from "../_session.js";
 import { openCheckout, planOf, stripeClient } from "../_stripe.js";
 import {
+  addBackground,
   beat as countTime,
   BOX_MINUTES,
   checkLook,
   db,
+  decideBackground,
+  findBackground,
   findSupporter,
   isStartPiece,
   kickUser,
   kickUserById,
+  openBackgrounds,
   openBox,
   publicList,
+  removeBackground,
+  reportBackground,
   stateOf,
   supporterFor,
   thanksList,
@@ -35,6 +42,12 @@ const ROUTES = {
   beat: { method: "POST", run: beat },
   open: { method: "POST", run: open },
   grant: { method: "POST", run: grant },
+  background: { method: "POST", run: background },
+  "background-remove": { method: "POST", run: backgroundRemove },
+  "background-file": { method: "GET", run: backgroundFile },
+  "background-report": { method: "POST", run: backgroundReport },
+  "background-pending": { method: "GET", run: backgroundPending },
+  "background-decide": { method: "POST", run: backgroundDecide },
   login: { method: "GET", run: login },
   callback: { method: "GET", run: callback },
   session: { method: "POST", run: session },
@@ -58,6 +71,11 @@ export default async function handler(req, res) {
     if (result.redirect) {
       res.setHeader("Location", result.redirect);
       return res.status(302).end();
+    }
+    if (result.file) {
+      res.setHeader("Content-Type", result.type);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.status(200).send(result.file);
     }
     return res.status(200).json(result);
   } catch (error) {
@@ -103,6 +121,7 @@ const STRANGER = {
   totalDays: 0,
   since: null,
   owned: [],
+  background: null,
   canChoose: false,
   boxes: 0,
   minutesToday: 0,
@@ -216,10 +235,66 @@ async function unlink(req) {
   if (row) await updateSupporter(row.id, { twitch_user_id: null, twitch_login: null, on_twitch: false });
 }
 
-/** Days given by hand, by an admin (PARTNER_ADMIN_IDS). */
+const isAdmin = ({ kickUserId }) => parseAdminIds(process.env.PARTNER_ADMIN_IDS).has(kickUserId);
+
+/** Admins are the same people as for SideKick Partners (PARTNER_ADMIN_IDS). */
+async function requireAdmin(req) {
+  if (!isAdmin(await kickUser(req))) throw new HttpError(403);
+}
+
+/** The person's own background, already made small by the app. Others see it once an admin approves it. */
+async function background(req) {
+  const media = readMedia(readBody(req).data);
+  const { row } = await requireActive(req);
+  return { id: await addBackground(row, media) };
+}
+
+/** Works after the support ended too: it is the person's own file. */
+async function backgroundRemove(req) {
+  const { row } = await requireSupporter(req);
+  await removeBackground(row);
+}
+
+/** The file comes through us, so the storage stays private and no other server learns who looked at a card. */
+async function backgroundFile(req, res) {
+  const { id } = req.query;
+  const found = isMediaId(id) ? await findBackground(id) : null;
+  if (found?.status === "approved") {
+    // Short, so that one taken down is soon gone.
+    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=300");
+  } else {
+    if (found?.status !== "pending" || !req.headers.authorization) throw new HttpError(404);
+    const user = await kickUser(req);
+    if (user.kickUserId !== found.sidekick_supporters.kick_user_id && !isAdmin(user)) throw new HttpError(404);
+  }
+  return { file: await loadMedia(id), type: mimeOf(id) };
+}
+
+/** Anybody signed in to Kick may report what others see. */
+async function backgroundReport(req) {
+  const { id } = readBody(req);
+  const user = await kickUser(req);
+  const found = isMediaId(id) ? await findBackground(id) : null;
+  if (found?.status !== "approved") throw new HttpError(404);
+  await reportBackground(id, user.kickUserId);
+}
+
+async function backgroundPending(req) {
+  await requireAdmin(req);
+  return openBackgrounds();
+}
+
+/** `approved` also keeps one that was reported; `removed` takes down one that others see. */
+async function backgroundDecide(req) {
+  await requireAdmin(req);
+  const { id, status } = readBody(req);
+  if (!isMediaId(id) || !["approved", "rejected", "removed"].includes(status)) throw new HttpError(400);
+  if (!(await decideBackground(id, status))) throw new HttpError(404);
+}
+
+/** Days given by hand, by an admin. */
 async function grant(req) {
-  const admin = await kickUser(req);
-  if (!parseAdminIds(process.env.PARTNER_ADMIN_IDS).has(admin.kickUserId)) throw new HttpError(403);
+  await requireAdmin(req);
   const { kickUserId, days, note = null } = readBody(req);
   if (!Number.isSafeInteger(kickUserId) || !Number.isInteger(days) || days < 1 || days > 3650) throw new HttpError(400);
   if (note !== null && (typeof note !== "string" || note.length > 200)) throw new HttpError(400);

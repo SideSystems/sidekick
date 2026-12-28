@@ -47,6 +47,10 @@ export async function callRoute(handler, { method = "GET", route, token = "a-lon
       out.body = JSON.parse(JSON.stringify(value));
       return this;
     },
+    send(value) {
+      out.sent = value;
+      return this;
+    },
     end() {
       return this;
     },

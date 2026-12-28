@@ -73,6 +73,28 @@ create table sidekick_box_days (
   primary key (supporter_id, day)
 );
 
+-- A supporter's own background. `id` is the file's name in the bucket. Others see an approved one only.
+create table sidekick_backgrounds (
+  id text primary key,
+  supporter_id bigint not null references sidekick_supporters (id),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'removed')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+
+-- One report per person; `reporter` is a Kick user id.
+create table sidekick_background_reports (
+  background_id text not null references sidekick_backgrounds (id) on delete cascade,
+  reporter bigint not null,
+  created_at timestamptz not null default now(),
+  primary key (background_id, reporter)
+);
+
+-- Private: the files leave only through this server.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('sidekick-backgrounds', 'sidekick-backgrounds', false, 1048576, array['video/mp4', 'video/webm', 'image/jpeg']);
+
+create index sidekick_backgrounds_supporter on sidekick_backgrounds (supporter_id);
 create index sidekick_payments_supporter on sidekick_payments (supporter_id);
 create index sidekick_support_grants_supporter on sidekick_support_grants (supporter_id);
 
@@ -109,3 +131,5 @@ alter table sidekick_returns enable row level security;
 alter table sidekick_support_grants enable row level security;
 alter table sidekick_looks enable row level security;
 alter table sidekick_box_days enable row level security;
+alter table sidekick_backgrounds enable row level security;
+alter table sidekick_background_reports enable row level security;

@@ -21,6 +21,7 @@ const row = (extra) => ({
   sidekick_support_grants: [],
   sidekick_looks: [],
   sidekick_box_days: [],
+  sidekick_backgrounds: [],
   ...extra,
 });
 

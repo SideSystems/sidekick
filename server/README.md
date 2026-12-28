@@ -108,6 +108,11 @@ access token; a Kick channel is not needed.
 | `choose` | POST   | The one free common or rare piece.                                                    |
 | `link`   | POST   | Connects a Twitch account; `{ twitchToken }` must be a token given to SideKick.       |
 | `unlink` | POST   | Forgets the Twitch account.                                                           |
+| `background` | POST | The person's own background: `{ data }`, a base64 MP4, WebM or JPEG of at most 1 MB. Waits for approval. |
+| `background-remove` | POST | Deletes it. Works after the support ended too. |
+| `background-file` | GET | The file, `?id=`. Public once approved; before that for its owner and admins only. |
+| `background-report` | POST | `{ id }`: one report per person. |
+| `background-pending`, `background-decide` | GET, POST | For admins: what waits or was reported; `{ id, status: "approved" \| "rejected" \| "removed" }`. |
 | `grant`  | POST   | Gives days by hand: `{ kickUserId, days, note }`. Only for ids in `PARTNER_ADMIN_IDS`. |
 | `checkout` | POST | Opens Stripe's payment page: `{ plan: "month" \| "d30" \| "d365" \| "custom", amount, lang }`. |
 | `portal` | POST | Opens Stripe's page to cancel, change the card and download receipts. |

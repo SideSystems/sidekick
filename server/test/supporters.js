@@ -38,6 +38,7 @@ const row = (extra) => ({
   sidekick_support_grants: [],
   sidekick_looks: [],
   sidekick_box_days: [],
+  sidekick_backgrounds: [],
   ...extra,
 });
 
@@ -65,6 +66,7 @@ test("list shows looks and nothing about payments", async () => {
       tier: 1,
       past: false,
       look: LOOK,
+      ownBackground: null,
       accent: true,
       since: ago(100).slice(0, 10),
       number: null,

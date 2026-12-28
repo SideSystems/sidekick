@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { Volume2 } from "@/components/animate-ui/icons/volume-2";
 import { VolumeX } from "lucide-react";
 import { X } from "@/components/animate-ui/icons/x";
+import { CaseVolume } from "@/features/rewards/CaseControls";
 import { setSoundsMuted, soundsMuted } from "@/features/rewards/caseSounds";
 import { useSession } from "@/features/auth/session";
 import { t } from "@/i18n";
@@ -156,6 +157,7 @@ export function BoxOpening(props: {
       </BoxStage>
       <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-14" />
       <div className="absolute top-5 right-5 z-20 flex items-center gap-1">
+        <CaseVolume muted={muted} onUnmute={() => setMuted(false)} />
         <button
           type="button"
           onClick={() => {

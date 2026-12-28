@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { useSettings } from "@/features/settings/settings";
 import { createBoxLight } from "./boxLight";
 import type { BoxPhase } from "./BoxOpening";
 import { createBoxSounds, type BoxSounds } from "./boxSounds";
@@ -51,7 +52,8 @@ export function BoxStage(props: {
     sounds.current = createBoxSounds();
     return () => sounds.current?.dispose();
   }, []);
-  useEffect(() => sounds.current?.applyVolume(), [props.muted]);
+  const volume = useSettings((s) => s.caseVolume);
+  useEffect(() => sounds.current?.applyVolume(), [props.muted, volume]);
 
   useEffect(() => {
     const light = canvas.current && createBoxLight(canvas.current);

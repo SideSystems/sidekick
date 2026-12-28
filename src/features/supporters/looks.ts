@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import list from "../../../server/api/_looks.json";
 
 /** How far the supporter heart has grown: 0 hollow, 1 filled, 2 small wings, 3 large wings, 4 gold wings. */
 export type Tier = 0 | 1 | 2 | 3 | 4;
@@ -36,5 +37,61 @@ export function nameCss(palette: PaletteId, style: NameStyle): CSSProperties {
     backgroundClip: "text",
     WebkitBackgroundClip: "text",
     color: "transparent",
+  };
+}
+
+export type LookSlot = "palette" | "name" | "ornament" | "frame" | "background";
+export type Rarity = "common" | "rare" | "epic" | "legendary";
+/** One thing to wear. `id` is the slot and the piece, e.g. `background:echo`; a {@link Look} holds only the piece. */
+export interface LookPiece {
+  id: string;
+  slot: LookSlot;
+  label: string;
+  /** Null for the basic looks and milestones, which no box holds. */
+  rarity: Rarity | null;
+  gain: string;
+  set?: string;
+}
+
+/** Every piece there is: the server draws from and checks against the same file. */
+export const LOOKS = list as readonly LookPiece[];
+const KNOWN = new Set(LOOKS.map((look) => look.id));
+
+/** What a supporter wears. */
+export interface Look extends Record<LookSlot, string> {
+  palette: PaletteId;
+  flag: string | null;
+  showDays: boolean;
+  showNumber: boolean;
+  sheen: boolean;
+}
+
+export const DEFAULT_LOOK: Look = {
+  palette: "sidekick",
+  name: "gradient",
+  ornament: "ring",
+  frame: "none",
+  background: "gradient",
+  flag: null,
+  showDays: true,
+  showNumber: false,
+  sheen: true,
+};
+
+/** A look from the server: a piece this version does not know gives way to the default one, and the rest stays. */
+export function knownLook(raw: unknown): Look {
+  const from = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<Record<keyof Look, unknown>>;
+  const piece = (slot: LookSlot) => (KNOWN.has(`${slot}:${String(from[slot])}`) ? String(from[slot]) : DEFAULT_LOOK[slot]);
+  const flag = (key: "showDays" | "showNumber" | "sheen") => (typeof from[key] === "boolean" ? from[key] : DEFAULT_LOOK[key]);
+  return {
+    palette: piece("palette") as PaletteId,
+    name: piece("name"),
+    ornament: piece("ornament"),
+    frame: piece("frame"),
+    background: piece("background"),
+    flag: typeof from.flag === "string" && /^[a-z]{2}$/.test(from.flag) ? from.flag : null,
+    showDays: flag("showDays"),
+    showNumber: flag("showNumber"),
+    sheen: flag("sheen"),
   };
 }

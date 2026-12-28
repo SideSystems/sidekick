@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nameCss, PALETTES, tierFor } from "./looks";
+import looks from "../../../server/api/_looks.json";
+import { DEFAULT_LOOK, knownLook, nameCss, PALETTES, tierFor } from "./looks";
 
 describe("tierFor", () => {
   it.each([
@@ -35,5 +36,29 @@ describe("nameCss", () => {
 
   it("halves change colour in the middle", () => {
     expect(nameCss("ocean", "halves").backgroundImage).toBe(`linear-gradient(90deg, ${a} 50%, ${b} 50%)`);
+  });
+});
+
+describe("knownLook", () => {
+  it("skips a piece from a newer version and keeps the rest", () => {
+    expect(knownLook({ ...DEFAULT_LOOK, palette: "from-the-future", name: "halves" })).toEqual({ ...DEFAULT_LOOK, name: "halves" });
+  });
+
+  it("takes a piece only in its own place", () => {
+    expect(knownLook({ background: "wings" }).background).toBe(DEFAULT_LOOK.background);
+  });
+
+  it.each([null, undefined, 7, "x", []])("survives %j", (raw) => {
+    expect(knownLook(raw)).toEqual(DEFAULT_LOOK);
+  });
+
+  it("takes only two-letter flags", () => {
+    expect(knownLook({ flag: "cz" }).flag).toBe("cz");
+    expect(knownLook({ flag: "../x" }).flag).toBeNull();
+  });
+
+  it("knows the same colours as the server's list", () => {
+    const listed = looks.filter((l) => l.slot === "palette").map((l) => l.id.slice("palette:".length));
+    expect(listed.sort()).toEqual(Object.keys(PALETTES).sort());
   });
 });

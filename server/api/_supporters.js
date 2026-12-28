@@ -24,7 +24,7 @@ const COLUMNS =
   "*,sidekick_payments(kind,days,period_start,period_end,paid_at,payment_intent),sidekick_support_grants(days,created_at)," +
   "sidekick_looks(look_id,source,gained_at),sidekick_box_days(day,minutes,last_beat,opened_at),sidekick_backgrounds(id,status,created_at)";
 const LIST_COLUMNS =
-  "kick_user_id,twitch_login,on_twitch,sub_id,sub_status,sub_period_end,sub_cancels,number,look,accent,badge_hidden," +
+  "kick_user_id,kick_name,listed,twitch_login,on_twitch,sub_id,sub_status,sub_period_end,sub_cancels,number,look,accent,badge_hidden," +
   "sidekick_payments(kind,days,period_start,period_end,paid_at,payment_intent),sidekick_support_grants(days,created_at)," +
   "sidekick_backgrounds(id,status,created_at)";
 

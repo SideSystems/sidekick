@@ -42,6 +42,12 @@ const row = (extra) => ({
   ...extra,
 });
 
+/** Only the asked columns, as the database does. */
+const selected = (row, query) => {
+  const names = (query.get("select") ?? "*").replace(/\([^)]*\)/g, "").split(",");
+  return names.includes("*") ? row : Object.fromEntries(names.map((name) => [name, row[name]]));
+};
+
 /** The database holds `rows`; writes answer with the first row. */
 const world =
   (rows, extra = () => undefined) =>
@@ -50,7 +56,7 @@ const world =
     if (own !== undefined) return own;
     if (request.host === "api.kick.com") return { data: [{ user_id: 42, name: "NightOwl", profile_picture: "p" }] };
     if (request.table === "sidekick_returns" && request.method === "GET") return [];
-    if (request.table === "sidekick_supporters") return rows;
+    if (request.table === "sidekick_supporters") return rows.map((r) => selected(r, request.query));
     return undefined;
   };
 const call = (options, rows = [row()], extra) => withFetch(world(rows, extra), () => callRoute(handler, options));

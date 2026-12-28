@@ -1,11 +1,13 @@
 import type { ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
+import { useSession } from "@/features/auth/session";
 import { Section } from "@/features/settings/controls";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/ipc";
-import { knownLook, lookNameCss, type Tier } from "./looks";
+import { DEFAULT_LOOK, knownLook, lookNameCss, tierFor, type Tier } from "./looks";
+import { useMySupport, type MySupport } from "./mySupport";
 import { SupporterHeart } from "./SupporterHeart";
 
 const ThanksSchema = z.object({
@@ -15,6 +17,16 @@ const ThanksSchema = z.object({
 
 type ThanksList = z.infer<typeof ThanksSchema>;
 
+/** The list as it will be once the server's copy, some minutes old, knows what I just chose. */
+export function withMe({ total, people }: ThanksList, me: MySupport, name: string): ThanksList {
+  const had = people.some((p) => p.name === name);
+  const wants = me.listed && !me.badgeHidden && me.activeUntil !== null;
+  if (had === wants) return { total, people };
+  if (had) return { total: total - 1, people: people.filter((p) => p.name !== name) };
+  const { palette, name: nameStyle } = me.look ?? DEFAULT_LOOK;
+  return { total: total + 1, people: [...people, { name, tier: tierFor(me.totalDays), palette, nameStyle }] };
+}
+
 /** The people who agreed to be named; null until the server answers. */
 export function useThanks(): ThanksList | null {
   const { data } = useQuery({
@@ -23,7 +35,10 @@ export function useThanks(): ThanksList | null {
     staleTime: 10 * 60_000,
     retry: false,
   });
-  return data ?? null;
+  const { data: me } = useMySupport();
+  const name = useSession((s) => s.user?.name);
+  if (!data) return null;
+  return me && name ? withMe(data, me, name) : data;
 }
 
 /** On the About page. */

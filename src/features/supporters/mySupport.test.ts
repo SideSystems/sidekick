@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getLanguage, setLanguage } from "@/i18n";
 import { missingPieces, startLook, uploadStatus } from "./LookEditor";
 import { DEFAULT_LOOK } from "./looks";
-import { supportCopy, type MySupport, type SupportState } from "./mySupport";
+import { ownPreview, supportCopy, type MySupport, type SupportState } from "./mySupport";
 
 const until = Date.UTC(2027, 0, 14, 12);
 const me = (state: SupportState, more: Partial<MySupport> = {}) => ({ state, activeUntil: until, nextPaymentAt: null, ...more });
@@ -76,4 +76,10 @@ describe("a look with one's own background", () => {
     expect(uploadStatus({ look: null, background: { id: "a.mp4", status: "pending" } })).toMatch(/save the look/);
     expect(uploadStatus({ look, background: null })).toBeNull();
   });
+});
+
+it("shows a new supporter their own days, and the sample only to somebody who never supported", () => {
+  const mine = { state: "once", totalDays: 0, since: Date.UTC(2026, 11, 28), look: null, background: null } as MySupport;
+  expect(ownPreview(mine)).toMatchObject({ days: 0, tier: 0 });
+  expect(ownPreview({ ...mine, state: "none" })).toMatchObject({ days: 126, tier: 1 });
 });

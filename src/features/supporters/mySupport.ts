@@ -83,7 +83,7 @@ const SAMPLE_DAYS = 126;
 
 /** The person's card as it is now; somebody without support sees a sample. */
 export function ownPreview(me: MySupport | undefined): Supporter {
-  const days = me?.totalDays || SAMPLE_DAYS;
+  const days = me && me.state !== "none" ? me.totalDays : SAMPLE_DAYS;
   const look = me?.look ?? DEFAULT_LOOK;
   return {
     kickUserId: 1,

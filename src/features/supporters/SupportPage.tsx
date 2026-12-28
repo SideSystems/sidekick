@@ -61,8 +61,15 @@ function Hero() {
   const user = useSession((s) => s.user);
   const [palette, setPalette] = useState<PaletteId>("sidekick");
   const shown = supports ? ownPreview(me) : sample(402, { palette, background: "echo" });
+  // A frame reaches past the card, so it needs more room beside the words.
+  const framed = shown.look.frame !== "none";
   return (
-    <Part className="grid min-h-[min(66vh,620px)] items-center gap-x-14 gap-y-14 @[980px]/page:grid-cols-[minmax(0,1fr)_auto]">
+    <Part
+      className={cn(
+        "grid min-h-[min(66vh,620px)] items-center gap-x-14 gap-y-14",
+        framed ? "@[1060px]/page:grid-cols-[minmax(0,1fr)_auto]" : "@[860px]/page:grid-cols-[minmax(0,1fr)_auto]",
+      )}
+    >
       <div>
         <h1 className="font-display text-[clamp(2.75rem,6cqw,4.5rem)] leading-[1.02] font-bold tracking-[-0.045em] text-paper">
           {supports ? (
@@ -96,7 +103,7 @@ function Hero() {
         </div>
       </div>
       <div className="flex flex-col items-center gap-6">
-        <div className={cn(shown.look.frame !== "none" && "px-16 py-20")}>
+        <div className={cn(framed && "px-16 py-20")}>
           <CardPreview supporter={shown} name={user?.name ?? "NightOwl"} avatarUrl={user?.avatarUrl ?? null} scale={1.1} />
         </div>
         {!supports && (
@@ -135,7 +142,7 @@ const LINES: readonly { name: string; tier: Tier; look: Partial<Look> | null; te
 function InChat() {
   const myName = useSession((s) => s.user?.name) ?? "NightOwl";
   return (
-    <Part dark className="grid items-center gap-x-16 gap-y-10 @[900px]/page:grid-cols-2">
+    <Part dark className="grid items-center gap-x-16 gap-y-10 @[760px]/page:grid-cols-2">
       <div>
         <h2 className={TITLE}>{t("Nobody overlooks you in chat.")}</h2>
         <p className={cn(TEXT, "mt-5 max-w-[52ch]")}>
@@ -194,7 +201,7 @@ const TIMES = ["The start", "3 months", "Half a year", "1 year", "2 years"];
 
 function Growing() {
   return (
-    <Part dark className="grid items-center gap-x-16 gap-y-12 @[980px]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+    <Part dark className="grid items-center gap-x-16 gap-y-12 @[760px]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
       <div>
         <h2 className={TITLE}>{t("The heart grows with you.")}</h2>
         <p className={cn(TEXT, "mt-5 max-w-[48ch]")}>
@@ -215,7 +222,7 @@ function Growing() {
 
 function Box() {
   return (
-    <Part className="grid items-center gap-x-16 gap-y-10 @[900px]/page:grid-cols-2">
+    <Part className="grid items-center gap-x-16 gap-y-10 @[760px]/page:grid-cols-2">
       <div>
         <h2 className={TITLE}>{t("A box every day.")}</h2>
         <p className={cn(TEXT, "mt-5 max-w-[52ch]")}>

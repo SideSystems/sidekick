@@ -29,7 +29,7 @@ const written = new Set<string>();
 
 /**
  * A heading of the SIDEKICK theme written in dots: the logo comes apart and its dots gather into the words, as the thanks for the
- * first users did with their number. A logo in the text stays standing and the dots fly out of it. The pointer pushes the dots
+ * first users did with their number. A logo in the text is made of dots too; it stays standing and the words fly out of it. The pointer pushes the dots
  * aside and they spring back; at rest nothing runs. `max`: the largest letters.
  */
 export function DotHeading({
@@ -131,6 +131,7 @@ export function DotHeading({
       canvas.height = Math.round((h + PAD * 2) * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const style = getComputedStyle(heading);
+      const standing = heading.querySelector("img");
       const words = [...heading.querySelectorAll<HTMLElement>("[data-dots]")];
       const points = shapeDots(w, h, GRID, (g) => {
         g.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -141,24 +142,26 @@ export function DotHeading({
           g.fillStyle = word.dataset.dots === "colored" ? "#f00" : "#000";
           g.fillText(content, word.offsetLeft, word.offsetTop + g.measureText(content).fontBoundingBoxAscent);
         }
+        if (standing && logo) g.drawImage(logo, standing.offsetLeft, standing.offsetTop, standing.offsetWidth, standing.offsetHeight);
       });
       const colored = words.filter((word) => word.dataset.dots === "colored");
       const paper = style.getPropertyValue("--color-paper").trim();
       const intro = !written.has(id) && !still && logo;
-      const standing = heading.querySelector("img");
       const size = standing?.offsetHeight ?? h;
       const from = intro ? shapeDots(size, size, GRID * 0.62, (g) => g.drawImage(intro, 0, 0, size, size)) : [];
       const logoX = PAD + (standing?.offsetLeft ?? 0);
       const logoY = PAD + (standing?.offsetTop ?? 0);
       dots = points.map((point) => {
         // Coloured words run through the logo's two colours.
-        const word = point.color.startsWith("rgb(0 ") ? undefined : colored.findLast((c) => point.x >= c.offsetLeft - 2);
+        const plain = point.color === "rgb(0 0 0)";
+        const inLogo = !plain && point.color !== "rgb(255 0 0)";
+        const word = plain || inLogo ? undefined : colored.findLast((c) => point.x >= c.offsetLeft - 2);
         const along = word ? (point.x - word.offsetLeft) / Math.max(1, word.offsetWidth) : 0;
-        const color = word ? `color-mix(in oklab, #18f07f, #a873ff ${Math.round(along * 20) * 5}%)` : paper;
+        const color = inLogo ? point.color : word ? `color-mix(in oklab, #18f07f, #a873ff ${Math.round(along * 20) * 5}%)` : paper;
         const tx = point.x + PAD;
         const ty = point.y + PAD;
         const origin = from[Math.floor(Math.random() * from.length)];
-        if (!origin) return { x: tx, y: ty, vx: 0, vy: 0, tx, ty, color, logoColor: color, leaveAt: 0 };
+        if (!origin || (standing && inLogo)) return { x: tx, y: ty, vx: 0, vy: 0, tx, ty, color, logoColor: color, leaveAt: 0 };
         const angle = Math.random() * Math.PI * 2;
         const speed = 2 + Math.random() * 7;
         return {
@@ -196,7 +199,7 @@ export function DotHeading({
       observer.observe(heading);
       if (!still) window.addEventListener("pointermove", onMove, { passive: true });
     };
-    if (written.has(id) || still) begin();
+    if ((written.has(id) || still) && !heading.querySelector("img")) begin();
     else {
       // The face may still be loading, and the letters would take the wrong shape.
       const image = new Image();
@@ -225,7 +228,13 @@ export function DotHeading({
           <span key={i} className="block">
             {line.map((piece, j) =>
               piece === LOGO ? (
-                <img key={j} src={mark} alt="" draggable={false} className="mr-[0.16em] inline-block size-[0.92em] align-[-0.11em]" />
+                <img
+                  key={j}
+                  src={mark}
+                  alt=""
+                  draggable={false}
+                  className="mr-[0.16em] inline-block size-[0.92em] opacity-0 align-[-0.11em]"
+                />
               ) : (
                 <span key={j} data-dots={typeof piece === "string" ? "plain" : "colored"}>
                   {typeof piece === "string" ? piece : piece.colored}

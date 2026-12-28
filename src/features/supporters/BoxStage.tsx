@@ -83,8 +83,11 @@ export function BoxStage(props: {
       request = requestAnimationFrame(frame);
       const { phase: on, piece: got, onDone } = latest.current;
       const now = performance.now();
-      if (on === "sealed") asked = known = null;
-      else if (on === "asking") {
+      if (on === "sealed") {
+        if (asked !== null) sounds.current?.stop();
+        asked = known = null;
+      } else if (on === "asking") {
+        if (asked === null || known !== null) sounds.current?.begin();
         asked ??= now;
         // The next box: the last card is gone.
         if (known !== null) {

@@ -40,6 +40,7 @@ import { rem, viewOf } from "./sideChatView";
 import { removeTab, setUnread, tabsOf, useSideChatUnread } from "./sideChatTabs";
 import { usePartnersSync } from "@/features/partners/partners";
 import { useSideKickBadgesSync } from "@/features/badges/sidekickBadges";
+import { useSupportersSync } from "@/features/supporters/supporters";
 import { t } from "@/i18n";
 import badgeMark from "../../../assets/logo-badge.svg";
 
@@ -52,6 +53,7 @@ const NO_BADGES: SubscriberBadge[] = [];
 export function SideChatWindow() {
   usePartnersSync();
   useSideKickBadgesSync();
+  useSupportersSync();
   const user = useSession((s) => s.user);
   if (!user) {
     return (

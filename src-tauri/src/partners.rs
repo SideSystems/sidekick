@@ -23,26 +23,35 @@ const DISCORD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Cancels the Discord sign-in still waiting when a new one starts.
 static DISCORD_CANCEL: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
 
-/// `.../api/token` -> `.../api/partners/<route>`.
-fn partners_url(proxy: &str, route: &str) -> Option<String> {
-    proxy.strip_suffix("/token").map(|base| format!("{base}/partners/{route}"))
+/// `.../api/token` -> `.../api/<path>`.
+fn api_url(proxy: &str, path: &str) -> Option<String> {
+    proxy.strip_suffix("/token").map(|base| format!("{base}/{path}"))
 }
 
-/// `.../api/token` -> `.../api/badges`.
-fn badges_url(proxy: &str) -> Option<String> {
-    proxy.strip_suffix("/token").map(|base| format!("{base}/badges"))
-}
-
-fn url(route: &str) -> AppResult<String> {
+/// An address on the SideKick server; an error in a build without one.
+pub(crate) fn server_url(path: &str) -> AppResult<String> {
     option_env!("KICK_AUTH_PROXY")
-        .and_then(|proxy| partners_url(proxy, route))
+        .and_then(|proxy| api_url(proxy, path))
         .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))
 }
 
-/// A call with the user's token. 401 signs the token out; 409 carries the reason in `detail` (e.g. `code_missing`).
+fn url(route: &str) -> AppResult<String> {
+    server_url(&format!("partners/{route}"))
+}
+
 async fn send(state: &AppState, method: Method, route: &str, body: Option<Value>) -> AppResult<Option<Value>> {
+    send_to(state, method, url(route)?, body).await
+}
+
+/// A call with the user's token. 401 signs the token out; 409 carries the reason in `detail` (e.g. `code_missing`).
+pub(crate) async fn send_to(
+    state: &AppState,
+    method: Method,
+    endpoint: String,
+    body: Option<Value>,
+) -> AppResult<Option<Value>> {
     let token = state.auth.user_token(&state.http).await?.ok_or(AppError::Unauthorized)?;
-    let mut request = state.http.request(method, url(route)?).bearer_auth(token);
+    let mut request = state.http.request(method, endpoint).bearer_auth(token);
     if let Some(body) = body {
         request = request.json(&body);
     }
@@ -75,32 +84,12 @@ pub async fn partners_list(state: State<'_, AppState>) -> AppResult<Value> {
 /// SideKick Dev / Staff / Community Manager chat badges, public. Errors without a server so the app keeps its disk cache.
 #[tauri::command]
 pub async fn badges_list(state: State<'_, AppState>) -> AppResult<Value> {
-    let endpoint = option_env!("KICK_AUTH_PROXY")
-        .and_then(badges_url)
-        .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))?;
-    Ok(state.http.get(endpoint).send().await?.error_for_status()?.json().await?)
+    Ok(state.http.get(server_url("badges")?).send().await?.error_for_status()?.json().await?)
 }
 
 /// Helper for authenticated calls to `/api/badges` (POST/PUT/DELETE).
 async fn send_badges(state: &AppState, method: Method, body: Value) -> AppResult<Option<Value>> {
-    let endpoint = option_env!("KICK_AUTH_PROXY")
-        .and_then(badges_url)
-        .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))?;
-    let token = state.auth.user_token(&state.http).await?.ok_or(AppError::Unauthorized)?;
-    let response = state.http.request(method, endpoint).bearer_auth(token).json(&body).send().await?;
-    let status = response.status();
-    if status == StatusCode::UNAUTHORIZED {
-        state.auth.invalidate(true).await;
-        return Err(AppError::Unauthorized);
-    }
-    if status == StatusCode::NO_CONTENT {
-        return Ok(None);
-    }
-    if !status.is_success() {
-        let detail = response.json::<Value>().await.ok().and_then(|v| v["error"].as_str().map(str::to_owned));
-        return Err(AppError::Http { status: status.as_u16(), detail });
-    }
-    Ok(Some(response.json().await?))
+    send_to(state, method, server_url("badges")?, Some(body)).await
 }
 
 /// Lets the signed-in user hide or show one of their own SideKick chat badges globally (`dev`, `staff`, `cm`, `partner`).
@@ -237,23 +226,14 @@ pub async fn partners_discord_oauth(app: AppHandle, state: State<'_, AppState>, 
 
 #[cfg(test)]
 mod tests {
-    use super::{badges_url, partners_url};
+    use super::api_url;
 
     #[test]
-    fn partners_url_replaces_the_token_route() {
+    fn api_url_replaces_the_token_route() {
         assert_eq!(
-            partners_url("https://x.vercel.app/api/token", "list").as_deref(),
+            api_url("https://x.vercel.app/api/token", "partners/list").as_deref(),
             Some("https://x.vercel.app/api/partners/list")
         );
-        assert_eq!(partners_url("https://x.vercel.app/api/other", "list"), None);
-    }
-
-    #[test]
-    fn badges_url_replaces_the_token_route() {
-        assert_eq!(
-            badges_url("https://x.vercel.app/api/token").as_deref(),
-            Some("https://x.vercel.app/api/badges")
-        );
-        assert_eq!(badges_url("https://x.vercel.app/api/other"), None);
+        assert_eq!(api_url("https://x.vercel.app/api/other", "badges"), None);
     }
 }

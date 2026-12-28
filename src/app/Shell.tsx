@@ -27,6 +27,7 @@ import { useLiveFollows } from "@/features/library/useLiveFollows";
 import { useLiveNotifications } from "@/features/library/useLiveNotifications";
 import { usePartnersSync } from "@/features/partners/partners";
 import { useSideKickBadgesSync } from "@/features/badges/sidekickBadges";
+import { useSupportersSync } from "@/features/supporters/supporters";
 import { useUserRealtime } from "@/features/notifications/useUserRealtime";
 import { PlayerHost } from "@/features/player/PlayerHost";
 import { TwitchDropCollector } from "@/features/rewards/TwitchDropCollector";
@@ -298,6 +299,7 @@ function LiveNotifications() {
   useLiveNotifications(snapshot);
   usePartnersSync();
   useSideKickBadgesSync();
+  useSupportersSync();
   // Here and not in the frame: the go-live alerts keep coming while the window sits in the tray.
   useUserRealtime();
   return null;

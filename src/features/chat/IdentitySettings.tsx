@@ -33,6 +33,9 @@ import {
   useOwnSideKickBadges,
   type OwnSideKickBadge,
 } from "@/features/badges/sidekickBadges";
+import { lookNameCss, tierFor } from "@/features/supporters/looks";
+import { supportError, useMySupport, useSaveSupport, type MySupport } from "@/features/supporters/mySupport";
+import { SupporterHeart } from "@/features/supporters/SupporterHeart";
 import { useLiveChat } from "./liveChat";
 import { TwitchIdentityPanel } from "./TwitchIdentityPanel";
 import { useTwitchSession } from "@/platforms/twitch/session";
@@ -80,6 +83,7 @@ export function IdentitySettings() {
 export function IdentityButton({ slug, disabled }: { slug: string; disabled: boolean }) {
   const connected = useKickSession((s) => s.status === "connected");
   const userId = useSession((s) => s.user?.id ?? null);
+  const myName = useSession((s) => s.user?.name ?? null);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -124,7 +128,14 @@ export function IdentityButton({ slug, disabled }: { slug: string; disabled: boo
           className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-[min(540px,70vh)] overflow-y-auto rounded-xl border border-seam bg-graphite p-4 shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_140ms_var(--ease-out-quick)]"
         >
           <p className="mb-2.5 text-[0.8125rem] font-semibold text-paper">{t("Chat identity")}</p>
-          {kick ? userId !== null && <IdentityPanel slug={slug} userId={userId} /> : <TwitchIdentityPanel channelKey={slug} />}
+          {kick ? (
+            userId !== null && <IdentityPanel slug={slug} userId={userId} />
+          ) : (
+            <div className="flex flex-col gap-3">
+              <TwitchIdentityPanel channelKey={slug} />
+              {userId !== null && <OwnSideKickBadgesSection userId={userId} username={myName} />}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -304,6 +315,9 @@ function Preview({
 }) {
   const shown = identity.badges.filter((b) => b.selected);
   const shownSideKick = sideKickBadges.filter((b) => !b.hidden);
+  const { data: me } = useMySupport();
+  const support = me && me.state !== "none" && !me.badgeHidden ? me : null;
+  const nameCss = support?.activeUntil && support.look ? lookNameCss(support.look) : null;
   return (
     <div className="flex items-center gap-1.5 text-[0.8125rem]">
       <span className="text-xs font-medium text-mist">{t("Preview")}</span>
@@ -319,7 +333,8 @@ function Preview({
             </span>
           );
         })}
-        <span className="font-semibold" style={{ color: identity.color || undefined }}>
+        {support && <OwnHeart me={support} />}
+        <span className="font-semibold" style={nameCss ?? { color: identity.color || undefined }}>
           {name}
         </span>
       </span>
@@ -327,17 +342,58 @@ function Preview({
   );
 }
 
-/** Lets a user toggle each of their own SideKick badges (Dev, Staff, CM, Partner) on or off individually. */
+function OwnHeart({ me }: { me: MySupport }) {
+  return (
+    <SupporterHeart
+      tier={tierFor(me.totalDays)}
+      palette={me.look?.palette ?? "sidekick"}
+      past={me.activeUntil === null}
+      className="size-4 shrink-0"
+    />
+  );
+}
+
+/** The supporter's heart as one more badge to turn off. It is the same switch as in Settings, so the colours and the card go with it. */
+function HeartToggle({ me }: { me: MySupport }) {
+  const { save, now } = useSaveSupport(me);
+  const active = !now.badgeHidden;
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={save.isPending}
+        onClick={() => save.mutate({ badgeHidden: active })}
+        aria-pressed={active}
+        title={active ? t("Click to hide your heart, name colours and card") : t("Click to show your heart, name colours and card")}
+        className={cn(CHIP, active ? CHIP_ON : CHIP_OFF)}
+      >
+        <span className={cn(!active && "opacity-45")}>
+          <OwnHeart me={me} />
+        </span>
+        {t("Heart and colours")}
+      </button>
+      {save.error && (
+        <p role="alert" className="mt-1 text-2xs text-alert">
+          {supportError(save.error)}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** Lets a user toggle each of their own SideKick badges (Dev, Staff, CM, Partner, the supporter's heart) on or off individually. */
 function OwnSideKickBadgesSection({ userId, username }: { userId: number; username: string | null }) {
   const badges = useOwnSideKickBadges(userId, username);
-  if (badges.length === 0) return null;
-  const visibleCount = badges.filter((b) => !b.hidden).length;
+  const { data: me } = useMySupport();
+  const supports = me !== undefined && me.state !== "none";
+  if (badges.length === 0 && !supports) return null;
+  const visibleCount = badges.filter((b) => !b.hidden).length + (supports && !me.badgeHidden ? 1 : 0);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex items-baseline gap-2 text-xs font-medium text-mist">
         {t("SideKick badges")}
         <span className="text-2xs font-normal text-fog">
-          {t("visible in SideKick & SideChat")} · {visibleCount}/{badges.length}
+          {t("visible in SideKick & SideChat")} · {visibleCount}/{badges.length + (supports ? 1 : 0)}
         </span>
       </p>
       <ul className="flex flex-wrap gap-1.5">
@@ -361,6 +417,7 @@ function OwnSideKickBadgesSection({ userId, username }: { userId: number; userna
             </li>
           );
         })}
+        {supports && <HeartToggle me={me} />}
       </ul>
     </div>
   );

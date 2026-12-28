@@ -28,6 +28,7 @@ export function SupportPage(): ReactElement {
         <Cards />
         <Growing />
         <Box />
+        <People />
         <Closing />
       </div>
     </Panel>
@@ -263,11 +264,27 @@ function Box() {
   );
 }
 
+function People() {
+  const thanks = useThanks();
+  if (!thanks) return null;
+  return (
+    <Part dark>
+      <h2 className={TITLE}>{t("They support SideKick")}</h2>
+      {thanks.people.length > 0 ? (
+        <div className="mt-10">
+          <ThanksNames thanks={thanks} large />
+        </div>
+      ) : (
+        <p className={cn(TEXT, "mt-5 max-w-[52ch]")}>{t("Nobody is here yet. You can be the first.")}</p>
+      )}
+    </Part>
+  );
+}
+
 function Closing() {
   const { supports } = useMine();
-  const thanks = useThanks();
   return (
-    <Part dark className="flex flex-col items-start gap-6">
+    <Part className="flex flex-col items-start gap-6">
       <h2 className={TITLE}>{t("Nothing gets locked.")}</h2>
       <p className={cn(TEXT, "max-w-[62ch]")}>
         {t(
@@ -275,12 +292,6 @@ function Closing() {
         )}
       </p>
       {!supports && <SupportNow />}
-      {thanks && (
-        <div className="mt-8 w-full">
-          <h3 className="mb-4 text-[1.0625rem] font-semibold text-paper">{t("They support SideKick")}</h3>
-          <ThanksNames thanks={thanks} />
-        </div>
-      )}
     </Part>
   );
 }

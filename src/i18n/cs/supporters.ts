@@ -99,6 +99,7 @@ export const texts: Readonly<Record<string, string>> = {
     "Dostaneš ji za hodinu streamů nebo chatu. Vždycky je v ní něco, co ještě nemáš.",
   "Boxes are not for sale, everybody has the same chances and a day you skip costs nothing.":
     "Bedny se neprodávají, všichni mají stejné šance a vynechaný den nic nestojí.",
+  "Nobody is here yet. You can be the first.": "Zatím tu nikdo není. Můžeš být první.",
   "Nothing gets locked.": "Nic se nezamyká.",
   "Every feature and theme that is free today stays free. Support adds only looks, and the money goes to developing SideKick and running its servers.":
     "Všechny funkce i motivy, které jsou dnes zdarma, zdarma zůstanou. Podpora přidává jen vzhled a peníze jdou na vývoj SideKicku a provoz serverů.",

@@ -70,6 +70,8 @@ test("a one-time payment page has the right price and belongs to the supporter",
     assert.deepEqual(answer, { url: "https://checkout.stripe.com/x" });
     const form = sent("/v1/checkout/sessions");
     assert.equal(form.get("mode"), "payment");
+    // Without an invoice the payment is missing from the page where people get their receipts.
+    assert.equal(form.get("invoice_creation[enabled]"), "true");
     assert.equal(form.get("customer"), "cus_1");
     assert.equal(form.get("line_items[0][price_data][unit_amount]"), cents);
     assert.equal(form.get("line_items[0][price_data][currency]"), "usd");
@@ -85,6 +87,8 @@ test("a monthly support carries our mark on the subscription", async () => {
   const { sent } = await shop("checkout", { plan: "month" });
   const form = sent("/v1/checkout/sessions");
   assert.equal(form.get("mode"), "subscription");
+  // Stripe refuses it here: a subscription has invoices by itself.
+  assert.equal(form.has("invoice_creation[enabled]"), false);
   assert.equal(form.get("line_items[0][price_data][unit_amount]"), "300");
   assert.equal(form.get("line_items[0][price_data][recurring][interval]"), "month");
   assert.equal(form.get("subscription_data[metadata][app]"), "sidekick");

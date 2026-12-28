@@ -51,7 +51,7 @@ export async function openCheckout({ customer, supporterId, plan: { usd, days },
         },
       },
     ],
-    ...(days === null && { subscription_data: { metadata } }),
+    ...(days === null ? { subscription_data: { metadata } } : { invoice_creation: { enabled: true } }),
     success_url: `${shopUrl}#paid`,
     cancel_url: `${shopUrl}#cancelled`,
   });

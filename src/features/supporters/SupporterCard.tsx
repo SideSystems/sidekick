@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { ART, LOOPS, type ArtPart } from "./art";
 import { lookNameCss, PALETTES, type Look } from "./looks";
 import { SimpleBackground, SimpleOrnament } from "./simpleArt";
+import { useBackgroundFile } from "./ownBackground";
 import type { Supporter } from "./supporters";
 
 const picture = (set: string, part: ArtPart) => (ART[set]?.includes(part) ? `/looks/${set}-${part}.svg` : null);
@@ -23,11 +24,11 @@ function FrameArt({ src, behind = false }: { src: string | null; behind?: boolea
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The moving background; a loop that cannot play leaves its still picture. */
-function Loop({ file }: { file: string }) {
+function Loop({ src, poster }: { src: string; poster?: string }) {
   return (
     <video
-      src={`/looks/${file}.mp4`}
-      poster={`/looks/${file}.webp`}
+      src={src}
+      poster={poster}
       muted
       loop
       playsInline
@@ -39,13 +40,25 @@ function Loop({ file }: { file: string }) {
   );
 }
 
+/** A background somebody uploaded. `waiting`: it may not be approved yet, so the server has to know who asks. */
+export function OwnBackground({ id, waiting = false }: { id: string; waiting?: boolean }): ReactElement | null {
+  const src = useBackgroundFile(id, waiting);
+  if (!src) return null;
+  return id.endsWith(".jpg") ? (
+    <img src={src} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+  ) : (
+    <Loop src={src} />
+  );
+}
+
 /** What fills the top of the card and fades out under the text. */
-export function CardBackground({ look }: { look: Look }): ReactElement | null {
+export function CardBackground({ look, own, waiting }: { look: Look; own: string | null; waiting?: boolean }): ReactElement | null {
   const id = useId();
   if (look.background === "none") return null;
   const { a, b } = PALETTES[look.palette];
   const file = LOOPS[look.background];
-  const fade = file ? "linear-gradient(#000 38%, #0006 58%, #0000)" : "linear-gradient(200deg, #000 25%, #0007 44%, #0000 61%)";
+  const uploaded = look.background === "own" ? own : null;
+  const fade = file || uploaded ? "linear-gradient(#000 38%, #0006 58%, #0000)" : "linear-gradient(200deg, #000 25%, #0007 44%, #0000 61%)";
   return (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[290px]">
       <div
@@ -55,7 +68,13 @@ export function CardBackground({ look }: { look: Look }): ReactElement | null {
         }}
       />
       <div className="absolute inset-0" style={{ maskImage: fade, WebkitMaskImage: fade }}>
-        {file ? <Loop key={file} file={file} /> : <SimpleBackground kind={look.background} palette={look.palette} id={id} />}
+        {uploaded ? (
+          <OwnBackground key={uploaded} id={uploaded} waiting={waiting} />
+        ) : file ? (
+          <Loop key={file} src={`/looks/${file}.mp4`} poster={`/looks/${file}.webp`} />
+        ) : (
+          <SimpleBackground kind={look.background === "own" ? "gradient" : look.background} palette={look.palette} id={id} />
+        )}
       </div>
     </div>
   );
@@ -63,10 +82,13 @@ export function CardBackground({ look }: { look: Look }): ReactElement | null {
 
 /** Card, background and frame of someone who supports SideKick now. `children` scroll inside it as in any other card. */
 export function SupporterCard({
-  supporter: { look },
+  supporter: { look, ownBackground },
+  mine,
   children,
 }: {
-  supporter: Pick<Supporter, "look">;
+  supporter: Pick<Supporter, "look" | "ownBackground">;
+  /** The person's own preview, which shows a background that still waits. */
+  mine?: boolean;
   children: ReactNode;
 }): ReactElement {
   const { a, b } = PALETTES[look.palette];
@@ -84,7 +106,7 @@ export function SupporterCard({
         className="group/card relative flex min-h-[286px] flex-1 flex-col overflow-hidden rounded-[18px] shadow-[var(--shadow-pop)]"
         style={panel}
       >
-        <CardBackground look={look} />
+        <CardBackground look={look} own={ownBackground} waiting={mine} />
         <div className={cn("relative flex min-h-0 flex-1 flex-col", framed && "pb-2")}>{children}</div>
         {look.sheen && (
           <div

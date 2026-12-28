@@ -21,6 +21,8 @@ export interface MySupport {
   since: number | null;
   /** Ids of pieces beyond the basic ones, e.g. `frame:dragon`. */
   owned: string[];
+  /** Their own background: how the last upload stands, and the file they see. Null when they never had one. */
+  background: { id: string | null; status: "pending" | "approved" | "rejected" | "removed" } | null;
   /** The one free piece at the start is still to be chosen. */
   canChoose: boolean;
   boxes: number;
@@ -78,10 +80,15 @@ export async function saveSupport(changes: SupportChanges, me: MySupport): Promi
   setSupporters(
     rows.map((s) => {
       if (s.kickUserId !== id) return s;
-      const look = next.look ?? s.look;
+      const wanted = next.look ?? s.look;
+      const wearsOwn = wanted.background === "own";
+      // Here as for others: one that waits does not show yet.
+      const ownBackground = !wearsOwn ? null : me.background?.status === "approved" ? me.background.id : s.ownBackground;
+      const look = wearsOwn && !ownBackground ? { ...wanted, background: "gradient" } : wanted;
       return {
         ...s,
         look,
+        ownBackground,
         accent: next.accent,
         twitchLogin: next.onTwitch ? next.twitchLogin : null,
         number: look.showNumber ? me.number : null,
@@ -116,6 +123,9 @@ export function supportError(error: unknown): string {
       return t("This Twitch account already belongs to another supporter.");
     case "twitch_rejected":
       return t("Twitch did not confirm your account. Sign in to Twitch again.");
+    case "too_large":
+    case "bad_file":
+      return t("The server refused the file. Try another one.");
     case "chosen":
       return t("You have already chosen your free look.");
     default:

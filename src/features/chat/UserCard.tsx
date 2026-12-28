@@ -11,7 +11,7 @@ import { getTwitchCardUser } from "@/platforms/twitch/channel";
 import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AtSign, Gift, VolumeX } from "lucide-react";
+import { AtSign, Flag, Gift, VolumeX } from "lucide-react";
 import { ExternalLink } from "@/components/animate-ui/icons/external-link";
 import { Star } from "@/components/animate-ui/icons/star";
 import { Trash2 } from "@/components/animate-ui/icons/trash-2";
@@ -45,8 +45,10 @@ import { SideKickBadgeSvg, SideKickCardTitle, sideKickBadgeTitle } from "@/featu
 import { sideKickBadgeLook, useSideKickBadgesFor } from "@/features/badges/sidekickBadges";
 import { useSettings } from "@/features/settings/settings";
 import { resolveNamePaint } from "@/features/supporters/looks";
+import { reportBackground } from "@/features/supporters/ownBackground";
 import { cardNameCss, SupporterAvatar, SupporterCard, SupporterFacts } from "@/features/supporters/SupporterCard";
 import { ChatHeart } from "@/features/supporters/SupporterHeart";
+import { supportError } from "@/features/supporters/mySupport";
 import { useSupporter, type Supporter } from "@/features/supporters/supporters";
 import { UserMessageHistory } from "./UserMessageHistory";
 import { useModeration } from "./useModeration";
@@ -211,6 +213,19 @@ export function UserCard({
       logInfo(`card: ${slug} user=${data.username} id=${data.id} role=${data.role ?? "none"} ban=${ban} moderationShown=${showModeration}`);
     }
   }, [slug, username, user.isPending, user.error, data?.id, data?.ban?.permanent, data?.ban?.expiresAt, showModeration]);
+
+  const myKickId = useSession((s) => s.user?.id ?? null);
+  const ownBackground = wearing?.ownBackground ?? null;
+  // The server counts one report per Kick account.
+  const canReport = ownBackground !== null && myKickId !== null && wearing?.kickUserId !== myKickId;
+  const [reported, setReported] = useState(false);
+  const report = () => {
+    if (!ownBackground) return;
+    setMuteError(null);
+    void reportBackground(ownBackground)
+      .then(() => setReported(true))
+      .catch((error: unknown) => setMuteError(supportError(error)));
+  };
 
   const canHistory = moderation.can && webSession && target !== null && channelId !== null;
   const tabs: Array<{ id: CardTab; label: string }> = [
@@ -422,6 +437,21 @@ export function UserCard({
                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised text-mist transition-colors duration-150 hover:bg-hover hover:text-signal"
               >
                 <Gift className="size-3.5" />
+              </button>
+            )}
+            {canReport && (
+              <button
+                type="button"
+                disabled={reported}
+                aria-label={reported ? t("Background reported") : t("Report the background")}
+                title={reported ? t("Background reported") : t("Report the background")}
+                onClick={report}
+                className={cn(
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised transition-colors duration-150",
+                  reported ? "text-alert" : "text-mist hover:bg-hover hover:text-alert",
+                )}
+              >
+                <Flag className={cn("size-3.5", reported && "fill-current")} />
               </button>
             )}
             <button

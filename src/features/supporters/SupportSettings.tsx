@@ -40,6 +40,7 @@ function previewOf(me: MySupport | undefined): Supporter {
     tier: tierFor(days),
     past: false,
     look,
+    ownBackground: me?.background?.id ?? null,
     accent: false,
     since: new Date(me?.since ?? Date.now() - SAMPLE_DAYS * 86_400_000).toISOString().slice(0, 10),
     number: look.showNumber ? (me?.number ?? null) : null,

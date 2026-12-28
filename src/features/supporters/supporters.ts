@@ -22,6 +22,8 @@ const SupporterSchema = z.object({
   /** The support ended: a grey heart and nothing else. */
   past: z.boolean(),
   look: z.unknown().transform(knownLook),
+  /** The file of their own background, once approved. */
+  ownBackground: z.string().nullable().default(null),
   accent: z.boolean(),
   /** The day they first supported, e.g. `2026-03-14`. */
   since: z.iso.date(),

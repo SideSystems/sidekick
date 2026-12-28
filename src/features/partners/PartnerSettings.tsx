@@ -9,6 +9,7 @@ import { call } from "@/lib/ipc";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { PartnerBadge, PartnerSeal } from "./PartnerBadge";
+import { BackgroundsAdmin } from "@/features/supporters/BackgroundsAdmin";
 import { PartnerAdmin } from "./PartnerAdmin";
 import { BadgesAdmin } from "@/features/badges/BadgesAdmin";
 import { PARTNER_STATUS, usePartnerMe } from "./partners";
@@ -92,6 +93,7 @@ export function PartnerSettings() {
       {me.data?.isAdmin && (
         <>
           <PartnerAdmin />
+          <BackgroundsAdmin />
           <BadgesAdmin />
         </>
       )}

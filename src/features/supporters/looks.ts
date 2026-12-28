@@ -51,7 +51,7 @@ export interface LookPiece {
   label: string;
   /** Null for the basic looks and milestones, which no box holds. */
   rarity: Rarity | null;
-  /** `basic`, `box`, or `milestone:<days>` for a look that comes with the time supported. */
+  /** `basic`, `box`, `milestone:<days>` for a look that comes with the time supported, or `upload` for the person's own background. */
   gain: string;
   set?: string;
 }

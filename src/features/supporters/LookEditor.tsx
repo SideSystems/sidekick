@@ -1,4 +1,4 @@
-import { useDeferredValue, useId, useMemo, useState, type CSSProperties, type ReactElement } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { ArrowLeft } from "@/components/animate-ui/icons/arrow-left";
@@ -10,7 +10,9 @@ import { ART, FLAGS, LOOPS } from "./art";
 import { CardPreview } from "./CardPreview";
 import { DEFAULT_LOOK, lookNameCss, LOOKS, PALETTES, type Look, type LookPiece, type LookSlot, type PaletteId, type Rarity } from "./looks";
 import { chooseStart, saveSupport, supportError, type MySupport } from "./mySupport";
+import { backgroundError, removeBackground, uploadBackground } from "./ownBackground";
 import { SimpleBackground, SimpleOrnament } from "./simpleArt";
+import { OwnBackground } from "./SupporterCard";
 import { SupporterHeart } from "./SupporterHeart";
 import type { Supporter } from "./supporters";
 
@@ -105,11 +107,15 @@ export function LookEditor(props: {
           ) : (
             <>
               {tab === "name" && <FlagPicker value={look.flag} onChange={(flag) => change({ flag })} />}
+              {tab === "background" && (active || me.background) && (
+                <OwnUpload me={me} active={active} onWear={(background) => change({ background })} onRefresh={refresh} />
+              )}
               <Pieces
                 slot={tab}
                 look={look}
                 name={name}
                 owned={me.owned}
+                own={me.background?.id ?? null}
                 onPick={(piece) => change({ [tab]: piece, ...(tab === "name" && { flag: null }) })}
               />
             </>
@@ -223,11 +229,20 @@ function Finish(props: {
   );
 }
 
-function Pieces(props: { slot: LookSlot; look: Look; name: string; owned: readonly string[]; onPick(piece: string): void }) {
-  const { slot, look, name, owned, onPick } = props;
+function Pieces(props: {
+  slot: LookSlot;
+  look: Look;
+  name: string;
+  owned: readonly string[];
+  /** The file of the person's own background. */
+  own: string | null;
+  onPick(piece: string): void;
+}) {
+  const { slot, look, name, owned, own, onPick } = props;
   const pieces = useMemo(() => {
     const has = (piece: LookPiece) => piece.gain === "basic" || owned.includes(piece.id);
-    return LOOKS.filter((piece) => piece.slot === slot)
+    // Their own background shows once there is one; the upload stands above.
+    return LOOKS.filter((piece) => piece.slot === slot && (piece.gain !== "upload" || has(piece)))
       .map((piece) => ({ piece, has: has(piece) }))
       .sort((a, b) => Number(b.has) - Number(a.has) || ORDER.indexOf(a.piece.rarity) - ORDER.indexOf(b.piece.rarity));
   }, [slot, owned]);
@@ -248,7 +263,13 @@ function Pieces(props: { slot: LookSlot; look: Look; name: string; owned: readon
               )}
             >
               <span className="grid h-16 w-full place-items-center overflow-hidden rounded-lg bg-graphite">
-                <Sample slot={slot} id={id} look={look} name={name} />
+                {piece.gain === "upload" && own ? (
+                  <span className="relative block size-full">
+                    <OwnBackground id={own} waiting />
+                  </span>
+                ) : (
+                  <Sample slot={slot} id={id} look={look} name={name} />
+                )}
               </span>
               <span className="w-full px-0.5 text-2xs leading-tight">
                 <span className="block truncate text-paper">{t(piece.label)}</span>
@@ -270,6 +291,83 @@ function Pieces(props: { slot: LookSlot; look: Look; name: string; owned: readon
         );
       })}
     </ul>
+  );
+}
+
+const UPLOAD_STATUS = {
+  pending: "Waiting for approval. Only you see it until then.",
+  approved: "Approved. Everybody sees it.",
+  rejected: "It was not approved. You can upload another one.",
+  removed: "It was taken down. You can upload another one.",
+};
+
+/** The person's own picture or video: upload, how it stands, delete. */
+function OwnUpload(props: { me: MySupport; active: boolean; onWear(background: string): void; onRefresh(): Promise<void> }) {
+  const { me, active, onWear, onRefresh } = props;
+  const input = useRef<HTMLInputElement>(null);
+  const [done, setDone] = useState(0);
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      setDone(0);
+      await uploadBackground(file, setDone);
+      await onRefresh();
+      onWear("own");
+    },
+  });
+  const remove = useMutation({ mutationFn: removeBackground, onSuccess: () => onWear("gradient"), onSettled: onRefresh });
+  const busy = upload.isPending || remove.isPending;
+  const error = upload.error ?? remove.error;
+  const status = me.background && t(UPLOAD_STATUS[me.background.status]);
+  return (
+    <div className="mb-4 flex flex-col gap-2 rounded-xl bg-ink/40 p-3 ring-1 ring-white/[0.06]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[0.8125rem] text-paper">{t("Your own background")}</span>
+        <span className="flex gap-2">
+          {me.background && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => remove.mutate()}>
+              {t("Delete")}
+            </Button>
+          )}
+          {active && (
+            <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
+              {t("Choose a file")}
+            </Button>
+          )}
+        </span>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept=".gif,.webp,.png,.jpg,.jpeg,.mp4,.webm"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // The same file may be chosen again after an error.
+          event.target.value = "";
+          if (!file) return;
+          remove.reset();
+          upload.mutate(file);
+        }}
+      />
+      {upload.isPending ? (
+        <div role="status" className="flex flex-col gap-1.5 text-2xs text-mist">
+          {t("Preparing and uploading. A video takes up to 8 seconds…")}
+          <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-hover">
+            <span className="block h-full origin-left rounded-full bg-signal" style={{ transform: `scaleX(${done})` }} />
+          </span>
+        </div>
+      ) : (
+        <p className="text-2xs leading-snug text-fog">
+          {status ??
+            t("GIF, WebP, PNG, JPG, MP4 or WebM up to 10 MB. The first 8 seconds are used, without sound. We approve each one first.")}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-live">
+          {backgroundError(error)}
+        </p>
+      )}
+    </div>
   );
 }
 

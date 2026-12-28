@@ -3,7 +3,21 @@ import { describe, expect, it } from "vitest";
 import { ART, FLAGS, LOOPS } from "./art";
 import { LOOKS } from "./looks";
 
-const SIMPLE = ["none", "gradient", "ring", "dial", "folded", "orbits", "wings", "halftone", "bars", "contours", "echo", "guilloche"];
+const SIMPLE = [
+  "none",
+  "own",
+  "gradient",
+  "ring",
+  "dial",
+  "folded",
+  "orbits",
+  "wings",
+  "halftone",
+  "bars",
+  "contours",
+  "echo",
+  "guilloche",
+];
 const pieces = (slot: string) => LOOKS.filter((l) => l.slot === slot).map((l) => l.id.slice(slot.length + 1));
 const drawn = (slot: string) => pieces(slot).filter((id) => !SIMPLE.includes(id));
 

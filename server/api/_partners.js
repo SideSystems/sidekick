@@ -71,6 +71,23 @@ export function ownerFrom(users, channels) {
   return { kickUserId: user.user_id, name: String(user.name ?? slug), avatarUrl: user.profile_picture || null, slug: slug.toLowerCase() };
 }
 
+/** The partners for the website: the live ones first, most watched on top. Without Kick's answers it still has names and pictures. */
+export function showcaseFrom(rows, users, streams) {
+  const avatars = new Map(users.map((u) => [u.user_id, u.profile_picture]));
+  const live = new Map(streams.map((s) => [s.broadcaster_user?.id, s]));
+  return rows
+    .map((r) => {
+      const stream = live.get(r.kick_user_id);
+      return {
+        slug: r.slug,
+        name: r.name,
+        avatarUrl: avatars.get(r.kick_user_id) || r.avatar_url || null,
+        live: stream ? { viewers: stream.viewer_count ?? 0 } : null,
+      };
+    })
+    .sort((a, b) => (b.live?.viewers ?? -1) - (a.live?.viewers ?? -1));
+}
+
 // ---- I/O ----
 
 const KICK_API = "https://api.kick.com/public/v1";
@@ -100,6 +117,42 @@ export async function verifyKickToken(req) {
   const owner = ownerFrom(users, channels);
   if (!owner) throw new HttpError(400, { error: "no_channel" });
   return owner;
+}
+
+// Kept per warm instance, like the public token in token.js.
+let appToken = null;
+
+async function kickAppToken() {
+  if (appToken && appToken.expiresAt > Date.now() + 120_000) return appToken.value;
+  const response = await fetch("https://id.kick.com/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: process.env.KICK_CLIENT_ID ?? "",
+      client_secret: process.env.KICK_CLIENT_SECRET ?? "",
+    }),
+  });
+  if (!response.ok) throw new HttpError(502);
+  const body = await response.json();
+  appToken = { value: body.access_token, expiresAt: Date.now() + (Number(body.expires_in) || 900) * 1000 };
+  return appToken.value;
+}
+
+/** Public data for many Kick users, e.g. `/users` by `id`. Kick takes at most 50 ids per call. */
+export async function kickByIds(path, param, ids) {
+  const token = await kickAppToken();
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50));
+  const answers = await Promise.all(
+    batches.map(async (batch) => {
+      const query = new URLSearchParams(batch.map((id) => [param, String(id)]));
+      const response = await fetch(`${KICK_API}${path}?${query}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      if (!response.ok) throw new HttpError(502);
+      return (await response.json()).data ?? [];
+    }),
+  );
+  return answers.flat();
 }
 
 /** A request to Supabase's REST API for the `sidekick_partners` table. */

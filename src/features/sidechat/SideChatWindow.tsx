@@ -40,6 +40,7 @@ import { rem, viewOf } from "./sideChatView";
 import { removeTab, setUnread, tabsOf, useSideChatUnread } from "./sideChatTabs";
 import { usePartnersSync } from "@/features/partners/partners";
 import { useSideKickBadgesSync } from "@/features/badges/sidekickBadges";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { useSupportersSync } from "@/features/supporters/supporters";
 import { t } from "@/i18n";
 import badgeMark from "../../../assets/logo-badge.svg";
@@ -76,6 +77,7 @@ export function SideChatWindow() {
 
 /** Waits for the user's real slug, so the chat never connects to a guessed one. */
 function OwnSideChat({ name }: { name: string }) {
+  useBoxTime(true, "chat");
   const { slug, pending } = useOwnSlug(name);
   return pending ? null : <SideChat own={slug} />;
 }

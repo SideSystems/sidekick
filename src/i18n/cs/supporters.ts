@@ -45,6 +45,9 @@ export const texts: Readonly<Record<string, string>> = {
   "Off, nobody sees that you support SideKick": "Když to vypneš, nikdo neuvidí, že SideKick podporuješ",
   "Line by my messages": "Proužek u mých zpráv",
   "A thin line in your colour at the edge of what you write": "Tenká čára v tvojí barvě u kraje toho, co napíšeš",
+  "Count my time for boxes": "Počítat můj čas pro bedny",
+  "An hour with SideKick a day earns a box. Every five minutes the app says only that you are here, never what you watch":
+    "Za hodinu denně se SideKickem dostaneš bednu. Appka každých pět minut pošle jen to, že jsi tady, nikdy co sleduješ",
   "Show it on Twitch too": "Ukazovat i na Twitchi",
   "As {login}": "Jako {login}",
   "People with SideKick see it in Twitch chats": "Lidé se SideKickem to uvidí v chatech na Twitchi",

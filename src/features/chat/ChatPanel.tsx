@@ -13,6 +13,7 @@ import { useNow } from "@/components/useNow";
 import { describeError } from "@/kick/errors";
 import { cn } from "@/lib/cn";
 import type { SubscriberBadge } from "@/kick/subscriberBadges";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { LatencyBadge } from "@/features/player/LatencyBadge";
 import { usePlaybackStats } from "@/features/player/playbackStats";
@@ -75,6 +76,7 @@ export function ChatPanel({
   topRight?: boolean;
 }) {
   useMutedUsersLoader();
+  useBoxTime(true, "chat");
   const [location, navigate] = useLocation();
   const onDashboardPage = location.endsWith("/mod");
   const moderation = useModeration(slug);

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
 import { signIn, useSession } from "@/features/auth/session";
-import { Section, SwitchRow } from "@/features/settings/controls";
+import { Section, SwitchRow, Toggle } from "@/features/settings/controls";
 import { t, tn } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
@@ -173,6 +173,13 @@ function Switches({ me, active }: { me: MySupport; active: boolean }) {
           hint={t("A thin line in your colour at the edge of what you write")}
           checked={now.accent}
           onChange={(accent) => save.mutate({ accent })}
+        />
+      )}
+      {active && (
+        <Toggle
+          setting="countBoxTime"
+          label="Count my time for boxes"
+          hint="An hour with SideKick a day earns a box. Every five minutes the app says only that you are here, never what you watch"
         />
       )}
       {now.onTwitch || twitch === "signed-in" ? (

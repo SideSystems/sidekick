@@ -42,6 +42,18 @@ pub async fn supporters_choose(state: State<'_, AppState>, id: String) -> AppRes
     send(&state, Method::POST, "choose", Some(json!({ "id": id }))).await.map(drop)
 }
 
+/// Time towards the daily box: "still here", with nothing about what is watched. `start`: the app has just begun to count.
+#[tauri::command]
+pub async fn supporters_beat(state: State<'_, AppState>, start: bool) -> AppResult<Value> {
+    send(&state, Method::POST, "beat", Some(json!({ "start": start }))).await
+}
+
+/// Opens one daily box. The server draws the piece.
+#[tauri::command]
+pub async fn supporters_open(state: State<'_, AppState>) -> AppResult<Value> {
+    send(&state, Method::POST, "open", None).await
+}
+
 /// Connects the Twitch account signed in to the app. The server asks Twitch whose token it is.
 #[tauri::command]
 pub async fn supporters_link_twitch(state: State<'_, AppState>) -> AppResult<Value> {

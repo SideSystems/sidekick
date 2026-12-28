@@ -19,6 +19,7 @@ import { useIdleControls } from "./useIdleControls";
 import { resumePosition } from "./resumePosition";
 import { followResume } from "./resumeSaver";
 import { mpvMayPlay, retryPlayback, retryWithoutMpv } from "./retryPlayback";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { keepScreenOn } from "./screenLock";
 import type { Quality, QualityPreference } from "./hlsEngine";
 import { seekBy, type MediaPlayer } from "./mediaPlayer";
@@ -190,6 +191,7 @@ export function VodPlayer({
     };
   }, [media]);
 
+  useBoxTime(!paused && !failed, "player");
   useEffect(() => (inMpv && !paused && !failed ? keepScreenOn() : undefined), [inMpv, paused, failed]);
 
   const togglePlay = () => {

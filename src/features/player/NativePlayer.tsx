@@ -49,6 +49,7 @@ import { steppedVolume } from "./volumeStep";
 import { setMediaSound, useAudioEnhancer, useNativeAudioEnhancer } from "./audioEnhancer";
 import { liveClipSource, openClipCreator } from "@/features/clips/clipEditorStore";
 import { t } from "@/i18n";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { useWatchActivity } from "@/features/wrapped/useWatchActivity";
 
 const SEEK_STEP_S = 10;
@@ -255,6 +256,7 @@ export function NativePlayer({ slug, mini = false, background = false }: { slug:
 
   // The tab of its panel shows that it plays, and mutes it.
   const playing = source.data?.live === true && !paused;
+  useBoxTime(playing, "player");
   useEffect(() => {
     if (!playing) return;
     setPlaying(slug, true);

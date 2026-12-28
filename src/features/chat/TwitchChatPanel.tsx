@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/cn";
 import { tokenizeText } from "@/kick/emotes";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { EmoteStack } from "@/features/emotes/EmoteImage";
 import { Button } from "@/components/Button";
 import { TwitchChatClient, type ChatState } from "@/platforms/twitch/chatClient";
@@ -95,6 +96,7 @@ export function TwitchMessageRow({ message, extras, me }: { message: TwitchChatM
 }
 
 export function TwitchChatPanel({ login, userId, plain = false }: { login: string; userId: number | null; plain?: boolean }) {
+  useBoxTime(true, "chat");
   const { messages, state, client, me } = useTwitchChat(login);
   const extras = useTwitchChatExtras(login, userId);
   const listRef = useRef<HTMLDivElement>(null);

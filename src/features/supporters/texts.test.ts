@@ -11,7 +11,7 @@ it("has every text of supporters in Czech", () => {
   const used = sources.flatMap((source) => [
     ...[...source.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)+)"/g)].map((m) => m[1]),
     ...[...source.matchAll(/\btn\([^"]+"[^"]+",\s*"([^"]+)"/g)].map((m) => m[1]),
-    ...[...source.matchAll(/\blabel: "([^"]+)"/g)].map((m) => m[1]),
+    ...[...source.matchAll(/\b(?:label: |label=|hint=)"([^"]+)"/g)].map((m) => m[1]),
   ]);
   const texts = [...used, ...LOOKS.map((look) => look.label)].filter((text) => text !== "SideKick");
   expect(texts.length).toBeGreaterThan(150);

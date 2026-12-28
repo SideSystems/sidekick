@@ -112,6 +112,8 @@ const SettingsSchema = z.object({
   supporterLooks: z.boolean(),
   /** Someone with both a 7TV paint and a SideKick look: show the 7TV one. */
   preferSevenTv: z.boolean(),
+  /** Supporters: tell the server "still here" while watching, for the daily box. */
+  countBoxTime: z.boolean(),
   /** Show SideKick Dev, Staff, Community Manager and Partner badges in chat. */
   sidekickBadges: z.boolean(),
   /** Signed-in user's own SideKick chat badges they chose to hide from Chat Identity settings. */
@@ -384,6 +386,7 @@ const DEFAULT_SETTINGS: Settings = {
   sevenTvCosmetics: true,
   supporterLooks: true,
   preferSevenTv: false,
+  countBoxTime: false,
   sidekickBadges: true,
   hiddenOwnSidekickBadges: [],
   uploaderPreset: "ctrlv",

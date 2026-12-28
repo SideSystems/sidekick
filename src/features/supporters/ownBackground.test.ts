@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cover, kindOf } from "./ownBackground";
+import { cover, kindOf, MAX_INPUT, toBackground } from "./ownBackground";
 
 const bytes = (...parts: (string | number)[]) =>
   Uint8Array.from(parts.flatMap((part) => (typeof part === "number" ? [part] : [...part].map((c) => c.charCodeAt(0)))));
@@ -25,4 +25,10 @@ it("fills the card without stretching the picture", () => {
   const [x, y, width, height] = cover(1000, 1000);
   expect([width, height]).toEqual([570, 570]);
   expect([x, y]).toEqual([0, -71]);
+});
+
+it("refuses a file that is too large or of another kind before reading it as a picture", async () => {
+  const refusal = (file: Blob) => toBackground(file, () => {}).catch((error: { problem: string }) => error.problem);
+  expect(await refusal(new Blob([new Uint8Array(MAX_INPUT + 1)]))).toBe("too_large");
+  expect(await refusal(new Blob(["GIF, says the name only"]))).toBe("wrong_type");
 });

@@ -24,11 +24,12 @@ function FrameArt({ src, behind = false }: { src: string | null; behind?: boolea
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The moving background; a loop that cannot play leaves its still picture. */
-function Loop({ src, poster }: { src: string; poster?: string }) {
+function Loop({ src, poster, controls }: { src: string; poster?: string; controls?: boolean }) {
   return (
     <video
       src={src}
       poster={poster}
+      controls={controls}
       muted
       loop
       playsInline
@@ -41,13 +42,21 @@ function Loop({ src, poster }: { src: string; poster?: string }) {
 }
 
 /** A background somebody uploaded. `waiting`: it may not be approved yet, so the server has to know who asks. */
-export function OwnBackground({ id, waiting = false }: { id: string; waiting?: boolean }): ReactElement | null {
+export function OwnBackground({
+  id,
+  waiting = false,
+  controls,
+}: {
+  id: string;
+  waiting?: boolean;
+  controls?: boolean;
+}): ReactElement | null {
   const src = useBackgroundFile(id, waiting);
   if (!src) return null;
   return id.endsWith(".jpg") ? (
     <img src={src} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
   ) : (
-    <Loop src={src} />
+    <Loop src={src} controls={controls} />
   );
 }
 

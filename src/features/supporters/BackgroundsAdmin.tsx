@@ -28,6 +28,7 @@ function useBackgrounds(enabled: boolean) {
     queryFn: () => call<Row[]>("supporters_background_pending"),
     enabled,
     staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
     retry: false,
   });
 }
@@ -102,12 +103,12 @@ function Tiles({ children }: { children: ReactNode }) {
   return <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 empty:hidden">{children}</ul>;
 }
 
-/** The whole picture, not darkened as on the card: nothing may hide in it. */
+/** The whole picture, not darkened as on the card, and with controls: nothing may hide in it, with "reduce motion" on either. */
 function Tile({ row, children }: { row: Row; children: ReactNode }) {
   return (
     <li className="flex flex-col gap-2 rounded-lg bg-white/[0.025] p-2 text-[0.8125rem]">
       <span className="relative block aspect-[570/428] overflow-hidden rounded-md bg-ink">
-        <OwnBackground id={row.id} waiting={row.status === "pending"} />
+        <OwnBackground id={row.id} waiting={row.status === "pending"} controls />
       </span>
       <span className="flex items-baseline justify-between gap-2 px-0.5">
         <span className="truncate font-semibold text-paper">{row.name}</span>

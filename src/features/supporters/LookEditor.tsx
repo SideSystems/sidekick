@@ -42,6 +42,12 @@ export function missingPieces(look: Look, owned: readonly string[]): LookPiece[]
   return SLOTS.flatMap((slot) => pieceOf(look, slot) ?? []).filter((piece) => piece.gain !== "basic" && !owned.includes(piece.id));
 }
 
+/** The saved look. Their own background that is gone gives way to the basic one: it could not be saved again. */
+export function startLook({ look, background }: Pick<MySupport, "look" | "background">): Look {
+  if (!look) return DEFAULT_LOOK;
+  return look.background === "own" && !background?.id ? { ...look, background: "gradient" } : look;
+}
+
 /** Tries every piece on a live card. Only pieces the person has can be saved. */
 export function LookEditor(props: {
   me: MySupport;
@@ -52,7 +58,7 @@ export function LookEditor(props: {
 }): ReactElement {
   const { me, name, avatarUrl, onBack } = props;
   const client = useQueryClient();
-  const saved = me.look ?? DEFAULT_LOOK;
+  const saved = startLook(me);
   const [look, setLook] = useState(saved);
   const [tab, setTab] = useState<LookSlot | "card">("palette");
   const active = me.activeUntil !== null;
@@ -294,12 +300,24 @@ function Pieces(props: {
   );
 }
 
-const UPLOAD_STATUS = {
-  pending: "Waiting for approval. Only you see it until then.",
-  approved: "Approved. Everybody sees it.",
-  rejected: "It was not approved. You can upload another one.",
-  removed: "It was taken down. You can upload another one.",
-};
+/** How the last upload stands; null when there is none. Others see it only when the saved look wears it. */
+export function uploadStatus({ look, background }: Pick<MySupport, "look" | "background">): string | null {
+  const worn = look?.background === "own";
+  switch (background?.status) {
+    case "pending":
+      return worn
+        ? t("Waiting for approval. Only you see it until then.")
+        : t("Waiting for approval. For others to see it then, choose Your own and save the look.");
+    case "approved":
+      return worn ? t("Approved. Everybody sees it.") : t("Approved. For others to see it, choose Your own and save the look.");
+    case "rejected":
+      return t("It was not approved. You can upload another one.");
+    case "removed":
+      return t("It was taken down. You can upload another one.");
+    default:
+      return null;
+  }
+}
 
 /** The person's own picture or video: upload, how it stands, delete. */
 function OwnUpload(props: { me: MySupport; active: boolean; onWear(background: string): void; onRefresh(): Promise<void> }) {
@@ -317,7 +335,7 @@ function OwnUpload(props: { me: MySupport; active: boolean; onWear(background: s
   const remove = useMutation({ mutationFn: removeBackground, onSuccess: () => onWear("gradient"), onSettled: onRefresh });
   const busy = upload.isPending || remove.isPending;
   const error = upload.error ?? remove.error;
-  const status = me.background && t(UPLOAD_STATUS[me.background.status]);
+  const status = uploadStatus(me);
   return (
     <div className="mb-4 flex flex-col gap-2 rounded-xl bg-ink/40 p-3 ring-1 ring-white/[0.06]">
       <div className="flex flex-wrap items-center justify-between gap-2">

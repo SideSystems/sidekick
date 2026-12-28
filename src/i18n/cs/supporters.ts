@@ -182,6 +182,9 @@ export const texts: Readonly<Record<string, string>> = {
   "GIF, WebP, PNG, JPG, MP4 or WebM up to 10 MB. The first 8 seconds are used, without sound. We approve each one first.":
     "GIF, WebP, PNG, JPG, MP4 nebo WebM do 10 MB. Použije se prvních 8 sekund bez zvuku. Každé pozadí nejdřív schvalujeme.",
   "Waiting for approval. Only you see it until then.": "Čeká na schválení. Do té doby ho vidíš jen ty.",
+  "Waiting for approval. For others to see it then, choose Your own and save the look.":
+    "Čeká na schválení. Aby ho pak viděli i ostatní, vyber Vlastní a ulož vzhled.",
+  "Approved. For others to see it, choose Your own and save the look.": "Schváleno. Aby ho viděli i ostatní, vyber Vlastní a ulož vzhled.",
   "Approved. Everybody sees it.": "Schváleno. Vidí ho všichni.",
   "It was not approved. You can upload another one.": "Neprošlo schválením. Můžeš nahrát jiné.",
   "It was taken down. You can upload another one.": "Pozadí jsme stáhli. Můžeš nahrát jiné.",

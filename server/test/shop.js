@@ -81,8 +81,8 @@ test("a one-time payment page has the right price and belongs to the supporter",
     assert.equal(form.get("metadata[supporter_id]"), "5");
     assert.equal(form.get("ui_mode"), "elements");
     // Other methods leave for their own page and come back the same way whether paid or not.
-    assert.equal(form.get("payment_method_types[0]"), "card");
-    assert.equal(form.has("payment_method_types[1]"), false);
+    assert.equal(form.get("allowed_payment_method_types[0]"), "card");
+    assert.equal(form.has("allowed_payment_method_types[1]"), false);
     assert.equal(form.get("return_url"), `${SHOP}/support#paid`);
   }
 });

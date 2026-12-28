@@ -41,7 +41,7 @@ export async function openCheckout({ customer, supporterId, plan: { usd, days },
     ui_mode: "elements",
     mode: days === null ? "subscription" : "payment",
     // Other methods leave for their own page and come back the same way whether paid or not.
-    payment_method_types: ["card"],
+    allowed_payment_method_types: ["card"],
     customer,
     metadata,
     line_items: [

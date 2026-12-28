@@ -1,13 +1,16 @@
-import { useState, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
 import { signIn, useSession } from "@/features/auth/session";
 import { Section, SwitchRow, Toggle } from "@/features/settings/controls";
+import { useSettings } from "@/features/settings/settings";
 import { t, tn } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
 import { ART } from "./art";
+import { BoxOpening, Chances } from "./BoxOpening";
+import { BOX_MINUTES, rememberBoxes } from "./boxTime";
 import { CardPreview } from "./CardPreview";
 import { LookEditor } from "./LookEditor";
 import { DEFAULT_LOOK, tierFor } from "./looks";
@@ -25,6 +28,7 @@ import {
 import type { Supporter } from "./supporters";
 
 const SAMPLE_DAYS = 126;
+const BOX_STYLE = (new URLSearchParams(location.search).get("box") ?? "wardrobe") as "wardrobe" | "pack";
 
 /** The person's card as it is now; somebody without support sees a sample. */
 function previewOf(me: MySupport | undefined): Supporter {
@@ -49,6 +53,12 @@ export function SupportSettings(): ReactElement {
   const signedIn = useSession((s) => s.phase === "signed_in");
   const { data: me, error, isLoading, refetch } = useMySupport();
   const [editing, setEditing] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const closeBox = useCallback(() => setOpening(false), []);
+  const id = user?.id;
+  useEffect(() => {
+    if (me && id !== undefined) rememberBoxes(id, me);
+  }, [me, id]);
   const preview = previewOf(me);
   const name = user?.name ?? "NightOwl";
   const avatarUrl = user?.avatarUrl ?? null;
@@ -103,7 +113,48 @@ export function SupportSettings(): ReactElement {
         </div>
         {me.state !== "none" && <Switches me={me} active={active} />}
       </Section>
+      {(active || me.boxes > 0) && <DailyBox me={me} active={active} onOpen={() => setOpening(true)} />}
+      {opening && <BoxOpening me={me} preview={preview} name={name} avatarUrl={avatarUrl} style={BOX_STYLE} onClose={closeBox} />}
     </>
+  );
+}
+
+/** Today's minutes, the boxes that wait, and the way to open them. */
+function DailyBox({ me, active, onOpen }: { me: MySupport; active: boolean; onOpen(): void }) {
+  const counting = useSettings((s) => s.countBoxTime);
+  const minutes = Math.min(BOX_MINUTES, me.minutesToday);
+  return (
+    <Section title="Daily box">
+      {active && (
+        <Toggle
+          setting="countBoxTime"
+          label="Count my time for boxes"
+          hint="An hour with SideKick a day earns a box. Every five minutes the app says only that you are here, never what you watch"
+        />
+      )}
+      <div className="flex items-center gap-5 @max-2xl:flex-col @max-2xl:items-start">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
+          {active && (counting || minutes > 0) && (
+            <>
+              <p className="text-[0.8125rem] text-mist tabular">
+                {minutes === BOX_MINUTES ? t("Today's box is yours") : t("Today {minutes} of 60 minutes", { minutes })}
+              </p>
+              <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-hover">
+                <span
+                  className="block h-full origin-left rounded-full bg-signal"
+                  style={{ transform: `scaleX(${minutes / BOX_MINUTES})` }}
+                />
+              </span>
+            </>
+          )}
+          <Chances />
+          {!active && <p className="text-xs text-mist">{t("Boxes you earned wait until you support SideKick again.")}</p>}
+        </div>
+        <Button variant={me.boxes > 0 ? "primary" : "secondary"} disabled={!active || me.boxes === 0} onClick={onOpen}>
+          {me.boxes > 0 ? t("Open a box ({count})", { count: me.boxes }) : t("No box yet")}
+        </Button>
+      </div>
+    </Section>
   );
 }
 
@@ -173,13 +224,6 @@ function Switches({ me, active }: { me: MySupport; active: boolean }) {
           hint={t("A thin line in your colour at the edge of what you write")}
           checked={now.accent}
           onChange={(accent) => save.mutate({ accent })}
-        />
-      )}
-      {active && (
-        <Toggle
-          setting="countBoxTime"
-          label="Count my time for boxes"
-          hint="An hour with SideKick a day earns a box. Every five minutes the app says only that you are here, never what you watch"
         />
       )}
       {now.onTwitch || twitch === "signed-in" ? (

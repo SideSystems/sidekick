@@ -22,6 +22,7 @@ const TABS: readonly { id: LookSlot | "card"; label: string }[] = [
   { id: "background", label: "Background" },
   { id: "card", label: "Extras" },
 ];
+export const SLOT_LABEL = Object.fromEntries(TABS.map(({ id, label }) => [id, label])) as Record<LookSlot, string>;
 const SLOTS: readonly LookSlot[] = ["palette", "name", "ornament", "frame", "background"];
 
 export const RARITY: Record<Rarity, { label: string; color: string }> = {
@@ -153,7 +154,7 @@ export function LookEditor(props: {
 }
 
 /** "Dragon (frame)": pieces of one set share a name. */
-const named = (piece: LookPiece) => `${t(piece.label)} (${t(TABS.find((tab) => tab.id === piece.slot)?.label ?? "").toLowerCase()})`;
+const named = (piece: LookPiece) => `${t(piece.label)} (${t(SLOT_LABEL[piece.slot]).toLowerCase()})`;
 
 /** What stands between the look and saving it, and the buttons. */
 function Finish(props: {

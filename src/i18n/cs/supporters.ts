@@ -58,6 +58,21 @@ export const texts: Readonly<Record<string, string>> = {
   "You have already chosen your free look.": "Vzhled zdarma už sis vybral(a).",
   "SideKick's server didn't answer. Try again in a moment.": "Server SideKicku neodpověděl. Zkus to za chvíli znovu.",
 
+  "Daily box": "Denní bedna",
+  "Today {minutes} of 60 minutes": "Dnes {minutes} z 60 minut",
+  "Today's box is yours": "Dnešní bedna je tvoje",
+  "Open a box ({count})": "Otevřít bednu ({count})",
+  "No box yet": "Zatím žádná bedna",
+  "Boxes you earned wait until you support SideKick again.": "Získané bedny počkají, než SideKick zase podpoříš.",
+  Chances: "Šance",
+  "You wear it": "Máš to na sobě",
+  "Wear it": "Vzít na sebe",
+  "Next box ({count})": "Další bedna ({count})",
+  "You got a look that is newer than this version. Update SideKick to see it.":
+    "Máš vzhled, který je novější než tahle verze. Aktualizuj SideKick a uvidíš ho.",
+  "You already have every look. The box waits for new ones.": "Všechny vzhledy už máš. Bedna počká na nové.",
+  "{count} boxes wait": "Čeká {count} bedna|Čekají {count} bedny|Čeká {count} beden",
+
   // The editor
   "Back to support": "Zpět na podporu",
   Colours: "Barvy",

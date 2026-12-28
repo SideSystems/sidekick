@@ -74,6 +74,7 @@ import { osName, platform, secretStoreName } from "@/lib/platform";
 import { ambientSupported } from "@/features/player/AmbientGlow";
 import { PartnerSettings } from "@/features/partners/PartnerSettings";
 import { PendingDot } from "@/features/partners/PendingDot";
+import { BoxDot } from "@/features/supporters/BoxDot";
 import { SupportSettings } from "@/features/supporters/SupportSettings";
 
 /** A block that is a single card: the card's own title is its heading, so the block draws none. */
@@ -890,6 +891,7 @@ function PageItem({
         <Icon className="size-4 shrink-0" />
         <span className="flex-1">{t(page.label)}</span>
         {page.id === "partner" && <PendingDot />}
+        {page.id === "support" && <BoxDot />}
         {drawer && (
           <ChevronRight
             animateOnHover

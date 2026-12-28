@@ -6,7 +6,7 @@ import { readToken, signToken } from "../api/_session.js";
 import handler from "../api/supporters/[route].js";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
-process.env.SESSION_SECRET = "a-secret-for-tests-that-is-long-enough";
+process.env.SESSION_SECRET = "x".repeat(40);
 process.env.KICK_CLIENT_ID = "kick-id";
 process.env.KICK_CLIENT_SECRET = "kick-secret";
 

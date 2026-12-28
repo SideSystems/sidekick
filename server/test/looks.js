@@ -13,6 +13,13 @@ test("box looks, and only they, have a rarity", () => {
   for (const look of looks) assert.equal(look.rarity !== null, look.gain === "box", look.id);
 });
 
+test("each milestone has one look", () => {
+  assert.deepEqual(
+    ids((l) => l.gain.startsWith("milestone:")),
+    ["background:dawn", "background:planet", "background:eclipse", "background:galaxy"],
+  );
+});
+
 test("boxes hold 111 looks with enough of each rarity", () => {
   const count = (rarity) => ids((l) => l.rarity === rarity).length;
   assert.deepEqual(["common", "rare", "epic", "legendary"].map(count), [50, 33, 18, 10]);

@@ -99,6 +99,7 @@ export const texts: Readonly<Record<string, string>> = {
   "Take {piece} for free": "Zdarma: {piece}",
   "Save the look": "Uložit vzhled",
   "Undo changes": "Vrátit změny",
+  "After {count} days": "Za {count} dní",
   "Not yours yet": "Zatím nemáš",
   "Or your flag: search a country": "Nebo vlajka: hledej zemi",
   "Search a country": "Hledat zemi",
@@ -173,4 +174,8 @@ export const texts: Readonly<Record<string, string>> = {
   Fox: "Liška",
   Husky: "Husky",
   Panda: "Panda",
+  Dawn: "Úsvit",
+  Planet: "Planeta",
+  Eclipse: "Zatmění",
+  Galaxy: "Galaxie",
 };

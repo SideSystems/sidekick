@@ -55,6 +55,10 @@ export const LOOPS: Readonly<Record<string, string>> = {
   viking: "viking",
   winter: "winter",
   blackcat: "cat",
+  dawn: "dawn",
+  planet: "planet",
+  eclipse: "eclipse",
+  galaxy: "galaxy",
 };
 
 /** Backgrounds clipped to the letters: nothing is drawn per name, so a full chat costs what coloured text costs. */

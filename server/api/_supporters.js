@@ -11,6 +11,11 @@ const TWITCH_VALIDATE = "https://id.twitch.tv/oauth2/validate";
 export const BOX_MINUTES = 60;
 const TIER_DAYS = [90, 180, 365, 730];
 const SLOTS = ["palette", "name", "ornament", "frame", "background"];
+/** Looks that belong to everybody who has supported for so many days. No box holds them. */
+const MILESTONES = LOOKS.filter((look) => look.gain.startsWith("milestone:")).map(({ id, gain }) => ({
+  id,
+  days: Number(gain.split(":")[1]),
+}));
 const LOOK_BY_ID = new Map(LOOKS.map((look) => [look.id, look]));
 
 const COLUMNS =
@@ -151,7 +156,7 @@ export async function stateOf(row) {
   const today = new Date(now).toISOString().slice(0, 10);
   return {
     ...support,
-    owned: row.sidekick_looks.map((l) => l.look_id),
+    owned: [...row.sidekick_looks.map((l) => l.look_id), ...MILESTONES.filter((m) => support.totalDays >= m.days).map((m) => m.id)],
     canChoose: support.activeUntil !== null && !row.sidekick_looks.some((l) => l.source === "start"),
     boxes: row.sidekick_box_days.filter((d) => d.minutes >= BOX_MINUTES && !d.opened_at).length,
     minutesToday: row.sidekick_box_days.find((d) => d.day === today)?.minutes ?? 0,

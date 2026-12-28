@@ -14,7 +14,8 @@ describe("the pictures of looks", () => {
     for (const id of drawn("background")) expect(LOOPS[id], id).toBeDefined();
     for (const [set, parts] of Object.entries(ART))
       for (const part of parts) expect(existsSync(`public/looks/${set}-${part}.svg`), `${set}-${part}`).toBe(true);
-    for (const file of Object.values(LOOPS)) expect(existsSync(`public/looks/${file}.mp4`), file).toBe(true);
+    for (const file of Object.values(LOOPS))
+      for (const type of ["mp4", "webp"]) expect(existsSync(`public/looks/${file}.${type}`), `${file}.${type}`).toBe(true);
   });
 
   it("has a file for every flag", () => {

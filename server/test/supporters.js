@@ -144,7 +144,7 @@ test("me lists owned looks, milestones, boxes and today's minutes", async () => 
     }),
   ]);
   assert.equal(result.body.state, "once");
-  assert.deepEqual(result.body.owned, ["background:echo"]);
+  assert.deepEqual(result.body.owned, ["background:echo", "background:dawn"]);
   assert.equal(result.body.boxes, 1);
   assert.equal(result.body.minutesToday, 42);
   assert.equal(result.body.canChoose, false);
@@ -291,4 +291,26 @@ test("thanks shows sixty people and counts the rest, also with no saved look", a
 test("thanks respects a hidden heart", async () => {
   const { result } = await call({ route: "thanks", token: null }, [thanksRow(1, { badge_hidden: true })]);
   assert.deepEqual(result.body, { total: 0, people: [] });
+});
+
+const daysRow = (days, extra) =>
+  row({ sidekick_payments: [{ kind: "once", days: 999, paid_at: ago(days), payment_intent: null }], ...extra });
+const milestones = (body) => body.owned.filter((id) => ["dawn", "planet", "eclipse", "galaxy"].includes(id.split(":")[1]));
+
+test("a milestone look belongs to people from its day on", async () => {
+  const owned = async (days) => milestones((await call({ route: "me" }, [daysRow(days)])).result.body);
+  assert.deepEqual(await owned(89.9), []);
+  assert.deepEqual(await owned(90.1), ["background:dawn"]);
+  assert.deepEqual(await owned(180.1), ["background:dawn", "background:planet"]);
+  assert.deepEqual(await owned(730.1), ["background:dawn", "background:planet", "background:eclipse", "background:galaxy"]);
+});
+
+test("a milestone look can be worn from its day on, and never chosen for free", async () => {
+  const wear = (days) =>
+    call({ method: "POST", route: "look", body: { look: { ...LOOK, background: "dawn" } } }, [daysRow(days)], (r) =>
+      r.method === "PATCH" ? {} : undefined,
+    );
+  assert.equal((await wear(80)).result.status, 403);
+  assert.equal((await wear(91)).result.status, 204);
+  assert.equal((await call({ method: "POST", route: "choose", body: { id: "background:dawn" } }, [daysRow(5)])).result.status, 400);
 });

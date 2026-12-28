@@ -120,5 +120,9 @@
   { "id": "name:panda", "slot": "name", "label": "Panda", "rarity": "common", "gain": "box", "set": "panda" },
   { "id": "ornament:panda", "slot": "ornament", "label": "Panda", "rarity": "common", "gain": "box", "set": "panda" },
   { "id": "frame:panda", "slot": "frame", "label": "Panda", "rarity": "rare", "gain": "box", "set": "panda" },
-  { "id": "background:panda", "slot": "background", "label": "Panda", "rarity": "common", "gain": "box", "set": "panda" }
+  { "id": "background:panda", "slot": "background", "label": "Panda", "rarity": "common", "gain": "box", "set": "panda" },
+  { "id": "background:dawn", "slot": "background", "label": "Dawn", "rarity": null, "gain": "milestone:90" },
+  { "id": "background:planet", "slot": "background", "label": "Planet", "rarity": null, "gain": "milestone:180" },
+  { "id": "background:eclipse", "slot": "background", "label": "Eclipse", "rarity": null, "gain": "milestone:365" },
+  { "id": "background:galaxy", "slot": "background", "label": "Galaxy", "rarity": null, "gain": "milestone:730" }
 ]

@@ -252,6 +252,12 @@ function Pieces(props: { slot: LookSlot; look: Look; name: string; owned: readon
               </span>
               <span className="w-full px-0.5 text-2xs leading-tight">
                 <span className="block truncate text-paper">{t(piece.label)}</span>
+                {!has && !piece.rarity && (
+                  <span className="mt-0.5 flex items-center gap-1 text-mist">
+                    <Lock aria-label={t("Not yours yet")} className="size-2.5" />
+                    {t("After {count} days", { count: Number(piece.gain.split(":")[1]) })}
+                  </span>
+                )}
                 {!has && piece.rarity && (
                   <span className="mt-0.5 flex items-center gap-1" style={{ color: RARITY[piece.rarity].color }}>
                     <Lock aria-label={t("Not yours yet")} className="size-2.5" />

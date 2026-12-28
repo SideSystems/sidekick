@@ -15,13 +15,27 @@ interface TipCardProps {
   step: number;
   /** A line beside the button. */
   note?: string;
+  /** What else the tip leads to, as its main button; "Got it" steps back beside it. */
+  action?: { label: string; onClick(): void };
   /** The demo. */
   children: ReactNode;
   onClose(): void;
 }
 
 /** The backdrop and the card of a tip: what it is about, its demo, and the steps under it. */
-export function TipCard({ eyebrow, title, text, steps, step, note, children, onClose }: TipCardProps) {
+export function TipCard({ eyebrow, title, text, steps, step, note, action, children, onClose }: TipCardProps) {
+  const buttons = (
+    <div className="flex shrink-0 gap-2 self-end">
+      <Button variant={action ? "ghost" : "primary"} onClick={onClose} className="px-6">
+        {t("Got it")}
+      </Button>
+      {action && (
+        <Button variant="primary" onClick={action.onClick} className="px-6">
+          {t(action.label)}
+        </Button>
+      )}
+    </div>
+  );
   return (
     <div
       role="dialog"
@@ -63,17 +77,11 @@ export function TipCard({ eyebrow, title, text, steps, step, note, children, onC
           ))}
         </ol>
         {note === undefined ? (
-          <div className="flex justify-end border-t border-seam pt-5">
-            <Button variant="primary" onClick={onClose} className="shrink-0 px-6">
-              {t("Got it")}
-            </Button>
-          </div>
+          <div className="flex justify-end border-t border-seam pt-5">{buttons}</div>
         ) : (
           <div className="flex flex-col gap-3 border-t border-seam pt-5 @[560px]:flex-row @[560px]:items-center @[560px]:justify-between">
             <p className="text-xs text-fog">{t(note)}</p>
-            <Button variant="primary" onClick={onClose} className="shrink-0 self-end px-6">
-              {t("Got it")}
-            </Button>
+            {buttons}
           </div>
         )}
       </div>

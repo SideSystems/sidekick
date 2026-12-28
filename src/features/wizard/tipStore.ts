@@ -13,6 +13,8 @@ export interface Tip {
   /** Plays it on its own, from Settings; remembers nothing and leads to nothing after it. */
   play(): void;
   close(): void;
+  /** Closes it for the page it leads to: nothing comes after it now, the other announcements wait for the next update. */
+  leave(): void;
 }
 
 /** When a one-time tip shows, and what comes after it. */
@@ -29,6 +31,11 @@ export function createTip({
   available?(): boolean;
 }): Tip {
   const useTip = create<{ open: boolean; preview: boolean; alone: boolean }>(() => ({ open: false, preview: false, alone: false }));
+  const hide = () => {
+    const { preview } = useTip.getState();
+    useTip.setState({ open: false });
+    if (!preview) void writePersisted(key, true).catch(() => undefined);
+  };
   return {
     useOpen: () => useTip((s) => s.open),
     isOpen: () => useTip.getState().open,
@@ -47,9 +54,9 @@ export function createTip({
     },
     close() {
       const { preview, alone } = useTip.getState();
-      useTip.setState({ open: false });
-      if (!preview) void writePersisted(key, true).catch(() => undefined);
+      hide();
       if (!alone) next(preview);
     },
+    leave: hide,
   };
 }

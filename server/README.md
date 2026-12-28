@@ -37,7 +37,7 @@ Environment variables (Production), next to the ones above:
 
 Run once in the Supabase SQL editor:
 
-```sql
+````sql
 create table sidekick_partners (
   kick_user_id bigint primary key,
   slug text not null,
@@ -86,7 +86,7 @@ alter table sidekick_badges enable row level security;
 
 -- Lets partners hide/show their own SideKick Partner chat badge from Chat Identity settings:
 alter table sidekick_partners add column if not exists badge_hidden boolean not null default false;
-```
+````
 
 Example rows (you can also manage all badges directly inside SideKick under **Settings → SideKick Partner** as an admin):
 
@@ -100,24 +100,24 @@ insert into sidekick_badges (platform, user_id, username, role, label) values
 Who supports SideKick and what they wear. `list` is public and says nothing about payments. The other routes need the person's Kick
 access token; a Kick channel is not needed.
 
-| Route    | Method | What it does                                                                          |
-| -------- | ------ | ------------------------------------------------------------------------------------- |
-| `list`   | GET    | Everybody who supports or once did, without those who hide it. Cached for a minute.   |
-| `me`     | GET    | The person's support, looks, boxes and settings. Stores nothing.                      |
-| `look`   | POST   | Saves the look and the switches. Hiding works after the support ended too.            |
-| `choose` | POST   | The one free common or rare piece.                                                    |
-| `link`   | POST   | Connects a Twitch account; `{ twitchToken }` must be a token given to SideKick.       |
-| `unlink` | POST   | Forgets the Twitch account.                                                           |
-| `background` | POST | The person's own background: `{ data }`, a base64 MP4, WebM or JPEG of at most 1 MB. Waits for approval. |
-| `background-remove` | POST | Deletes it. Works after the support ended too. |
-| `background-file` | GET | The file, `?id=`. Public once approved; before that for its owner and admins only. |
-| `background-report` | POST | `{ id }`: one report per person. |
-| `background-pending`, `background-decide` | GET, POST | For admins: what waits or was reported; `{ id, status: "approved" \| "rejected" \| "removed" }`. |
-| `grant`  | POST   | Gives days by hand: `{ kickUserId, days, note }`. Only for ids in `PARTNER_ADMIN_IDS`. |
-| `checkout` | POST | Starts a payment and returns `{ clientSecret, key }` for the card fields in the page: `{ plan: "month" \| "d30" \| "d365" \| "custom", amount, lang }`. |
-| `portal` | POST | Opens Stripe's page to cancel, change the card and download receipts. |
-| `login`, `callback`, `session` | | Sign-in with Kick on the shop page. Only its origin may call from a browser. |
-| `webhook` | POST | Stripe tells about payments. The only thing that turns support on. |
+| Route                                     | Method    | What it does                                                                                                                                            |
+| ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`                                    | GET       | Everybody who supports or once did, without those who hide it. Cached for a minute.                                                                     |
+| `me`                                      | GET       | The person's support, looks, boxes and settings. Stores nothing.                                                                                        |
+| `look`                                    | POST      | Saves the look and the switches. Hiding works after the support ended too.                                                                              |
+| `choose`                                  | POST      | The one free common or rare piece.                                                                                                                      |
+| `link`                                    | POST      | Connects a Twitch account; `{ twitchToken }` must be a token given to SideKick.                                                                         |
+| `unlink`                                  | POST      | Forgets the Twitch account.                                                                                                                             |
+| `background`                              | POST      | The person's own background: `{ data }`, a base64 MP4, WebM or JPEG of at most 1 MB. Waits for approval.                                                |
+| `background-remove`                       | POST      | Deletes it. Works after the support ended too.                                                                                                          |
+| `background-file`                         | GET       | The file, `?id=`. Public once approved; before that for its owner and admins only.                                                                      |
+| `background-report`                       | POST      | `{ id }`: one report per person.                                                                                                                        |
+| `background-pending`, `background-decide` | GET, POST | For admins: what waits or was reported; `{ id, status: "approved" \| "rejected" \| "removed" }`.                                                        |
+| `grant`                                   | POST      | Gives days by hand: `{ kickUserId, days, note }`. Only for ids in `PARTNER_ADMIN_IDS`.                                                                  |
+| `checkout`                                | POST      | Starts a payment and returns `{ clientSecret, key }` for the card fields in the page: `{ plan: "month" \| "d30" \| "d365" \| "custom", amount, lang }`. |
+| `portal`                                  | POST      | Opens Stripe's page to cancel, change the card and download receipts.                                                                                   |
+| `login`, `callback`, `session`            |           | Sign-in with Kick on the shop page. Only its origin may call from a browser.                                                                            |
+| `webhook`                                 | POST      | Stripe tells about payments. The only thing that turns support on.                                                                                      |
 
 Setup:
 

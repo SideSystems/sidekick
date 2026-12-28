@@ -76,7 +76,7 @@ export function ThanksNames({ thanks: { people, total }, large }: { thanks: Than
       {people.map(({ name, tier, palette, nameStyle, since, days }) => {
         const look = knownLook({ palette, name: nameStyle });
         const months = t("Supports SideKick since {month}", { month: sinceMonth(since) });
-        const title = days === null ? months : `${months}\n${tn(days, "{count} day", "{count} days")}`;
+        const title = !days ? months : `${months}\n${tn(days, "{count} day", "{count} days")}`;
         return (
           <li key={name} title={title} className={cn("flex max-w-full items-center", large ? "gap-2.5" : "gap-1.5")}>
             <SupporterHeart tier={tier as Tier} palette={look.palette} className={cn("shrink-0", large ? "size-8" : "size-4")} />

@@ -34,7 +34,7 @@ export function createBoxSounds(): BoxSounds | null {
   master.connect(context.destination);
   const tracks = new Map<Rarity, AudioBuffer>();
   for (const rarity of RARITIES)
-    void fetch(`/sounds/box/${rarity}.ogg`)
+    void fetch(`/sounds/box/${rarity}.mp3`)
       .then((response) => response.arrayBuffer())
       .then((bytes) => context.decodeAudioData(bytes))
       .then((track) => tracks.set(rarity, track))

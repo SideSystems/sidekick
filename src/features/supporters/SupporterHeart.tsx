@@ -8,9 +8,11 @@ const WHITE = "#f5f5f7";
 const GOLD = "#ffc83d";
 
 // Two bands folded over each other, like the SideKick mark.
-const LEFT = "M7.3 8.7L12 14.7";
-const RIGHT = "M16.7 8.7L12 14.7";
-const BAND = 8.6;
+export const LEFT = "M7.3 8.7L12 14.7";
+export const RIGHT = "M16.7 8.7L12 14.7";
+export const BAND = 8.6;
+/** Where the two bands meet. */
+export const HEART_TIP = "12 14.7";
 const SMALL_WING = "M16.8 13.8C19.8 13.4 23 10.8 23.4 5.4C21.2 7.2 19 7.6 16.8 7.8Z";
 const LARGE_WING =
   "M15.5 15.8C17.6 16.2 19.4 15.6 20.6 14.2L19.9 13.8C21.7 13.2 22.9 11.8 23.2 10L22.2 9.9C23.5 8 23.9 5.4 23.5 2.6C21.2 5.2 18.6 6.2 15.5 6.6Z";

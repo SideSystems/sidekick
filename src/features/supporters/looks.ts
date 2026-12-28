@@ -153,3 +153,8 @@ export function resolveNamePaint({
     : null;
   return preferSevenTv ? (theirs ?? own) : (own ?? theirs);
 }
+
+/** The look with one piece put on. */
+export function wear(look: Look, piece: LookPiece): Look {
+  return { ...look, [piece.slot]: piece.id.slice(piece.slot.length + 1), ...(piece.slot === "name" && { flag: null }) };
+}

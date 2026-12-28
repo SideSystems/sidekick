@@ -28,7 +28,6 @@ import {
 import type { Supporter } from "./supporters";
 
 const SAMPLE_DAYS = 126;
-const BOX_STYLE = (new URLSearchParams(location.search).get("box") ?? "wardrobe") as "wardrobe" | "pack";
 
 /** The person's card as it is now; somebody without support sees a sample. */
 function previewOf(me: MySupport | undefined): Supporter {
@@ -115,7 +114,7 @@ export function SupportSettings(): ReactElement {
         {me.state !== "none" && <Switches me={me} active={active} />}
       </Section>
       {(active || me.boxes > 0) && <DailyBox me={me} active={active} onOpen={() => setOpening(true)} />}
-      {opening && <BoxOpening me={me} preview={preview} name={name} avatarUrl={avatarUrl} style={BOX_STYLE} onClose={closeBox} />}
+      {opening && <BoxOpening me={me} preview={preview} name={name} avatarUrl={avatarUrl} onClose={closeBox} />}
     </>
   );
 }

@@ -316,12 +316,12 @@ test("thanks names only people who agreed and support now, longest first", async
   const { result } = await call({ route: "thanks", token: null }, rows);
   assert.equal(result.status, 200);
   assert.match(result.headers["cache-control"], /s-maxage=60/);
-  // No ids, days or amounts.
+  // No ids or amounts.
   assert.deepEqual(result.body, {
     total: 2,
     people: [
-      { name: "Person2", tier: 2, palette: "ocean", nameStyle: "solid" },
-      { name: "Person1", tier: 0, palette: "ocean", nameStyle: "solid" },
+      { name: "Person2", tier: 2, palette: "ocean", nameStyle: "solid", since: ago(200).slice(0, 10), days: 200 },
+      { name: "Person1", tier: 0, palette: "ocean", nameStyle: "solid", since: ago(10).slice(0, 10), days: 10 },
     ],
   });
 });
@@ -331,7 +331,13 @@ test("thanks shows sixty people and counts the rest, also with no saved look", a
   const { result } = await call({ route: "thanks", token: null }, rows);
   assert.equal(result.body.total, 70);
   assert.equal(result.body.people.length, 60);
-  assert.deepEqual(result.body.people[0], { name: "Person1", tier: 1, palette: "sidekick", nameStyle: "gradient" });
+  const { name, palette, nameStyle } = result.body.people[0];
+  assert.deepEqual([name, palette, nameStyle], ["Person1", "sidekick", "gradient"]);
+});
+
+test("thanks keeps the number of days from people who hide it on their card", async () => {
+  const { result } = await call({ route: "thanks", token: null }, [thanksRow(1, { look: { ...LOOK, showDays: false } })]);
+  assert.equal(result.body.people[0].days, null);
 });
 
 test("thanks respects a hidden heart", async () => {

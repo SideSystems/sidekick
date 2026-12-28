@@ -172,6 +172,10 @@ function backgroundOf(row) {
 
 const tierOf = (totalDays) => TIER_DAYS.filter((days) => totalDays >= days).length;
 
+const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
+/** Shown unless turned off: a new supporter has no saved look yet. */
+const shownDays = (look, state) => (look.showDays !== false ? state.totalDays : null);
+
 /** What anybody may see about a supporter: nothing about payments. */
 export function publicRow(row, state) {
   const past = state.activeUntil === null;
@@ -187,10 +191,9 @@ export function publicRow(row, state) {
     look,
     ownBackground,
     accent: !past && row.accent,
-    since: new Date(state.since).toISOString().slice(0, 10),
+    since: dayOf(state.since),
     number: look?.showNumber ? row.number : null,
-    // Shown unless turned off: a new supporter has no saved look yet.
-    days: look && look.showDays !== false ? state.totalDays : null,
+    days: look && shownDays(look, state),
   };
 }
 
@@ -221,6 +224,8 @@ export async function thanksList() {
     tier: tierOf(state.totalDays),
     palette: row.look.palette ?? "sidekick",
     nameStyle: row.look.name ?? "gradient",
+    since: dayOf(state.since),
+    days: shownDays(row.look, state),
   }));
   return { total: listed.length, people };
 }

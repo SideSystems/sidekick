@@ -141,8 +141,8 @@ export const texts: Readonly<Record<string, string>> = {
   "{count} boxes wait": "Čeká {count} bedna|Čekají {count} bedny|Čeká {count} beden",
 
   "Show me among the supporters": "Ukázat mě mezi podporovateli",
-  "Your Kick name in About SideKick and on our website, where anybody can see it":
-    "Tvoje jméno z Kicku v O aplikaci SideKick a na našem webu, kde ho uvidí každý",
+  "Your Kick name and how long you have supported, in About SideKick and on our website, where anybody can see them":
+    "Tvoje jméno z Kicku a jak dlouho podporuješ, v O aplikaci SideKick a na našem webu, kde to uvidí každý",
   "They support SideKick": "Ti, co podporují SideKick",
   "and {count} more": "a další: {count}",
 

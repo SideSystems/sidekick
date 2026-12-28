@@ -1,5 +1,7 @@
 -- SideKick Supporters. Run once in the Supabase SQL editor. Only the service key (this server) reads and writes: every table has
--- row level security on and no policies.
+-- row level security on and no policies. All or nothing: after an error nothing stays behind.
+
+begin;
 
 create table sidekick_supporters (
   id bigint generated always as identity primary key,
@@ -133,3 +135,11 @@ alter table sidekick_looks enable row level security;
 alter table sidekick_box_days enable row level security;
 alter table sidekick_backgrounds enable row level security;
 alter table sidekick_background_reports enable row level security;
+
+-- Said outright, so it does not depend on what the project gives new tables by itself.
+revoke all on sidekick_supporters, sidekick_payments, sidekick_returns, sidekick_support_grants, sidekick_looks, sidekick_box_days, sidekick_backgrounds, sidekick_background_reports from anon, authenticated;
+grant select, insert, update, delete on sidekick_supporters, sidekick_payments, sidekick_returns, sidekick_support_grants, sidekick_looks, sidekick_box_days, sidekick_backgrounds, sidekick_background_reports to service_role;
+revoke all on sequence sidekick_supporter_number from anon, authenticated;
+grant usage on sequence sidekick_supporter_number to service_role;
+
+commit;

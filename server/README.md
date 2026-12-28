@@ -27,7 +27,7 @@ SideKick builds keep working because they never contained it.
 ## SideKick Partners (`/api/partners/<route>`)
 
 Streamers apply from the app; the admin approves in the app. Every route but `list` and `showcase` (the partners with their live streams, for the website) checks the user's Kick token with
-`api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. The Discord link is
+`api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. Only tokens given to SideKick (`KICK_CLIENT_ID`) count, here and for supporters. The Discord link is
 proven with a code in the streamer's Discord custom status, which the server reads from Lanyard itself.
 
 Environment variables (Production), next to the ones above:

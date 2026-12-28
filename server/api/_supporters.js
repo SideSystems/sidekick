@@ -1,7 +1,7 @@
 // Shared code for the supporter endpoints (server/api/supporters/[route].js). Tested in server/test/supporters.js.
 
 import LOOKS from "./_looks.json" with { type: "json" };
-import { HttpError } from "./_partners.js";
+import { HttpError, requireOwnToken } from "./_partners.js";
 import { countBeat, drawPiece } from "./_box.js";
 import { deleteMedia, storeMedia } from "./_media.js";
 import { supabaseFetch } from "./_supabase.js";
@@ -45,6 +45,7 @@ async function allRows(table, query) {
 async function kickUsers(req, query = "") {
   const auth = req.headers.authorization ?? "";
   if (!auth.startsWith("Bearer ") || auth.length < 20) throw new HttpError(401);
+  await requireOwnToken(auth);
   const response = await fetch(KICK_USERS + query, { headers: { Authorization: auth, Accept: "application/json" } });
   if (response.status === 401 || response.status === 403) throw new HttpError(401);
   if (!response.ok) throw new HttpError(502);
@@ -232,7 +233,7 @@ export function checkLook(raw, owned) {
   const look = {};
   for (const slot of SLOTS) {
     const piece = LOOK_BY_ID.get(`${slot}:${raw[slot]}`);
-    if (!piece) throw new HttpError(400);
+    if (!piece || typeof raw[slot] !== "string") throw new HttpError(400);
     if (piece.gain !== "basic" && !owned.includes(piece.id)) throw new HttpError(403);
     look[slot] = raw[slot];
   }
@@ -324,7 +325,13 @@ export async function addBackground(row, media) {
     await deleteMedia(id);
     throw error;
   }
-  await dropBackgrounds(row.sidekick_backgrounds.filter((b) => b.status !== "approved").map((b) => b.id));
+  // Asked now, not taken from `row`: another upload or an approval may have come meanwhile.
+  const response = await db(BACKGROUNDS, `?supporter_id=eq.${row.id}&status=neq.approved&id=neq.${id}`, {
+    method: "DELETE",
+    headers: { Prefer: "return=representation" },
+  });
+  const replaced = await response.json();
+  await Promise.all(replaced.map((b) => deleteMedia(b.id)));
   return id;
 }
 

@@ -17,7 +17,14 @@ describe("Twitch IRC to chat events", () => {
       message: {
         id: "m1",
         createdAt: 1700000000000,
-        sender: { id: 42, username: "Anna", color: "#FF4500", roles: [], badges: [{ name: "Subscriber", imageUrl: "https://b/sub" }] },
+        sender: {
+          id: 42,
+          username: "Anna",
+          login: "anna",
+          color: "#FF4500",
+          roles: [],
+          badges: [{ name: "Subscriber", imageUrl: "https://b/sub" }],
+        },
         parts: [
           { type: "emote", name: "Kappa", url: "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0" },
           { type: "text", text: " hi" },

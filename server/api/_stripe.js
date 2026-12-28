@@ -43,6 +43,8 @@ export async function openCheckout({ customer, supporterId, plan: { usd, days },
     // Other methods leave for their own page and come back the same way whether paid or not.
     allowed_payment_method_types: ["card"],
     customer,
+    // The webhook counts days from dollars; Stripe would otherwise offer the person's own currency.
+    adaptive_pricing: { enabled: false },
     metadata,
     line_items: [
       {

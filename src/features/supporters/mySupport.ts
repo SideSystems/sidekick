@@ -187,6 +187,8 @@ export function supportError(error: unknown): string {
   const { kind, detail } = toKickError(error);
   if (kind === "unauthorized") return t("Your Kick session ended. Sign in again.");
   switch (detail) {
+    case "other_app":
+      return t("This works only in SideKick from our website, not in your own build.");
     case "no_payments":
       return t("There are no payments on your account yet.");
     case "twitch_taken":

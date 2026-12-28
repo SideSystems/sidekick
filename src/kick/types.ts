@@ -89,7 +89,8 @@ export type RoleBadgeType = (typeof ROLE_BADGE_TYPES)[number];
 export interface ChatMessage {
   id: string;
   createdAt: number;
-  sender: { id: number; username: string; color: string | null; roles: RoleBadge[]; badges: ChatBadge[] };
+  /** `login`: on Twitch, where the shown name can be in another script. */
+  sender: { id: number; username: string; login?: string; color: string | null; roles: RoleBadge[]; badges: ChatBadge[] };
   parts: MessagePart[];
   /** The message this one answers; `id` is null when Kick didn't send it. */
   replyTo: { id: string | null; username: string; text: string } | null;

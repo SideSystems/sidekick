@@ -129,7 +129,7 @@ test("me tells a stranger that they do not support, and stores nothing", async (
   const { result, seen } = await call({ route: "me" }, []);
   assert.equal(result.body.state, "none");
   assert.deepEqual(result.body.owned, []);
-  assert.ok(seen.every((r) => r.method === "GET"));
+  assert.ok(seen.filter((r) => r.table).every((r) => r.method === "GET"));
 });
 
 test("me lists owned looks, milestones, boxes and today's minutes", async () => {
@@ -163,6 +163,43 @@ test("me needs no Kick channel, and a bad token is refused", async () => {
   assert.equal(result.status, 401);
 });
 
+test("a Kick token given to another app is refused", async () => {
+  const introspect = (data) => (r) => (r.path === "/oauth/token/introspect" ? { data } : undefined);
+  const mine = { active: true, client_id: "sidekick-kick", token_type: "user" };
+  for (const [i, [data, status]] of [
+    [{ ...mine, client_id: "some-other-site" }, 403],
+    [{ ...mine, client_id: "" }, 403],
+    [{ ...mine, token_type: "app" }, 403],
+    [{ active: false }, 401],
+    [undefined, 401],
+  ].entries()) {
+    const { result, seen } = await call({ route: "me", token: `a-token-of-another-app-${i}` }, [row()], introspect(data));
+    assert.equal(result.status, status, JSON.stringify(data));
+    assert.deepEqual(
+      seen.filter((r) => r.table),
+      [],
+    );
+  }
+});
+
+test("Kick is asked about the same token once", async () => {
+  const token = "a-token-seen-twice-in-a-row";
+  const asked = async () => (await call({ route: "me", token })).seen.filter((r) => r.path === "/oauth/token/introspect").length;
+  assert.deepEqual([await asked(), await asked()], [1, 0]);
+});
+
+test("without our own client id nobody is let in", async () => {
+  delete process.env.KICK_CLIENT_ID;
+  try {
+    const { result } = await call({ route: "me", token: "a-token-while-the-env-is-empty" }, [row()], (r) =>
+      r.path === "/oauth/token/introspect" ? { data: { active: true, token_type: "user" } } : undefined,
+    );
+    assert.equal(result.status, 500);
+  } finally {
+    process.env.KICK_CLIENT_ID = "sidekick-kick";
+  }
+});
+
 test("me follows a changed Kick name", async () => {
   const { seen } = await call({ route: "me" }, [row({ kick_name: "OldName" })]);
   assert.deepEqual(seen.find((r) => r.method === "PATCH").body, { kick_name: "NightOwl" });
@@ -189,6 +226,7 @@ test("checkLook takes basic looks and owned ones", () => {
   assert.throws(() => checkLook({ ...LOOK, background: "wings" }, ["ornament:wings"]), { status: 400 });
   assert.throws(() => checkLook({ ...LOOK, sheen: "yes" }, []), { status: 400 });
   assert.throws(() => checkLook({ ...LOOK, flag: "../x" }, []), { status: 400 });
+  assert.throws(() => checkLook({ ...LOOK, palette: ["ocean"] }, []), { status: 400 });
   assert.throws(() => checkLook(null, []), { status: 400 });
   assert.equal(checkLook({ ...LOOK, flag: "cz", evil: 1 }, []).evil, undefined);
 });

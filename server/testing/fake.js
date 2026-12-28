@@ -3,6 +3,7 @@
 process.env.SUPABASE_URL = "https://db.test";
 process.env.SUPABASE_SECRET_KEY = "sb_secret_test";
 process.env.TWITCH_CLIENT_ID = "sidekick-twitch";
+process.env.KICK_CLIENT_ID = "sidekick-kick";
 process.env.PARTNER_ADMIN_IDS = "1";
 
 /** Runs `run` with fetch answered by `answers({ method, host, path, table, query, body, headers })`: a Response, or a value sent as JSON. */
@@ -22,7 +23,11 @@ export async function withFetch(answers, run) {
       body,
     };
     seen.push(request);
-    const answer = await answers(request);
+    let answer = await answers(request);
+    // Unless a test says otherwise, Kick knows the token as one given to SideKick.
+    if (answer === undefined && url.pathname === "/oauth/token/introspect") {
+      answer = { data: { active: true, client_id: process.env.KICK_CLIENT_ID, token_type: "user", exp: Date.now() / 1000 + 3600 } };
+    }
     if (answer === undefined) throw new Error(`unexpected request ${request.method} ${url}`);
     return answer instanceof Response ? answer : Response.json(answer);
   };

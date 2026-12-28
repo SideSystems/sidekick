@@ -14,6 +14,8 @@ const BEAT_MS = 5 * 60_000;
 const SLEPT_MS = 3 * 60_000;
 /** After "you do not support SideKick any more". */
 const REFUSED_MS = 60 * 60_000;
+/** After a full day. Not simply until midnight: the server's day can end a moment later than this computer's. */
+const FULL_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
 export const BOX_MINUTES = 60;
 
@@ -116,7 +118,13 @@ export function createBoxClock(beat: (start: boolean) => Promise<{ minutesToday:
         const { minutesToday, boxes } = await beat(fresh);
         fresh = false;
         const tomorrow = now - (now % DAY_MS) + DAY_MS;
-        write({ user, minutesToday, boxes, supports: true, next: minutesToday >= BOX_MINUTES ? tomorrow : now + BEAT_MS });
+        write({
+          user,
+          minutesToday,
+          boxes,
+          supports: true,
+          next: minutesToday >= BOX_MINUTES ? Math.min(tomorrow, now + FULL_MS) : now + BEAT_MS,
+        });
       } catch (error) {
         if (toKickError(error).status === 403) write({ ...state, supports: false, next: now + REFUSED_MS });
       }

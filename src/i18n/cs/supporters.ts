@@ -52,6 +52,8 @@ export const texts: Readonly<Record<string, string>> = {
   "As {login}": "Jako {login}",
   "People with SideKick see it in Twitch chats": "Lidé se SideKickem to uvidí v chatech na Twitchi",
   "Sign in to Twitch first, so that we know the account is yours": "Nejdřív se přihlas k Twitchi, ať víme, že je účet tvůj",
+  "This works only in SideKick from our website, not in your own build.":
+    "Tohle funguje jen v SideKicku staženém od nás, ne ve vlastním sestavení.",
   "There are no payments on your account yet.": "Na tvém účtu zatím není žádná platba.",
   "This Twitch account already belongs to another supporter.": "Tenhle účet na Twitchi už patří jinému podporovateli.",
   "Twitch did not confirm your account. Sign in to Twitch again.": "Twitch tvůj účet nepotvrdil. Přihlas se k Twitchi znovu.",

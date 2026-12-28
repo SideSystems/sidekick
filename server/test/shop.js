@@ -94,6 +94,8 @@ test("a monthly support carries our mark on the subscription", async () => {
   // Stripe refuses it here: a subscription has invoices by itself.
   assert.equal(form.has("invoice_creation[enabled]"), false);
   assert.equal(form.get("line_items[0][price_data][unit_amount]"), "300");
+  // Only dollars count as days.
+  assert.equal(form.get("adaptive_pricing[enabled]"), "false");
   assert.equal(form.get("line_items[0][price_data][recurring][interval]"), "month");
   assert.equal(form.get("subscription_data[metadata][app]"), "sidekick");
   assert.equal(form.get("subscription_data[metadata][supporter_id]"), "5");
@@ -196,8 +198,8 @@ async function comeBack(back = {}, query = { plan: "d30", lang: "cs" }) {
   const started = await login(query);
   const state = new URL(started.headers.location).searchParams.get("state");
   const kick = (r) => {
-    if (r.host === "id.kick.com") return { access_token: "kick-token-of-the-person" };
-    return { data: [{ user_id: 42, name: "NightOwl" }] };
+    if (r.path === "/oauth/token") return { access_token: "kick-token-of-the-person" };
+    return r.host === "api.kick.com" ? { data: [{ user_id: 42, name: "NightOwl" }] } : undefined;
   };
   const cookie = started.headers["set-cookie"].split(";")[0];
   return shop("callback", undefined, {

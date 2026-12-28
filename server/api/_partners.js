@@ -1,7 +1,7 @@
 // Shared code for the SideKick Partners endpoints (server/api/partners/[route].js). The leading underscore keeps Vercel
 // from serving this file as a route. The pure functions at the top are tested in server/test/partners.test.js.
 
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 
 const DISCORD_ID = /^\d{17,20}$/;
 const CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -91,6 +91,7 @@ export function showcaseFrom(rows, users, streams) {
 // ---- I/O ----
 
 const KICK_API = "https://api.kick.com/public/v1";
+const KICK_INTROSPECT = "https://id.kick.com/oauth/token/introspect";
 
 export class HttpError extends Error {
   constructor(status, body) {
@@ -100,10 +101,35 @@ export class HttpError extends Error {
   }
 }
 
+const TOKEN_OK_MS = 10 * 60_000;
+/** Tokens Kick has confirmed as ours, by hash, with the time to ask again. Kept per warm instance. */
+const ownTokens = new Map();
+
+/**
+ * Only a token given to SideKick counts: any other site could pass on its visitors' tokens. 401 for a dead token, which makes
+ * the app sign in again; 403 for one of another app, where that would not help.
+ */
+export async function requireOwnToken(auth) {
+  const clientId = process.env.KICK_CLIENT_ID;
+  if (!clientId) throw new HttpError(500);
+  const now = Date.now();
+  const key = createHash("sha256").update(auth).digest("base64");
+  if (ownTokens.get(key) > now) return;
+  const response = await fetch(KICK_INTROSPECT, { method: "POST", headers: { Authorization: auth, Accept: "application/json" } });
+  if (response.status === 401) throw new HttpError(401);
+  if (!response.ok) throw new HttpError(502);
+  const { data } = await response.json();
+  if (!data?.active) throw new HttpError(401);
+  if (data.client_id !== clientId || data.token_type !== "user") throw new HttpError(403, { error: "other_app" });
+  if (ownTokens.size > 5000) ownTokens.clear();
+  ownTokens.set(key, now + TOKEN_OK_MS);
+}
+
 /** Who the Kick token belongs to. Throws 401 when Kick does not accept it. The token is never logged. */
 export async function verifyKickToken(req) {
   const auth = req.headers.authorization ?? "";
   if (!auth.startsWith("Bearer ") || auth.length < 20) throw new HttpError(401);
+  await requireOwnToken(auth);
   const get = async (path) => {
     const response = await fetch(`${KICK_API}${path}`, { headers: { Authorization: auth, Accept: "application/json" } });
     if (response.status === 401 || response.status === 403) throw new HttpError(401);
@@ -147,7 +173,10 @@ export async function kickByIds(path, param, ids) {
   const answers = await Promise.all(
     batches.map(async (batch) => {
       const query = new URLSearchParams(batch.map((id) => [param, String(id)]));
-      const response = await fetch(`${KICK_API}${path}?${query}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      const response = await fetch(`${KICK_API}${path}?${query}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(4000),
+      });
       if (!response.ok) throw new HttpError(502);
       return (await response.json()).data ?? [];
     }),

@@ -49,6 +49,12 @@ describe("time for the daily box", () => {
     expect(beats).toEqual([]);
   });
 
+  it("asks again within an hour after a full day, in case the server's day ends later than this computer's", async () => {
+    const { beats, open, run } = setup(async () => ({ minutesToday: 60, boxes: 1 }));
+    await run([open()], 61);
+    expect(beats.map((b) => b.minute)).toEqual([0, 60]);
+  });
+
   it("does not claim the time the computer slept", async () => {
     const { beats, open, run, sleep } = setup();
     const clock = open();

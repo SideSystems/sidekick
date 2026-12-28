@@ -197,7 +197,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   const friendBadge = friend && (style === "badge" || style === "both");
   const friendRow = friend && (style === "highlight" || style === "both");
   const friendStars = friend && style === "stars";
-  const known = useSupporter(platform, sender.id, sender.username);
+  const known = useSupporter(platform, sender.id, sender.login ?? sender.username);
   const supporter = supporterLooks ? known : null;
   const paint = resolveNamePaint({ supporter, sevenTv: decor.sevenTv?.paint, preferSevenTv });
   const accent =

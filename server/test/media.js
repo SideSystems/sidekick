@@ -60,6 +60,7 @@ function call(options, { rows = [row()], user = 42, found = [], changed = [{ id:
     if (request.path.startsWith("/storage/")) return request.method === "GET" ? new Response(MP4) : {};
     if (request.table === "sidekick_returns") return [];
     if (request.table === "sidekick_supporters") return rows;
+    if (request.table === "sidekick_backgrounds" && request.method === "DELETE") return [];
     if (request.table === "sidekick_backgrounds") return request.method === "GET" ? found : request.method === "PATCH" ? changed : {};
     if (request.table === "sidekick_background_reports") return {};
     return undefined;
@@ -119,7 +120,13 @@ test("only people who support now may upload", async () => {
 });
 
 test("a new upload replaces the waiting one and leaves the approved one", async () => {
-  const { seen } = await upload(MP4, { rows: [row([own("approved", OLD, 9), own("pending")])] });
+  // Asked of the database at that moment: another upload may have come meanwhile.
+  const extra = (r) => (r.table === "sidekick_backgrounds" && r.method === "DELETE" ? [{ id: ID }] : undefined);
+  const { seen, result } = await upload(MP4, { rows: [row([own("approved", OLD, 9)])], extra });
+  const { query } = seen.find((r) => r.table === "sidekick_backgrounds" && r.method === "DELETE");
+  assert.equal(query.get("status"), "neq.approved");
+  assert.equal(query.get("id"), `neq.${result.body.id}`);
+  assert.match(query.get("supporter_id"), /^eq\.\d+$/);
   assert.equal(storage(seen).at(-1), `DELETE ${ID}`);
   assert.equal(storage(seen).filter((s) => s.startsWith("DELETE")).length, 1);
 });

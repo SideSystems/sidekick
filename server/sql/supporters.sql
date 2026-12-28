@@ -85,6 +85,24 @@ end $$;
 create trigger sidekick_payments_number after insert on sidekick_payments for each row execute function sidekick_number_supporter();
 create trigger sidekick_grants_number after insert on sidekick_support_grants for each row execute function sidekick_number_supporter();
 
+-- Opens the oldest waiting box: marks its day and adds the piece together, or does neither. False when no box waits.
+create function sidekick_open_box(p_supporter bigint, p_look text) returns boolean language plpgsql set search_path = public as $$
+declare
+  box date;
+begin
+  select day into box from sidekick_box_days
+    where supporter_id = p_supporter and minutes >= 60 and opened_at is null
+    order by day limit 1 for update skip locked;
+  if box is null then
+    return false;
+  end if;
+  update sidekick_box_days set opened_at = now() where supporter_id = p_supporter and day = box;
+  insert into sidekick_looks (supporter_id, look_id, source) values (p_supporter, p_look, 'box');
+  return true;
+end $$;
+revoke execute on function sidekick_open_box(bigint, text) from public, anon, authenticated;
+grant execute on function sidekick_open_box(bigint, text) to service_role;
+
 alter table sidekick_supporters enable row level security;
 alter table sidekick_payments enable row level security;
 alter table sidekick_returns enable row level security;

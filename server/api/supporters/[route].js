@@ -2,16 +2,20 @@
 // Most routes need the person's Kick access token (`Authorization: Bearer ...`); `checkout` and `portal` also take the shop page's own
 // session, which starts at `login`. See server/README.md.
 
+import { randomInt } from "node:crypto";
 import { HttpError, parseAdminIds, readBody } from "../_partners.js";
 import { randomToken, readToken, sha256, shopUser, signToken } from "../_session.js";
 import { openCheckout, planOf, stripeClient } from "../_stripe.js";
 import {
+  beat as countTime,
+  BOX_MINUTES,
   checkLook,
   db,
   findSupporter,
   isStartPiece,
   kickUser,
   kickUserById,
+  openBox,
   publicList,
   stateOf,
   supporterFor,
@@ -26,6 +30,8 @@ const ROUTES = {
   choose: { method: "POST", run: choose },
   link: { method: "POST", run: link },
   unlink: { method: "POST", run: unlink },
+  beat: { method: "POST", run: beat },
+  open: { method: "POST", run: open },
   grant: { method: "POST", run: grant },
   login: { method: "GET", run: login },
   callback: { method: "GET", run: callback },
@@ -120,6 +126,13 @@ async function requireSupporter(req) {
   return { row, state: await stateOf(row) };
 }
 
+/** As above; 403 also when the support has ended. */
+async function requireActive(req) {
+  const supporter = await requireSupporter(req);
+  if (supporter.state.activeUntil === null) throw new HttpError(403);
+  return supporter;
+}
+
 const SWITCHES = { accent: "accent", badgeHidden: "badge_hidden", listed: "listed", onTwitch: "on_twitch" };
 
 /** Saves the look and the switches; only what is sent changes. Hiding works without active support too. */
@@ -144,8 +157,7 @@ async function look(req) {
 async function choose(req) {
   const { id } = readBody(req);
   if (!isStartPiece(id)) throw new HttpError(400);
-  const { row, state } = await requireSupporter(req);
-  if (state.activeUntil === null) throw new HttpError(403);
+  const { row, state } = await requireActive(req);
   if (state.owned.includes(id)) throw new HttpError(409, { error: "owned" });
   try {
     await db("sidekick_looks", "", {
@@ -157,6 +169,22 @@ async function choose(req) {
     if (error instanceof HttpError && error.status === 409) throw new HttpError(409, { error: "chosen" });
     throw error;
   }
+}
+
+/** "Still here": the app sends it every five minutes with a stream or chat open. It says nothing about what is watched. */
+async function beat(req) {
+  const { start = false } = readBody(req);
+  const { row, state } = await requireActive(req);
+  const minutesToday = await countTime(row, start === true);
+  const earned = state.minutesToday < BOX_MINUTES && minutesToday >= BOX_MINUTES;
+  return { minutesToday, boxes: state.boxes + Number(earned) };
+}
+
+/** The daily box: the server draws, so nobody can choose. */
+async function open(req) {
+  const { row, state } = await requireActive(req);
+  const piece = await openBox(row, state, randomInt);
+  return { piece, boxes: state.boxes - Number(piece !== null) };
 }
 
 async function link(req) {

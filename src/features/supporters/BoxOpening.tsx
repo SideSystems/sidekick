@@ -2,11 +2,9 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
-import { Volume2 } from "@/components/animate-ui/icons/volume-2";
-import { VolumeX } from "lucide-react";
 import { X } from "@/components/animate-ui/icons/x";
-import { CaseVolume } from "@/features/rewards/CaseControls";
-import { setSoundsMuted, soundsMuted } from "@/features/rewards/caseSounds";
+import { SoundControls } from "@/features/rewards/CaseControls";
+import { soundsMuted } from "@/features/rewards/caseSounds";
 import { useSession } from "@/features/auth/session";
 import { t } from "@/i18n";
 import { call } from "@/lib/ipc";
@@ -157,19 +155,7 @@ export function BoxOpening(props: {
       </BoxStage>
       <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-14" />
       <div className="absolute top-5 right-5 z-20 flex items-center gap-1">
-        <CaseVolume muted={muted} onUnmute={() => setMuted(false)} />
-        <button
-          type="button"
-          onClick={() => {
-            setSoundsMuted(!muted);
-            setMuted(!muted);
-          }}
-          aria-label={muted ? t("Unmute sounds") : t("Mute sounds")}
-          title={muted ? t("Sounds off") : t("Sounds on")}
-          className="rounded-lg p-2 text-mist transition-colors hover:bg-white/10 hover:text-paper"
-        >
-          {muted ? <VolumeX className="size-5" /> : <Volume2 animateOnHover animateOnTap className="size-5" />}
-        </button>
+        <SoundControls muted={muted} onMuted={setMuted} />
         <button
           type="button"
           aria-label={t("Close")}

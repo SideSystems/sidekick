@@ -11,10 +11,14 @@ import { CardPreview } from "@/features/supporters/CardPreview";
 import { PALETTES } from "@/features/supporters/looks";
 import { sample, wholeSet } from "@/features/supporters/samples";
 import { heartUrl } from "@/features/supporters/SupporterHeart";
+import { SoundControls } from "@/features/rewards/CaseControls";
+import { soundsMuted } from "@/features/rewards/caseSounds";
+import { useSettings } from "@/features/settings/settings";
 import { createTip } from "@/features/wizard/tipStore";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import mark from "../../../assets/logo-mark.svg";
+import { playShowSound, type ShowSound } from "./supporterSound";
 import { SCENES, stage, startShow, type Show } from "./supporterShow";
 
 const STORAGE_KEY = "supporters-welcome";
@@ -141,6 +145,9 @@ function SupportersShow() {
   const fanRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<Show | null>(null);
+  const soundRef = useRef<ShowSound | null>(null);
+  const [muted, setMuted] = useState(soundsMuted);
+  const volume = useSettings((s) => s.caseVolume);
   const height = useWindowHeight();
   const fanHeight = Math.min(660, Math.max(220, height * 0.42));
   const ended = scene === "cards";
@@ -153,14 +160,17 @@ function SupportersShow() {
       const box = fanRef.current!.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     });
+    soundRef.current = playShowSound();
     const timers = (["logo", "heart", "inhale", "cards"] as const).map((next) =>
       setTimeout(() => setScene((now) => (now === "cards" ? now : next)), SCENES[next]),
     );
     return () => {
       timers.forEach(clearTimeout);
       showRef.current?.stop();
+      soundRef.current?.dispose();
     };
   }, []);
+  useEffect(() => soundRef.current?.applyVolume(), [muted, volume]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -177,6 +187,7 @@ function SupportersShow() {
   const skip = () => {
     if (ended) return;
     showRef.current?.skip();
+    soundRef.current?.jump(SCENES.cards);
     setScene("cards");
   };
   /** Comes in once the cards are out, one part after another. */
@@ -203,6 +214,11 @@ function SupportersShow() {
       <canvas ref={canvasRef} aria-hidden className="pointer-events-none fixed inset-0 size-full" />
       {/* The title bar is covered; the window still moves by its top. */}
       <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-10 h-14" />
+      {!reducedMotion() && (
+        <div className="fixed top-3 right-4 z-20 flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
+          <SoundControls muted={muted} onMuted={setMuted} />
+        </div>
+      )}
 
       {(
         [

@@ -1,8 +1,9 @@
-# Sounds of the daily box
+# Sounds of the daily box and of the supporters' announcement
 
 The four tracks in `public/sounds/box` are mixed for SideKick from these recordings on freesound.org, all under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They follow the times in `boxShow.ts`: change those, and the
-tracks have to be mixed again.
+tracks have to be mixed again. `public/sounds/supporters.mp3` is mixed from the same ones, to `SCENES` in
+`src/features/updates/supporterShow.ts`.
 
 - [Bass Boom by LordHannes](https://freesound.org/s/268084/)
 - [Choir of Voices - Single Chord by bone666138](https://freesound.org/s/274121/)

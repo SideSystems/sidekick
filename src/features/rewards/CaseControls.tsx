@@ -1,4 +1,6 @@
 import { updateSettings, useSettings } from "@/features/settings/settings";
+import { VolumeX } from "lucide-react";
+import { Volume2 } from "@/components/animate-ui/icons/volume-2";
 import { setSoundsMuted } from "./caseSounds";
 import { t } from "@/i18n";
 
@@ -27,6 +29,27 @@ export function CaseVolume({ muted, onUnmute }: { muted: boolean; onUnmute(): vo
       />
       <span className="w-8 text-right tabular">{Math.round(volume * 100)}%</span>
     </label>
+  );
+}
+
+/** The volume and the mute button, for a show over the whole window. */
+export function SoundControls({ muted, onMuted }: { muted: boolean; onMuted(muted: boolean): void }) {
+  return (
+    <>
+      <CaseVolume muted={muted} onUnmute={() => onMuted(false)} />
+      <button
+        type="button"
+        onClick={() => {
+          setSoundsMuted(!muted);
+          onMuted(!muted);
+        }}
+        aria-label={muted ? t("Unmute sounds") : t("Mute sounds")}
+        title={muted ? t("Sounds off") : t("Sounds on")}
+        className="rounded-lg p-2 text-mist transition-colors hover:bg-white/10 hover:text-paper"
+      >
+        {muted ? <VolumeX className="size-5" /> : <Volume2 animateOnHover animateOnTap className="size-5" />}
+      </button>
+    </>
   );
 }
 

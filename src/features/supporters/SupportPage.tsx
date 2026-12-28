@@ -3,10 +3,13 @@ import { openSettings } from "@/app/ui";
 import { Button } from "@/components/Button";
 import { Panel } from "@/components/Panel";
 import { useSession } from "@/features/auth/session";
+import { DotHeading } from "@/features/home/DotHeading";
+import { useSideTheme } from "@/app/side/sideTheme";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { Chances } from "./BoxOpening";
 import { useMyBoxes } from "./boxTime";
+import { brandLines } from "./brandLine";
 import { CardPreview } from "./CardPreview";
 import { lookNameCss, PALETTES, type Look, type PaletteId, type Tier } from "./looks";
 import { openShop, ownPreview, supportCopy, useMySupport } from "./mySupport";
@@ -63,25 +66,35 @@ function Hero() {
   const shown = supports ? ownPreview(me) : sample(402, { palette, background: "echo" });
   // A frame reaches past the card, so it needs more room beside the words.
   const framed = shown.look.frame !== "none";
+  const side = useSideTheme();
   return (
     <Part
       className={cn(
         "grid min-h-[min(66vh,620px)] items-center gap-x-14 gap-y-14",
-        framed ? "@[1060px]/page:grid-cols-[minmax(0,1fr)_auto]" : "@[860px]/page:grid-cols-[minmax(0,1fr)_auto]",
+        framed || supports ? "@[1060px]/page:grid-cols-[minmax(0,1fr)_auto]" : "@[860px]/page:grid-cols-[minmax(0,1fr)_auto]",
       )}
     >
       <div>
-        <h1 className="font-display text-[clamp(2.75rem,6cqw,4.5rem)] leading-[1.02] font-bold tracking-[-0.045em] text-paper">
-          {supports ? (
-            t("You keep SideKick going.")
-          ) : (
-            <>
-              {t("Support SideKick.")}
-              <br />
-              {t("Be seen.")}
-            </>
-          )}
-        </h1>
+        {side ? (
+          <DotHeading
+            id={supports ? "supporter" : "support"}
+            lines={supports ? brandLines(t("You keep SideKick going.")) : [...brandLines(t("Support SideKick.")), [t("Be seen.")]]}
+            max="4.5rem"
+            className="leading-[1.12]"
+          />
+        ) : (
+          <h1 className="font-display text-[clamp(2.75rem,6cqw,4.5rem)] leading-[1.02] font-bold tracking-[-0.045em] text-paper">
+            {supports ? (
+              t("You keep SideKick going.")
+            ) : (
+              <>
+                {t("Support SideKick.")}
+                <br />
+                {t("Be seen.")}
+              </>
+            )}
+          </h1>
+        )}
         <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-mist">
           {supports
             ? me && [supportCopy(me).title, supportCopy(me).line].filter(Boolean).join(". ")

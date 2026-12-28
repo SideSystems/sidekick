@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import looks from "../../../server/api/_looks.json";
-import { DEFAULT_LOOK, knownLook, nameCss, PALETTES, tierFor } from "./looks";
+import { DEFAULT_LOOK, knownLook, LOOKS, nameCss, PALETTES, resolveNamePaint, tierFor } from "./looks";
 
 describe("tierFor", () => {
   it.each([
@@ -60,5 +60,46 @@ describe("knownLook", () => {
   it("knows the same colours as the server's list", () => {
     const listed = looks.filter((l) => l.slot === "palette").map((l) => l.id.slice("palette:".length));
     expect(listed.sort()).toEqual(Object.keys(PALETTES).sort());
+  });
+});
+
+describe("resolveNamePaint", () => {
+  const supporter = { past: false, look: { ...DEFAULT_LOOK, name: "solid" } };
+  const sevenTv = { backgroundImage: "url(paint)", backgroundSize: "cover", filter: undefined };
+  const mine = { color: PALETTES.sidekick.b };
+
+  it("prefers the SideKick look, unless the viewer prefers 7TV", () => {
+    expect(resolveNamePaint({ supporter, sevenTv, preferSevenTv: false })).toEqual(mine);
+    expect(resolveNamePaint({ supporter, sevenTv, preferSevenTv: true })).toMatchObject({
+      backgroundImage: "url(paint)",
+      color: "transparent",
+    });
+    expect(resolveNamePaint({ supporter, sevenTv: null, preferSevenTv: true })).toEqual(mine);
+  });
+
+  it("leaves the name alone without support, or after it ended", () => {
+    expect(resolveNamePaint({ supporter: null, sevenTv: null, preferSevenTv: false })).toBeNull();
+    expect(resolveNamePaint({ supporter: { ...supporter, past: true }, sevenTv: null, preferSevenTv: false })).toBeNull();
+    expect(resolveNamePaint({ supporter: { ...supporter, past: true }, sevenTv, preferSevenTv: false })).toMatchObject({
+      backgroundImage: "url(paint)",
+    });
+  });
+
+  it("gives null for a paint it does not know", () => {
+    const odd = { past: false, look: { ...DEFAULT_LOOK, name: "from-the-future" } };
+    expect(resolveNamePaint({ supporter: odd, sevenTv: null, preferSevenTv: false })).toBeNull();
+  });
+
+  it("paints every name style there is", () => {
+    for (const { id, slot } of LOOKS) {
+      if (slot !== "name") continue;
+      const look = { ...DEFAULT_LOOK, name: id.slice("name:".length) };
+      expect(resolveNamePaint({ supporter: { past: false, look }, sevenTv: null, preferSevenTv: false }), id).not.toBeNull();
+    }
+  });
+
+  it("wears a flag over the chosen style", () => {
+    const flagged = { past: false, look: { ...DEFAULT_LOOK, flag: "cz" } };
+    expect(resolveNamePaint({ supporter: flagged, sevenTv: null, preferSevenTv: false })?.backgroundImage).toContain("/flags/cz.svg");
   });
 });

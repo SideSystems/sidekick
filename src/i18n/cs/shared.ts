@@ -459,4 +459,5 @@ export const texts: Readonly<Record<string, string>> = {
   "Video coming from the streamer": "Video přicházející od streamera",
   App: "Aplikace",
   Pages: "Stránky",
+  "{count} days": "{count} den|{count} dny|{count} dní",
 };

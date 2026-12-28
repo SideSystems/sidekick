@@ -18,6 +18,7 @@ const PREVIEWS = [
   "LivePreview.tsx",
   "MetroWelcome.tsx",
   "SidePicker.tsx",
+  "SupporterCard.tsx",
   "TimelinePreview.tsx",
 ];
 

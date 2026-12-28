@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import list from "../../../server/api/_looks.json";
+import { PAINTS } from "./art";
 
 /** How far the supporter heart has grown: 0 hollow, 1 filled, 2 small wings, 3 large wings, 4 gold wings. */
 export type Tier = 0 | 1 | 2 | 3 | 4;
@@ -28,15 +29,16 @@ export function tierFor(totalDays: number): Tier {
   return TIER_DAYS.filter((days) => totalDays >= days).length as Tier;
 }
 
+/** Shows the background through the letters. */
+const CLIPPED: CSSProperties = { backgroundClip: "text", WebkitBackgroundClip: "text", color: "transparent" };
+
 /** The name's own text stays: only its colour changes, so copying and screen readers work as before. */
 export function nameCss(palette: PaletteId, style: NameStyle): CSSProperties {
   const { a, b } = PALETTES[palette];
   if (style === "solid") return { color: b };
   return {
     backgroundImage: style === "halves" ? `linear-gradient(90deg, ${a} 50%, ${b} 50%)` : `linear-gradient(90deg, ${a}, ${b})`,
-    backgroundClip: "text",
-    WebkitBackgroundClip: "text",
-    color: "transparent",
+    ...CLIPPED,
   };
 }
 
@@ -94,4 +96,59 @@ export function knownLook(raw: unknown): Look {
     showNumber: flag("showNumber"),
     sheen: flag("sheen"),
   };
+}
+
+const isNameStyle = (name: string): name is NameStyle => name === "solid" || name === "gradient" || name === "halves";
+
+/** The name in the person's look; null for a paint this version cannot draw. The glow blurs small names, so only a card asks for it. */
+export function lookNameCss(look: Look, glow = false): CSSProperties | null {
+  if (look.flag) {
+    // White under the flag, and a light veil over it, keep dark stripes readable.
+    return {
+      ...CLIPPED,
+      backgroundImage: `linear-gradient(#ffffff38, #ffffff38), url(/flags/${look.flag}.svg), linear-gradient(#fff, #fff)`,
+      backgroundSize: "auto, 100% 0.95em, auto",
+      backgroundPosition: "0 0, 0 62%, 0 0",
+      backgroundRepeat: "no-repeat",
+    };
+  }
+  if (look.name === "glow") {
+    const { a, b } = PALETTES[look.palette];
+    return { color: b, ...(glow && { textShadow: `0 0 7px ${a}99` }) };
+  }
+  if (isNameStyle(look.name)) return nameCss(look.palette, look.name);
+  const paint = PAINTS[look.name];
+  return paint ? { ...CLIPPED, ...paint } : null;
+}
+
+export interface SevenTvPaintCss {
+  backgroundImage: string;
+  backgroundSize?: string;
+  filter?: string;
+}
+
+/** What colours a name: the SideKick look, else the 7TV paint; the other way round for viewers who prefer 7TV. Null: the chat colour. */
+export function resolveNamePaint({
+  supporter,
+  sevenTv,
+  preferSevenTv,
+  css = lookNameCss,
+}: {
+  supporter: { past: boolean; look: Look } | null;
+  sevenTv: SevenTvPaintCss | null | undefined;
+  preferSevenTv: boolean;
+  /** A card draws the look with more effects than chat. */
+  css?: (look: Look) => CSSProperties | null;
+}): CSSProperties | null {
+  const own = supporter && !supporter.past ? css(supporter.look) : null;
+  const theirs = sevenTv
+    ? {
+        ...CLIPPED,
+        backgroundImage: sevenTv.backgroundImage,
+        backgroundSize: sevenTv.backgroundSize,
+        backgroundPosition: "center",
+        filter: sevenTv.filter,
+      }
+    : null;
+  return preferSevenTv ? (theirs ?? own) : (own ?? theirs);
 }

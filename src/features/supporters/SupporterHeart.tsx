@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
+import { t } from "@/i18n";
 import { PALETTES, type PaletteId, type Tier } from "./looks";
+import type { Supporter } from "./supporters";
 
 const PAST = "#7f8598";
 const WHITE = "#f5f5f7";
@@ -48,4 +50,21 @@ export function heartUrl(tier: Tier, palette: PaletteId, past: boolean): string 
 /** The supporter heart in the person's own colours. The wings stay white or gold, so the time supported always reads. */
 export function SupporterHeart(props: { tier: Tier; palette: PaletteId; past?: boolean; className?: string }): ReactElement {
   return <img src={heartUrl(props.tier, props.palette, props.past ?? false)} alt="" draggable={false} className={props.className} />;
+}
+
+/** The heart among the badges before a name in chat. */
+export function ChatHeart({ supporter: { tier, past, look } }: { supporter: Pick<Supporter, "tier" | "past" | "look"> }): ReactElement {
+  const title = past ? t("Supported SideKick") : t("Supports SideKick");
+  return (
+    <img
+      src={heartUrl(tier, look.palette, past)}
+      alt={title}
+      title={title}
+      width={16}
+      height={16}
+      draggable={false}
+      data-badge
+      className="mr-1 inline-block size-4 align-[-3px]"
+    />
+  );
 }

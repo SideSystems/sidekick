@@ -29,6 +29,7 @@ import { texts as shared } from "./cs/shared";
 import { texts as sidechat } from "./cs/sidechat";
 import { texts as sidepicker } from "./cs/sidepicker";
 import { texts as statusTexts } from "./cs/status";
+import { texts as supporters } from "./cs/supporters";
 import { texts as updates } from "./cs/updates";
 import { texts as windowTexts } from "./cs/window";
 import { texts as wizard } from "./cs/wizard";
@@ -70,6 +71,7 @@ export const csFiles = {
   sidechat,
   sidepicker,
   status: statusTexts,
+  supporters,
   updates,
   window: windowTexts,
   wizard,

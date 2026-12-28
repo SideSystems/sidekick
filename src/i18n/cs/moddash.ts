@@ -72,7 +72,6 @@ export const texts: Readonly<Record<string, string>> = {
   "You need a moderator or broadcaster role in this channel, and to be signed in to kick.com, to use the moderation tools here.":
     "K nástrojům moderace tady potřebuješ roli moderátora nebo streamera v tomto kanálu a přihlášení na kick.com.",
   "Your viewers will be sent to": "Tvoji diváci budou posláni na",
-  "{count} days": "{count} den|{count} dny|{count} dní",
   Someone: "Někdo",
   "followed the channel": "začal sledovat kanál",
   "resubscribed for {amount}": "obnovil předplatné na {amount}",

@@ -94,3 +94,24 @@ Example rows (you can also manage all badges directly inside SideKick under **Se
 insert into sidekick_badges (platform, user_id, username, role, label) values
   ('kick', '41234567', 'NightOwl', 'dev', null);
 ```
+
+## SideKick Supporters (`/api/supporters/<route>`)
+
+Who supports SideKick and what they wear. `list` is public and says nothing about payments. The other routes need the person's Kick
+access token; a Kick channel is not needed.
+
+| Route    | Method | What it does                                                                          |
+| -------- | ------ | ------------------------------------------------------------------------------------- |
+| `list`   | GET    | Everybody who supports or once did, without those who hide it. Cached for a minute.   |
+| `me`     | GET    | The person's support, looks, boxes and settings. Stores nothing.                      |
+| `look`   | POST   | Saves the look and the switches. Hiding works after the support ended too.            |
+| `choose` | POST   | The one free common or rare piece.                                                    |
+| `link`   | POST   | Connects a Twitch account; `{ twitchToken }` must be a token given to SideKick.       |
+| `unlink` | POST   | Forgets the Twitch account.                                                           |
+| `grant`  | POST   | Gives days by hand: `{ kickUserId, days, note }`. Only for ids in `PARTNER_ADMIN_IDS`. |
+
+Setup:
+
+1. Run `server/sql/supporters.sql` once in the Supabase SQL editor.
+2. In Vercel, set `TWITCH_CLIENT_ID` to the client id the app signs in to Twitch with. `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and
+   `PARTNER_ADMIN_IDS` are the same as for SideKick Partners.

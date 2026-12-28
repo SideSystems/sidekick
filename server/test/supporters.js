@@ -1,0 +1,251 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { callRoute, withFetch } from "../testing/fake.js";
+import { checkLook, publicRow, twitchUser } from "../api/_supporters.js";
+import handler from "../api/supporters/[route].js";
+
+const DAY = 86_400_000;
+const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+const LOOK = {
+  palette: "ocean",
+  name: "solid",
+  ornament: "ring",
+  frame: "none",
+  background: "gradient",
+  flag: null,
+  showDays: true,
+  showNumber: false,
+  sheen: true,
+};
+const row = (extra) => ({
+  id: 5,
+  kick_user_id: 42,
+  kick_name: "NightOwl",
+  twitch_user_id: null,
+  twitch_login: null,
+  on_twitch: false,
+  stripe_customer_id: "cus_secret",
+  sub_id: null,
+  sub_status: null,
+  sub_period_end: null,
+  sub_cancels: false,
+  number: 7,
+  look: LOOK,
+  accent: true,
+  badge_hidden: false,
+  listed: false,
+  sidekick_payments: [{ kind: "once", days: 365, paid_at: ago(100), payment_intent: "pi_secret", amount: 3000, currency: "usd" }],
+  sidekick_support_grants: [],
+  sidekick_looks: [],
+  sidekick_box_days: [],
+  ...extra,
+});
+
+/** The database holds `rows`; writes answer with the first row. */
+const world =
+  (rows, extra = () => undefined) =>
+  (request) => {
+    const own = extra(request);
+    if (own !== undefined) return own;
+    if (request.host === "api.kick.com") return { data: [{ user_id: 42, name: "NightOwl", profile_picture: "p" }] };
+    if (request.table === "sidekick_returns" && request.method === "GET") return [];
+    if (request.table === "sidekick_supporters") return rows;
+    return undefined;
+  };
+const call = (options, rows = [row()], extra) => withFetch(world(rows, extra), () => callRoute(handler, options));
+
+test("list shows looks and nothing about payments", async () => {
+  const { result } = await call({ route: "list", token: null });
+  assert.equal(result.status, 200);
+  assert.match(result.headers["cache-control"], /s-maxage=60/);
+  assert.deepEqual(result.body, [
+    {
+      kickUserId: 42,
+      twitchLogin: null,
+      tier: 1,
+      past: false,
+      look: LOOK,
+      accent: true,
+      since: ago(100).slice(0, 10),
+      number: null,
+      days: 100,
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result.body), /secret|amount|usd|NightOwl/);
+});
+
+test("list leaves out hidden people and those who never supported", async () => {
+  const { result } = await call({ route: "list" }, [row({ badge_hidden: true }), row({ sidekick_payments: [] })]);
+  assert.deepEqual(result.body, []);
+});
+
+test("list reads past the first thousand people", async () => {
+  const many = Array.from({ length: 1000 }, (_, i) => row({ kick_user_id: i + 1 }));
+  const { result } = await withFetch(
+    world([], (r) =>
+      r.table === "sidekick_supporters" ? (r.query.get("offset") === "0" ? many : [row({ kick_user_id: 5000 })]) : undefined,
+    ),
+    () => callRoute(handler, { route: "list" }),
+  );
+  assert.equal(result.body.length, 1001);
+});
+
+test("list is an error and not an empty list when the database is down", async () => {
+  const { result } = await call({ route: "list" }, [], () => new Response("", { status: 500 }));
+  assert.equal(result.status, 502);
+});
+
+test("a refunded payment takes the person off the list", async () => {
+  const { result } = await call({ route: "list" }, [row()], (r) =>
+    r.table === "sidekick_returns" ? [{ payment_intent: "pi_secret", returned_at: ago(1) }] : undefined,
+  );
+  assert.deepEqual(result.body, []);
+});
+
+test("a person whose support ended keeps a grey heart and no look", () => {
+  const state = { state: "ended", activeUntil: null, totalDays: 200, since: Date.now() - 300 * DAY };
+  const shown = publicRow(row(), state);
+  assert.equal(shown.past, true);
+  assert.equal(shown.look, null);
+  assert.equal(shown.accent, false);
+  assert.equal(shown.days, null);
+});
+
+test("Twitch is shown only when the person turned it on", () => {
+  const state = { state: "once", activeUntil: Date.now() + DAY, totalDays: 1, since: Date.now() - DAY };
+  assert.equal(publicRow(row({ twitch_login: "nightowl" }), state).twitchLogin, null);
+  assert.equal(publicRow(row({ twitch_login: "nightowl", on_twitch: true }), state).twitchLogin, "nightowl");
+});
+
+test("me tells a stranger that they do not support, and stores nothing", async () => {
+  const { result, seen } = await call({ route: "me" }, []);
+  assert.equal(result.body.state, "none");
+  assert.deepEqual(result.body.owned, []);
+  assert.ok(seen.every((r) => r.method === "GET"));
+});
+
+test("me lists owned looks, milestones, boxes and today's minutes", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const { result } = await call({ route: "me" }, [
+    row({
+      sidekick_looks: [{ look_id: "background:echo", source: "start" }],
+      sidekick_box_days: [
+        { day: "2026-01-01", minutes: 60, opened_at: null },
+        { day: "2026-01-02", minutes: 60, opened_at: ago(1) },
+        { day: "2026-01-03", minutes: 59, opened_at: null },
+        { day: today, minutes: 42, opened_at: null },
+      ],
+    }),
+  ]);
+  assert.equal(result.body.state, "once");
+  assert.deepEqual(result.body.owned, ["background:echo"]);
+  assert.equal(result.body.boxes, 1);
+  assert.equal(result.body.minutesToday, 42);
+  assert.equal(result.body.canChoose, false);
+  assert.doesNotMatch(JSON.stringify(result.body), /secret/);
+});
+
+test("me needs no Kick channel, and a bad token is refused", async () => {
+  const { seen } = await call({ route: "me" });
+  assert.deepEqual(
+    seen.filter((r) => r.host === "api.kick.com").map((r) => r.path),
+    ["/public/v1/users"],
+  );
+  const { result } = await call({ route: "me" }, [], (r) => (r.host === "api.kick.com" ? new Response("", { status: 401 }) : undefined));
+  assert.equal(result.status, 401);
+});
+
+test("me follows a changed Kick name", async () => {
+  const { seen } = await call({ route: "me" }, [row({ kick_name: "OldName" })]);
+  assert.deepEqual(seen.find((r) => r.method === "PATCH").body, { kick_name: "NightOwl" });
+});
+
+const validate = (answer, status = 200) =>
+  withFetch(
+    () => Response.json(answer, { status }),
+    () => twitchUser("t"),
+  );
+
+test("a Twitch token counts only when it was given to SideKick", async () => {
+  const good = { client_id: "sidekick-twitch", user_id: "9", login: "nightowl" };
+  assert.deepEqual((await validate(good)).result, { twitchUserId: "9", login: "nightowl" });
+  await assert.rejects(validate({ ...good, client_id: "someone-else" }), { status: 403 });
+  await assert.rejects(validate({}, 401), { status: 403 });
+});
+
+test("checkLook takes basic looks and owned ones", () => {
+  assert.deepEqual(checkLook(LOOK, []), LOOK);
+  assert.equal(checkLook({ ...LOOK, background: "echo" }, ["background:echo"]).background, "echo");
+  assert.throws(() => checkLook({ ...LOOK, background: "echo" }, []), { status: 403 });
+  assert.throws(() => checkLook({ ...LOOK, background: "nonsense" }, []), { status: 400 });
+  assert.throws(() => checkLook({ ...LOOK, background: "wings" }, ["ornament:wings"]), { status: 400 });
+  assert.throws(() => checkLook({ ...LOOK, sheen: "yes" }, []), { status: 400 });
+  assert.throws(() => checkLook({ ...LOOK, flag: "../x" }, []), { status: 400 });
+  assert.throws(() => checkLook(null, []), { status: 400 });
+  assert.equal(checkLook({ ...LOOK, flag: "cz", evil: 1 }, []).evil, undefined);
+});
+
+const post = (route, body, rows, extra) =>
+  call({ method: "POST", route, body }, rows, (r) => {
+    const own = extra?.(r);
+    if (own !== undefined) return own;
+    return r.method !== "GET" && r.host === "db.test" ? [row()] : undefined;
+  });
+const ended = () => row({ sidekick_payments: [{ kind: "once", days: 30, paid_at: ago(100) }] });
+
+test("look saves what an active supporter picked", async () => {
+  const { result, seen } = await post("look", { look: LOOK, accent: false });
+  assert.equal(result.status, 204);
+  assert.deepEqual(seen.at(-1).body, { look: LOOK, accent: false });
+  assert.equal(seen.at(-1).query.get("id"), "eq.5");
+});
+
+test("without support a look is refused, but hiding always works", async () => {
+  assert.equal((await post("look", { look: LOOK }, [ended()])).result.status, 403);
+  assert.equal((await post("look", { badgeHidden: true }, [ended()])).result.status, 204);
+  assert.equal((await post("look", { badgeHidden: true }, [])).result.status, 403);
+  assert.equal((await post("look", {})).result.status, 400);
+  assert.equal((await post("look", { listed: "yes" })).result.status, 400);
+});
+
+test("choose gives one common or rare look, once", async () => {
+  const { result, seen } = await post("choose", { id: "background:echo" });
+  assert.equal(result.status, 204);
+  assert.deepEqual(seen.at(-1).body, { supporter_id: 5, look_id: "background:echo", source: "start" });
+  for (const id of ["ornament:wings", "palette:ocean", "nope"]) assert.equal((await post("choose", { id })).result.status, 400, id);
+  assert.equal((await post("choose", { id: "background:echo" }, [ended()])).result.status, 403);
+  const taken = (r) => (r.table === "sidekick_looks" ? new Response("", { status: 409 }) : undefined);
+  assert.equal((await post("choose", { id: "background:echo" }, undefined, taken)).result.status, 409);
+});
+
+const twitch = (r) => (r.host === "id.twitch.tv" ? { client_id: "sidekick-twitch", user_id: "9", login: "nightowl" } : undefined);
+
+test("link adds the Twitch account, unless another supporter has it", async () => {
+  const { result, seen } = await post("link", { twitchToken: "t" }, undefined, twitch);
+  assert.deepEqual(result.body, { login: "nightowl" });
+  assert.deepEqual(seen.at(-1).body, { twitch_user_id: "9", twitch_login: "nightowl", on_twitch: true });
+  const taken = (r) => twitch(r) ?? (r.method === "PATCH" ? new Response("", { status: 409 }) : undefined);
+  const refused = await post("link", { twitchToken: "t" }, undefined, taken);
+  assert.equal(refused.result.status, 409);
+  assert.deepEqual(refused.result.body, { error: "twitch_taken" });
+});
+
+test("unlink forgets the Twitch account", async () => {
+  const { seen } = await post("unlink", {});
+  assert.deepEqual(seen.at(-1).body, { twitch_user_id: null, twitch_login: null, on_twitch: false });
+});
+
+test("only an admin gives days, and only a sane number of them", async () => {
+  const admin = (r) => (r.host === "api.kick.com" ? { data: [{ user_id: r.query.has("id") ? 77 : 1, name: "Tygrik" }] } : undefined);
+  const grant = (body, extra = admin) => post("grant", body, undefined, extra);
+  const { result, seen } = await grant({ kickUserId: 77, days: 30, note: "thanks" });
+  assert.equal(result.status, 204);
+  assert.deepEqual(seen.at(-1).body, { supporter_id: 5, days: 30, note: "thanks" });
+  for (const days of [0, 3651, 1.5, "30"]) assert.equal((await grant({ kickUserId: 77, days })).result.status, 400);
+  assert.equal((await grant({ kickUserId: 77, days: 30 }, () => undefined)).result.status, 403);
+});
+
+test("an unknown route is 404 and a wrong method 405", async () => {
+  assert.equal((await call({ route: "constructor" })).result.status, 404);
+  assert.equal((await call({ route: "look" })).result.status, 405);
+});

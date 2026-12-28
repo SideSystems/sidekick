@@ -322,7 +322,7 @@ async function checkout(req) {
   // An unticked box is no wish to leave the list: the switch in the app does that.
   if (listed && !row.listed) await updateSupporter(row.id, { listed: true });
   const customer = row.stripe_customer_id ?? (await newCustomer(row));
-  return { url: await openCheckout({ customer, supporterId: row.id, plan, lang, shopUrl: shopUrl(lang) }) };
+  return openCheckout({ customer, supporterId: row.id, plan, lang, shopUrl: shopUrl(lang) });
 }
 
 /** The key makes two clicks at once end with one customer. */

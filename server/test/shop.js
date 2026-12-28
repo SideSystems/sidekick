@@ -6,6 +6,7 @@ import { readToken, signToken } from "../api/_session.js";
 import handler from "../api/supporters/[route].js";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
+process.env.STRIPE_PUBLISHABLE_KEY = "pk_test_x";
 process.env.SESSION_SECRET = "x".repeat(40);
 process.env.KICK_CLIENT_ID = "kick-id";
 process.env.KICK_CLIENT_SECRET = "kick-secret";
@@ -32,7 +33,7 @@ async function shop(route, body, { rows = [row()], subs = [], open = [], token =
     if (r.path === "/v1/subscriptions") return { object: "list", data: subs };
     if (r.path === "/v1/checkout/sessions" && r.method === "GET") return { object: "list", data: open };
     if (r.path === "/v1/billing_portal/sessions") return { url: "https://billing.stripe.com/x" };
-    if (r.path.startsWith("/v1/checkout/sessions")) return { url: "https://checkout.stripe.com/x" };
+    if (r.path.startsWith("/v1/checkout/sessions")) return { client_secret: "cs_x_secret_y" };
     return undefined;
   };
   const { result, seen } = await withFetch(
@@ -67,7 +68,7 @@ test("a one-time payment page has the right price and belongs to the supporter",
   ]) {
     const { status, body: answer, sent } = await shop("checkout", { ...body, lang: "cs" });
     assert.equal(status, 200);
-    assert.deepEqual(answer, { url: "https://checkout.stripe.com/x" });
+    assert.deepEqual(answer, { clientSecret: "cs_x_secret_y", key: "pk_test_x" });
     const form = sent("/v1/checkout/sessions");
     assert.equal(form.get("mode"), "payment");
     // Without an invoice the payment is missing from the page where people get their receipts.
@@ -78,8 +79,11 @@ test("a one-time payment page has the right price and belongs to the supporter",
     assert.match(form.get("line_items[0][price_data][product_data][name]"), new RegExp(`\\b${days}\\b`));
     assert.equal(form.get("metadata[app]"), "sidekick");
     assert.equal(form.get("metadata[supporter_id]"), "5");
-    assert.equal(form.get("success_url"), `${SHOP}/support#paid`);
-    assert.equal(form.get("locale"), "cs");
+    assert.equal(form.get("ui_mode"), "elements");
+    // Other methods leave for their own page and come back the same way whether paid or not.
+    assert.equal(form.get("payment_method_types[0]"), "card");
+    assert.equal(form.has("payment_method_types[1]"), false);
+    assert.equal(form.get("return_url"), `${SHOP}/support#paid`);
   }
 });
 
@@ -93,7 +97,7 @@ test("a monthly support carries our mark on the subscription", async () => {
   assert.equal(form.get("line_items[0][price_data][recurring][interval]"), "month");
   assert.equal(form.get("subscription_data[metadata][app]"), "sidekick");
   assert.equal(form.get("subscription_data[metadata][supporter_id]"), "5");
-  assert.equal(form.get("cancel_url"), `${SHOP}/support-en#cancelled`);
+  assert.equal(form.get("return_url"), `${SHOP}/support-en#paid`);
 });
 
 test("nobody pays for two months at once", async () => {
@@ -104,6 +108,14 @@ test("nobody pays for two months at once", async () => {
   }
   assert.equal((await shop("checkout", { plan: "month" }, { subs: [{ status: "canceled" }] })).status, 200);
   assert.equal((await shop("checkout", { plan: "d30" }, { subs: [{ status: "active" }] })).status, 200);
+});
+
+test("without the public key nothing is made at Stripe", async () => {
+  delete process.env.STRIPE_PUBLISHABLE_KEY;
+  const { status, seen } = await shop("checkout", { plan: "d30" });
+  process.env.STRIPE_PUBLISHABLE_KEY = "pk_test_x";
+  assert.equal(status, 500);
+  assert.equal(seen.filter((r) => r.host === "api.stripe.com").length, 0);
 });
 
 test("a monthly payment page left open in another tab is closed", async () => {

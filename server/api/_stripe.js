@@ -1,4 +1,4 @@
-// Stripe for the supporter shop. The card is entered on Stripe's own page and never reaches this server.
+// Stripe for the supporter shop. The card is entered in Stripe's own fields inside the shop page and never reaches this server.
 
 import Stripe from "stripe";
 import { HttpError } from "./_partners.js";
@@ -28,17 +28,21 @@ export function planOf(plan, amount) {
   return days && { usd, days };
 }
 
-/** Opens a Stripe page for the plan and returns its address. */
+/** Starts a payment at Stripe; returns what the shop page needs to show the card fields. The key is Stripe's public one, made to be seen. */
 export async function openCheckout({ customer, supporterId, plan: { usd, days }, lang, shopUrl }) {
+  const key = process.env.STRIPE_PUBLISHABLE_KEY;
+  if (!key) throw new HttpError(500);
   const stripe = stripeClient();
   if (days === null) await refuseSecondMonth(stripe, customer);
   const metadata = { app: APP, supporter_id: String(supporterId) };
   const month = lang === "cs" ? "Podpora SideKicku, měsíčně" : "SideKick support, monthly";
   const once = lang === "cs" ? `Podpora SideKicku, dní: ${days}` : `SideKick support, ${days} days`;
   const session = await stripe.checkout.sessions.create({
+    ui_mode: "elements",
     mode: days === null ? "subscription" : "payment",
+    // Other methods leave for their own page and come back the same way whether paid or not.
+    payment_method_types: ["card"],
     customer,
-    locale: lang,
     metadata,
     line_items: [
       {
@@ -52,10 +56,9 @@ export async function openCheckout({ customer, supporterId, plan: { usd, days },
       },
     ],
     ...(days === null ? { subscription_data: { metadata } } : { invoice_creation: { enabled: true } }),
-    success_url: `${shopUrl}#paid`,
-    cancel_url: `${shopUrl}#cancelled`,
+    return_url: `${shopUrl}#paid`,
   });
-  return session.url;
+  return { clientSecret: session.client_secret, key };
 }
 
 /** Asks Stripe and not our database, which learns of a new payment a moment later. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ctrlvCode, gridPreview, imageUrlFor, kappalolId, shortLink, tenorSlug } from "./imageLinks";
+import { ctrlvCode, gridPreview, imageUrlFor, isCtrlvPicture, kappalolId, shortLink, tenorSlug } from "./imageLinks";
 
 describe("imageUrlFor", () => {
   it("embeds direct images from known hosts", () => {
@@ -110,5 +110,16 @@ describe("shortLink", () => {
     expect(shortLink("https://giphy.com/gifs/3o7TKSjRrfIPjeiVyM")).toBe("https://giphy.com/gifs/3o7TKSjRrfIPjeiVyM");
     expect(shortLink("https://example.com/a/very/long/path")).toBe("https://example.com/a/very/long/path");
     expect(shortLink("hello")).toBe("hello");
+  });
+});
+
+describe("isCtrlvPicture", () => {
+  it("knows share pages and pictures of ctrlv only", () => {
+    expect(isCtrlvPicture("https://ctrlv.cz/PL22")).toBe(true);
+    expect(isCtrlvPicture("https://ctrlv.sk/PL22")).toBe(true);
+    expect(isCtrlvPicture("https://ctrlv.cz/shots/2026/10/06/PL22.png")).toBe(true);
+    expect(isCtrlvPicture("https://ctrlv.cz/images/logo.png")).toBe(false);
+    expect(isCtrlvPicture("https://kappalol.com/PL22")).toBe(false);
+    expect(isCtrlvPicture("https://ctrlv.cz.evil.example/PL22")).toBe(false);
   });
 });

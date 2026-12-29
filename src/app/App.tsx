@@ -7,6 +7,7 @@ import { describeError, toKickError } from "@/kick/errors";
 import { bootSession, handleUnauthorized, useSession } from "@/features/auth/session";
 import { loadKickLoginAvailable, loadKickSession, markKickSessionExpired } from "@/features/auth/kickSession";
 import { loadLibrary } from "@/features/library/library";
+import { MoveToast } from "@/features/sidepicker/MoveToast";
 import { loadSidePicker } from "@/features/sidepicker/store";
 import { loadFavorites } from "@/features/library/favorites";
 import { loadSearchHistory } from "@/features/search/searchHistory";
@@ -237,6 +238,7 @@ export function App() {
         )}
       </Suspense>
       <TooltipLayer />
+      <MoveToast />
     </QueryClientProvider>
   );
 }

@@ -14,7 +14,7 @@ function parse(link: string): URL | null {
 }
 
 /**
- * How a link can be kept: as it is, or (Discord attachment images) by copying the picture to ctrlv first, because Discord's signed
+ * How a link can be kept: as it is, or (Discord attachment images) by copying the picture to the uploader first, because Discord's signed
  * links expire. Discord GIFs and unknown hosts can't be kept.
  */
 export function savableKind(link: string): SavableKind | null {

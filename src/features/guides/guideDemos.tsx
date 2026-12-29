@@ -305,7 +305,7 @@ export const PASTE_ACTS = [
 export type PasteAct = (typeof PASTE_ACTS)[number][0];
 export const PASTE_STEP: Record<PasteAct, number> = { rest: 0, copied: 0, keys: 1, upload: 1, link: 2, enter: 2, posted: 2, reset: 2 };
 
-/** A copied picture pasted into the chat box with Ctrl+V: it goes to ctrlv.cz and its link waits in the box for Enter. */
+/** A copied picture pasted into the chat box with Ctrl+V: it goes to kappalol.com and its link waits in the box for Enter. */
 export function PasteDemo({ act }: { act: PasteAct }) {
   const at = PASTE_ACTS.findIndex(([a]) => a === act);
   const copied = at >= 1 && at <= 2;
@@ -317,7 +317,7 @@ export function PasteDemo({ act }: { act: PasteAct }) {
       </span>
     ) : act === "link" || act === "enter" ? (
       <span className="motion-safe:animate-[fade-in_300ms_ease-out]">
-        <span className="text-signal">https://ctrlv.cz/Xb3k</span>
+        <span className="text-signal">https://kappalol.com/Xb3k</span>
       </span>
     ) : (
       <span className="text-fog">{t("Send a message")}</span>
@@ -400,7 +400,7 @@ export function SidePickerDemo({ act }: { act: PickerAct }) {
   const picked = act === "pick" || act === "posted";
   const composer =
     picked && act !== "posted" ? (
-      <span className="text-signal">https://ctrlv.cz/Gg7q</span>
+      <span className="text-signal">https://kappalol.com/Gg7q</span>
     ) : (
       <span className="text-fog">{t("Send a message")}</span>
     );

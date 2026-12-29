@@ -9,6 +9,13 @@ export interface UploadResult {
   deleteUrl: string | null;
 }
 
+/** The uploader wants no more files for a while. */
+export class UploadLimitError extends Error {
+  constructor(readonly retryAfterSecs: number | undefined) {
+    super(t("Too many uploads right now. Try again in a moment."));
+  }
+}
+
 const MAX_BYTES = 50 * 1024 * 1024;
 
 type Uploader = ReturnType<typeof uploader>;
@@ -25,23 +32,24 @@ function uploader() {
   };
 }
 
-/** Uploads the bytes and returns the share link. */
-async function upload(to: Uploader, bytes: Uint8Array, filename: string, mime: string): Promise<string> {
+/** Uploads the bytes and returns the share link. With an `id`, "upload-progress" events tell how far it is. */
+async function upload(to: Uploader, bytes: Uint8Array, filename: string, mime: string, id = ""): Promise<string> {
   if (bytes.byteLength === 0) throw new Error(t("File is empty."));
   if (bytes.byteLength > MAX_BYTES) throw new Error(t("File is too large (max 50 MB)."));
-  const meta = { ...to, filename, mime };
+  const meta = { ...to, filename, mime, id };
   try {
     const result = await invoke<UploadResult>("upload_media", bytes, {
       headers: { "x-upload-meta": encodeURIComponent(JSON.stringify(meta)) },
     });
     return result.link;
   } catch (error) {
-    throw toKickError(error);
+    const e = toKickError(error);
+    throw e.kind === "rate_limited" ? new UploadLimitError(e.retryAfterSecs) : e;
   }
 }
 
-/** Any picture the browser can decode, re-encoded: as PNG (what ctrlv.cz takes) or another type. Nothing but the picture is kept. */
-async function reencoded(image: Blob, type = "image/png"): Promise<Uint8Array> {
+/** Any picture the browser can decode, re-encoded. Nothing but the picture is kept. */
+async function reencoded(image: Blob, type: string): Promise<Uint8Array> {
   const bitmap = await createImageBitmap(image);
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = canvas.getContext("2d");
@@ -61,33 +69,29 @@ async function originalBytes(to: Uploader, file: Blob, mime: string): Promise<Ui
 
 /**
  * Uploads a pasted or dropped image/video file with the configured uploader.
- * Keeps original GIF/WebP/video bytes on kappalol.com and custom uploaders; converts to PNG for ctrlv.cz
- * and strips a JPEG's metadata for kappalol.com.
+ * Keeps the original bytes, but strips a JPEG's metadata for kappalol.com.
  */
-export async function uploadMediaFile(file: File | Blob, fallbackName = "upload"): Promise<string> {
+export async function uploadMediaFile(file: File, id?: string): Promise<string> {
   const to = uploader();
   const mime = file.type || "image/png";
-  const name = "name" in file && file.name ? file.name : fallbackName;
-  if (to.preset === "ctrlv") {
-    if (mime.startsWith("video/")) {
-      throw new Error(t("ctrlv.cz only supports images. Switch uploader to kappalol.com in Settings to upload videos."));
-    }
-    const png = mime === "image/png" ? new Uint8Array(await file.arrayBuffer()) : await reencoded(file);
-    return upload(to, png, "image.png", "image/png");
-  }
-  return upload(to, await originalBytes(to, file, mime), name, mime);
+  return upload(to, await originalBytes(to, file, mime), file.name || "upload", mime, id);
 }
 
 /** Copies a Discord attachment picture to the configured uploader (its own links expire) and returns the share link. */
 export async function reuploadDiscordImage(url: string): Promise<string> {
   const image = new Blob([await call<ArrayBuffer>("fetch_discord_image", { url })]);
   const to = uploader();
-  if (to.preset === "ctrlv") {
-    return upload(to, await reencoded(image), "discord.png", "image/png");
-  }
   const ext = /\.(png|jpe?g|webp|gif)(?:\?|$)/i.exec(url)?.[1]?.toLowerCase() ?? "png";
   const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`;
   return upload(to, await originalBytes(to, image, mime), `discord.${ext}`, mime);
+}
+
+/** Copies a ctrlv.cz picture to kappalol.com, whichever uploader is set, and returns the share link. */
+export async function copyCtrlvPicture(link: string): Promise<string> {
+  const image = await call<ArrayBuffer>("fetch_ctrlv_image", { path: new URL(link).pathname });
+  const [ext, mime] = new Uint8Array(image)[0] === 0xff ? ["jpg", "image/jpeg"] : ["png", "image/png"];
+  const to: Uploader = { ...uploader(), preset: "kappalol" };
+  return upload(to, await originalBytes(to, new Blob([image]), mime), `picture.${ext}`, mime);
 }
 
 /** FNV-1a over the bytes: tells a picture that is still in the clipboard from a new one. */
@@ -102,8 +106,8 @@ let lastClipboard: { key: string; link: string } | null = null;
 /** Uploads a picture from the clipboard; the same picture again (opening the dialog twice) gives its first link. */
 export async function uploadClipboardImage(image: Blob): Promise<string> {
   const to = uploader();
-  const mime = to.preset === "ctrlv" ? "image/png" : image.type || "image/png";
-  const bytes = to.preset === "ctrlv" ? await reencoded(image) : await originalBytes(to, image, mime);
+  const mime = image.type || "image/png";
+  const bytes = await originalBytes(to, image, mime);
   const key = JSON.stringify([to, fingerprint(bytes)]);
   if (lastClipboard?.key === key) return lastClipboard.link;
   const link = await upload(to, bytes, "clipboard", mime);

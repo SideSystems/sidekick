@@ -18,8 +18,28 @@ export const texts: Readonly<Record<string, string>> = {
   "Name (optional)": "Jméno (nepovinné)",
   "This link can't be saved: only images and GIFs from known sites work, and Discord GIFs expire.":
     "Tenhle odkaz nejde uložit: fungují jen obrázky a GIFy ze známých stránek a Discord GIFy vyprší.",
+  "Uploading to {host}…": "Nahrávám na {host}…",
+  "Almost done, waiting for the link…": "Skoro hotovo, čekám na odkaz…",
+  "Stop uploading": "Zastavit nahrávání",
+  "Only pictures and videos go here": "Sem jdou jen obrázky a videa",
+  "Drop to upload": "Pusť to a nahraju to",
+  "Drag it here to the chat": "Přetáhni to sem do chatu",
+  "It is uploaded to {host} and the link goes into your message. Nothing is sent until you press Enter.":
+    "Nahraje se to na {host} a odkaz se vloží do zprávy. Dokud nestiskneš Enter, nic se neodešle.",
   "File is empty.": "Soubor je prázdný.",
   "File is too large (max 50 MB).": "Soubor je příliš velký (max 50 MB).",
-  "ctrlv.cz only supports images. Switch uploader to kappalol.com in Settings to upload videos.":
-    "ctrlv.cz podporuje jen obrázky. Pro nahrávání videí přepni v Nastavení uploader na kappalol.com.",
+  "{count} pictures are on ctrlv.cz, which often fails to load.":
+    "{count} obrázek je na ctrlv.cz, který se často nenačte.|{count} obrázky jsou na ctrlv.cz, který se často nenačte.|{count} obrázků je na ctrlv.cz, který se často nenačte.",
+  "Move to kappalol.com": "Přesunout na kappalol.com",
+  "Moving to kappalol.com": "Přesouvám na kappalol.com",
+  "You can close SidePicker, it goes on.": "SidePicker můžeš zavřít, poběží to dál.",
+  "Short break, goes on in {seconds} s. You can close SidePicker.": "Krátká pauza, pokračuju za {seconds} s. SidePicker můžeš zavřít.",
+  "Pictures moved": "Obrázky přesunuty",
+  "Not everything was moved": "Nepřesunulo se všechno",
+  "{count} pictures are now on kappalol.com.":
+    "{count} obrázek je teď na kappalol.com.|{count} obrázky jsou teď na kappalol.com.|{count} obrázků je teď na kappalol.com.",
+  "{count} stayed on ctrlv.cz.": "{count} zůstal na ctrlv.cz.|{count} zůstaly na ctrlv.cz.|{count} zůstalo na ctrlv.cz.",
+  "Too many uploads right now. Try again in a moment.": "Teď je moc nahrávání najednou. Zkus to za chvíli.",
+  "{count} pictures could not be moved and stay on ctrlv.cz.":
+    "{count} obrázek se nepovedlo přesunout, zůstává na ctrlv.cz.|{count} obrázky se nepovedlo přesunout, zůstávají na ctrlv.cz.|{count} obrázků se nepovedlo přesunout, zůstávají na ctrlv.cz.",
 };

@@ -9,9 +9,11 @@ import { ImageLightbox, imageSourceFor, useMediaSource } from "@/features/chat/C
 import { KEY_BASE, KEY_NEUTRAL, KEY_ON, KEY_PRIMARY } from "@/components/buttonStyles";
 import { cn } from "@/lib/cn";
 import { gridPreview } from "@/lib/imageLinks";
-import { t } from "@/i18n";
+import { useNow } from "@/components/useNow";
+import { t, tn } from "@/i18n";
 import { addPicture, removePicture, renamePicture, searchPictures, toggleFavorite, useSidePicker, type SavedPicture } from "./store";
 import { defaultName, savableKind } from "./savable";
+import { moveCtrlvPictures, onCtrlv, useCtrlvMove } from "./moveCtrlv";
 import { tileRatio } from "./tileRatio";
 import { reuploadDiscordImage, uploadClipboardImage } from "./upload";
 import { countPicture } from "@/features/wrapped/activity";
@@ -164,6 +166,7 @@ export function SidePicker({ onPick, onClose }: { onPick(url: string): void; onC
               </button>
             </div>
             {adding && !online && <AddRow onDone={() => setAdding(false)} />}
+            {!online && <CtrlvMoveBar />}
             <div className="min-h-0 flex-1 overflow-y-auto pb-1">
               {online ? (
                 <GifGrid query={deferredQuery} onPick={pick} />
@@ -322,6 +325,75 @@ function GridImage({ url, onRatio, onFailed }: { url: string; onRatio?(width: nu
   );
 }
 
+/** Offers to move the pictures saved on ctrlv.cz to kappalol.com, then shows how far it is; gone once none is left there. */
+function CtrlvMoveBar() {
+  const left = useSidePicker((s) => onCtrlv(s.pictures).length);
+  const { running, done, total, failed } = useCtrlvMove();
+  if (running) {
+    return (
+      <div className="mx-2.5 mb-2 flex flex-col gap-1.5 rounded-lg bg-raised px-3 py-2.5 ring-1 ring-white/[0.04]">
+        <div className="flex items-baseline justify-between gap-2 text-2xs">
+          <span className="font-semibold text-paper">{t("Moving to kappalol.com")}</span>
+          <span className="text-fog tabular">
+            {done} / {total}
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label={t("Moving to kappalol.com")}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          className="h-1.5 overflow-hidden rounded-full bg-white/10"
+        >
+          <div
+            className="h-full origin-left rounded-full bg-signal transition-transform duration-500 ease-out-quick"
+            style={{ transform: `scaleX(${done / total})` }}
+          />
+        </div>
+        <MoveHint />
+      </div>
+    );
+  }
+  if (left === 0) return null;
+  return (
+    <div className="mx-2.5 mb-2 flex items-center gap-2.5 rounded-lg bg-raised px-3 py-2 ring-1 ring-white/[0.04]">
+      <p role="status" className="min-w-0 flex-1 text-2xs leading-snug text-fog">
+        {failed
+          ? tn(
+              left,
+              "{count} picture could not be moved and stays on ctrlv.cz.",
+              "{count} pictures could not be moved and stay on ctrlv.cz.",
+            )
+          : tn(
+              left,
+              "{count} picture is on ctrlv.cz, which often fails to load.",
+              "{count} pictures are on ctrlv.cz, which often fails to load.",
+            )}
+      </p>
+      <button
+        type="button"
+        onClick={() => void moveCtrlvPictures()}
+        className={cn("h-8 shrink-0 rounded-lg px-2.5 text-xs font-bold", KEY_BASE, KEY_PRIMARY)}
+      >
+        {failed ? t("Try again") : t("Move to kappalol.com")}
+      </button>
+    </div>
+  );
+}
+
+function MoveHint() {
+  const resumeAt = useCtrlvMove((s) => s.resumeAt);
+  const now = useNow();
+  return (
+    <p className="text-2xs leading-snug text-fog tabular">
+      {resumeAt === null
+        ? t("You can close SidePicker, it goes on.")
+        : t("Short break, goes on in {seconds} s. You can close SidePicker.", { seconds: Math.max(1, Math.ceil((resumeAt - now) / 1000)) })}
+    </p>
+  );
+}
+
 /** What the typed link shows, before it is added. */
 function AddPreview({ link }: { link: string }) {
   const source = imageSourceFor(link);
@@ -353,7 +425,7 @@ function AddPreview({ link }: { link: string }) {
   );
 }
 
-/** Saves a picture by its link without sending it to chat. A Discord attachment image is copied to ctrlv first, like when sending. */
+/** Saves a picture by its link without sending it to chat. A Discord attachment image is uploaded first, like when sending. */
 function AddRow({ onDone }: { onDone(): void }) {
   const [link, setLink] = useState("");
   const [name, setName] = useState("");
@@ -373,7 +445,7 @@ function AddRow({ onDone }: { onDone(): void }) {
     }
   };
 
-  // A picture already in the clipboard goes to ctrlv as soon as the dialog opens. Reading the clipboard can be refused or empty: then nothing happens.
+  // A picture already in the clipboard is uploaded as soon as the dialog opens. Reading the clipboard can be refused or empty: then nothing happens.
   useEffect(() => {
     let cancelled = false;
     void (async () => {

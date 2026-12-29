@@ -15,6 +15,12 @@ use crate::AppState;
 const CTRLV_BASE: &str = "https://ctrlv.cz/";
 const MAX_PAGE_BYTES: usize = 512 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(8);
+/// ctrlv.cz can hold requests for many seconds and then answer them together, but some it never answers: wait long, then ask again.
+const CTRLV_TRIES: usize = 3;
+const CTRLV_ANSWER_TIMEOUT: Duration = Duration::from_secs(20);
+/// For the whole answer, picture included.
+const CTRLV_TIMEOUT: Duration = Duration::from_secs(45);
+const MAX_CTRLV_BYTES: usize = 20 * 1024 * 1024;
 
 fn is_ctrlv_code(code: &str) -> bool {
     (2..=16).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric())
@@ -33,12 +39,46 @@ fn preview_src(html: &str) -> Option<String> {
         let src_start = tag.find("src=\"")? + "src=\"".len();
         let src_len = tag[src_start..].find('"')?;
         let src = &tag[src_start..src_start + src_len];
-        let ok = src.starts_with("/shots/")
-            && !src.contains("..")
-            && src.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '-' | '_'));
-        return ok.then(|| src.to_string());
+        return is_shot_path(src).then(|| src.to_string());
     }
     None
+}
+
+fn is_shot_path(path: &str) -> bool {
+    path.starts_with("/shots/") && !path.contains("..") && path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '-' | '_'))
+}
+
+async fn get_ctrlv(http: &reqwest::Client, url: &str) -> AppResult<reqwest::Response> {
+    let mut last = AppError::Network { message: "ctrlv.cz did not answer".into() };
+    for _ in 0..CTRLV_TRIES {
+        match tokio::time::timeout(CTRLV_ANSWER_TIMEOUT, http.get(url).timeout(CTRLV_TIMEOUT).send()).await {
+            Ok(Ok(response)) if response.status().is_server_error() => {
+                last = AppError::Http { status: response.status().as_u16(), detail: None };
+            }
+            Ok(Ok(response)) => return Ok(response),
+            Ok(Err(error)) => last = error.into(),
+            Err(_) => {}
+        }
+    }
+    Err(last)
+}
+
+/// The `/shots/…` path of the picture on a ctrlv share page, or `None` when the page has no image.
+async fn ctrlv_shot(http: &reqwest::Client, code: &str) -> AppResult<Option<String>> {
+    let response = get_ctrlv(http, &format!("{CTRLV_BASE}{code}")).await?;
+    let status = response.status();
+    // Refused for now, which says nothing about the picture: "no image" would be remembered.
+    if matches!(status.as_u16(), 403 | 429) {
+        return Err(AppError::Http { status: status.as_u16(), detail: None });
+    }
+    if !status.is_success() {
+        return Ok(None);
+    }
+    let bytes = response.bytes().await?;
+    if bytes.len() > MAX_PAGE_BYTES {
+        return Ok(None);
+    }
+    Ok(preview_src(&String::from_utf8_lossy(&bytes)))
 }
 
 /// `https://ctrlv.cz/shots/…` for a ctrlv share code, or `None` when the page has no image.
@@ -47,16 +87,43 @@ pub async fn resolve_ctrlv(state: State<'_, AppState>, code: String) -> AppResul
     if !is_ctrlv_code(&code) {
         return Err(AppError::invalid_request("not a ctrlv code"));
     }
-    let response = state.http.get(format!("{CTRLV_BASE}{code}")).timeout(TIMEOUT).send().await?;
-    if !response.status().is_success() {
-        return Ok(None);
+    Ok(ctrlv_shot(&state.http, &code).await?.map(|path| format!("https://ctrlv.cz{path}")))
+}
+
+/// The bytes of a ctrlv picture, for moving it to another host. `path` is that of its link: a share code (`/PL22`) or the picture (`/shots/…`).
+#[tauri::command]
+pub async fn fetch_ctrlv_image(state: State<'_, AppState>, path: String) -> AppResult<tauri::ipc::Response> {
+    let code = path.trim_matches('/');
+    let shot = if is_shot_path(&path) {
+        path
+    } else if is_ctrlv_code(code) {
+        ctrlv_shot(&state.http, code).await?.ok_or_else(|| AppError::InvalidResponse { message: "ctrlv has no such picture".into() })?
+    } else {
+        return Err(AppError::invalid_request("not a ctrlv picture"));
+    };
+    let response = get_ctrlv(&state.http, &format!("https://ctrlv.cz{shot}")).await?;
+    image_bytes(response, MAX_CTRLV_BYTES).await
+}
+
+/// The body of an answer that must be a picture of at most `max` bytes.
+async fn image_bytes(response: reqwest::Response, max: usize) -> AppResult<tauri::ipc::Response> {
+    let status = response.status();
+    if !status.is_success() {
+        return Err(AppError::Http { status: status.as_u16(), detail: None });
+    }
+    let is_image = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("image/"));
+    if !is_image {
+        return Err(AppError::InvalidResponse { message: "not an image".into() });
     }
     let bytes = response.bytes().await?;
-    if bytes.len() > MAX_PAGE_BYTES {
-        return Ok(None);
+    if bytes.len() > max {
+        return Err(AppError::InvalidResponse { message: "image is too large".into() });
     }
-    let html = String::from_utf8_lossy(&bytes);
-    Ok(preview_src(&html).map(|path| format!("https://ctrlv.cz{path}")))
+    Ok(tauri::ipc::Response::new(bytes.to_vec()))
 }
 
 /// Tenor slugs look like `hello-hi-wave-gif-27184381`: dash-separated word characters ending in the numeric id.
@@ -374,54 +441,6 @@ pub async fn gif_search(state: State<'_, AppState>, query: String, pos: Option<S
     Ok(GifPage { gifs, next })
 }
 
-/// ctrlv's lifetime slider position for "a year", the longest free one.
-const KEEP_FOR_A_YEAR: &str = "6";
-const MAX_UPLOAD_BASE64: usize = 14 * 1024 * 1024;
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// Uploads a pasted PNG (base64) the way ctrlv.cz's own page does and returns its share link (`https://ctrlv.cz/<code>`).
-/// The site answers `{"state":1,"link":"<code>",…}`; no key or account is involved.
-#[tauri::command]
-pub async fn upload_image(state: State<'_, AppState>, data: String) -> AppResult<String> {
-    if data.is_empty() || data.len() > MAX_UPLOAD_BASE64 {
-        return Err(AppError::invalid_request("image is empty or too large"));
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .map_err(|_| AppError::invalid_request("image is not valid base64"))?;
-    let response = state
-        .http
-        .post("https://ctrlv.cz/upload.php")
-        .header("Content-Type", "application/lukyer-binary-paster-data")
-        .header("X-Requested-With", "XMLHttpRequest")
-        .header("Referer", CTRLV_BASE)
-        .body(bytes)
-        .timeout(UPLOAD_TIMEOUT)
-        .send()
-        .await?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AppError::Http { status: status.as_u16(), detail: None });
-    }
-    let body: serde_json::Value = response.json().await?;
-    let code = body["link"]
-        .as_str()
-        .filter(|code| body["state"] == 1 && is_ctrlv_code(code))
-        .ok_or_else(|| AppError::InvalidResponse { message: "ctrlv gave no link".into() })?;
-    // The site's own page does the same right after an upload: its slider (1 = delete … 6 = a year, 7 = forever, Premium only) is this request.
-    // Best effort: when it fails the picture still has the site's default lifetime and the link works.
-    if let Some(token) = body["token"].as_str() {
-        let _ = state
-            .http
-            .get(format!("{CTRLV_BASE}edit.php"))
-            .query(&[("imgId", code), ("action", "liveliness"), ("token", token), ("deleteType", KEEP_FOR_A_YEAR)])
-            .timeout(TIMEOUT)
-            .send()
-            .await;
-    }
-    Ok(format!("{CTRLV_BASE}{code}"))
-}
-
 const MAX_CARD_BYTES: usize = 8 * 1024 * 1024;
 
 /// Whether a link is one of Kick's collectible card pictures (https://ext.cdn.kick.com/chat/emotes/cards/… or …/chat/badges/cards/…).
@@ -443,27 +462,10 @@ pub async fn fetch_card_image(state: State<'_, AppState>, url: String) -> AppRes
     if !is_card_url(&url) {
         return Err(AppError::invalid_request("not a card picture"));
     }
-    let response = state.http.get(url).timeout(TIMEOUT).send().await?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AppError::Http { status: status.as_u16(), detail: None });
-    }
-    let is_image = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("image/"));
-    if !is_image {
-        return Err(AppError::InvalidResponse { message: "not an image".into() });
-    }
-    let bytes = response.bytes().await?;
-    if bytes.len() > MAX_CARD_BYTES {
-        return Err(AppError::InvalidResponse { message: "image is too large".into() });
-    }
-    Ok(tauri::ipc::Response::new(bytes.to_vec()))
+    image_bytes(state.http.get(url).timeout(TIMEOUT).send().await?, MAX_CARD_BYTES).await
 }
 
-/// Whether a link is a Discord attachment picture (not a GIF): its signed link expires, so SidePicker copies the picture to ctrlv.
+/// Whether a link is a Discord attachment picture (not a GIF): its signed link expires, so SidePicker copies the picture to the uploader.
 fn is_discord_image_url(url: &reqwest::Url) -> bool {
     let path = url.path().to_ascii_lowercase();
     url.scheme() == "https"
@@ -481,24 +483,7 @@ pub async fn fetch_discord_image(state: State<'_, AppState>, url: String) -> App
     if !is_discord_image_url(&url) {
         return Err(AppError::invalid_request("not a Discord picture"));
     }
-    let response = state.http.get(url).timeout(TIMEOUT).send().await?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AppError::Http { status: status.as_u16(), detail: None });
-    }
-    let is_image = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("image/"));
-    if !is_image {
-        return Err(AppError::InvalidResponse { message: "not an image".into() });
-    }
-    let bytes = response.bytes().await?;
-    if bytes.len() > MAX_CARD_BYTES {
-        return Err(AppError::InvalidResponse { message: "image is too large".into() });
-    }
-    Ok(tauri::ipc::Response::new(bytes.to_vec()))
+    image_bytes(state.http.get(url).timeout(TIMEOUT).send().await?, MAX_CARD_BYTES).await
 }
 
 #[cfg(test)]
@@ -516,6 +501,14 @@ mod tests {
         assert_eq!(preview_src(r#"<img src="https://evil.example/x.png" id="preview">"#), None);
         assert_eq!(preview_src(r#"<img src="/shots/../secret" id="preview">"#), None);
         assert_eq!(preview_src(r#"<img src="/images/a.png">"#), None);
+    }
+
+    #[test]
+    fn only_shots_are_ctrlv_pictures() {
+        assert!(is_shot_path("/shots/2026/10/06/PL22.png"));
+        assert!(!is_shot_path("/shots/../secret"));
+        assert!(!is_shot_path("/images/a.png"));
+        assert!(!is_shot_path("/shots/a.png?x=@evil.example"));
     }
 
     #[test]

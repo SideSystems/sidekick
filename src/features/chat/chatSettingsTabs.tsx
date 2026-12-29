@@ -398,13 +398,10 @@ function UploaderSettings() {
         hint={
           preset === "kappalol"
             ? t("kappalol.com uploads photos, animated GIFs and videos (up to 50 MB) when you paste or drop them into chat.")
-            : preset === "ctrlv"
-              ? t("ctrlv.cz uploads screenshots and static images as PNG.")
-              : t("Multipart HTTPS endpoint (ShareX / Chatterino style) for pasted or dropped images and videos.")
+            : t("Multipart HTTPS endpoint (ShareX / Chatterino style) for pasted or dropped images and videos.")
         }
         options={[
           { value: "kappalol", label: "kappalol.com" },
-          { value: "ctrlv", label: "ctrlv.cz" },
           { value: "custom", label: t("Custom") },
         ]}
       />

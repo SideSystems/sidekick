@@ -120,7 +120,7 @@ export function ChatPanel({
   return (
     <EmoteCatalogContext.Provider value={catalog}>
       <SubscriberBadgesContext.Provider value={subscriberBadges}>
-        <section aria-label={t("Chat")} className={cn("flex h-full min-h-0 flex-col", !plain && "bg-panel")}>
+        <section data-chat-drop aria-label={t("Chat")} className={cn("flex h-full min-h-0 flex-col", !plain && "bg-panel")}>
           <header
             data-chat-head
             data-tauri-drag-region={theater || undefined}

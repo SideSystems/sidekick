@@ -34,7 +34,7 @@ interface EmoteEditorProps {
   ghosts?(text: string): CommandGhosts | null;
   onKeyDown(event: KeyboardEvent<HTMLDivElement>): void;
   onBlur(): void;
-  /** An image was pasted; without this handler it is ignored like any non-text clipboard. */
+  /** An image or a video was pasted; without this handler it is ignored like any non-text clipboard. */
   onPasteImage?(file: File): void;
 }
 
@@ -289,14 +289,7 @@ export const EmoteEditor = forwardRef<EmoteEditorHandle, EmoteEditorProps>(funct
         }}
         onBlur={props.onBlur}
         onPaste={onPaste}
-        onDragOver={(e) => {
-          if (props.onPasteImage && [...e.dataTransfer.types].includes("Files")) e.preventDefault();
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          const media = [...e.dataTransfer.files].find((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
-          if (media && props.onPasteImage) props.onPasteImage(media);
-        }}
+        onDrop={(e) => e.preventDefault()}
         onCompositionStart={() => {
           composing.current = true;
         }}

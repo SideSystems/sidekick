@@ -380,7 +380,7 @@ function SaveChatImage({ link, kind }: { link: string; kind: SavableKind }) {
     if (done || state === "busy") return;
     setState("busy");
     try {
-      // A Discord link expires, so the copy on ctrlv is what gets kept.
+      // A Discord link expires, so the uploaded copy is what gets kept.
       addPicture(kind === "discord-image" ? await reuploadDiscordImage(link) : link, defaultName(link));
       setState("done");
     } catch {

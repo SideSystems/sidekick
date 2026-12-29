@@ -46,6 +46,10 @@ export function addPicture(url: string, name: string): void {
 export const renamePicture = (id: string, name: string): void =>
   update((ps) => ps.map((p) => (p.id === id ? { ...p, name: name.trim() } : p)));
 
+/** Points a picture at a new link, unless its link changed since it was `from`. */
+export const setPictureUrl = (id: string, from: string, url: string): void =>
+  update((ps) => ps.map((p) => (p.id === id && p.url === from ? { ...p, url } : p)));
+
 export const toggleFavorite = (id: string): void => update((ps) => ps.map((p) => (p.id === id ? { ...p, favorite: !p.favorite } : p)));
 
 export const removePicture = (id: string): void => update((ps) => ps.filter((p) => p.id !== id));

@@ -129,6 +129,17 @@ export function ctrlvCode(link: string): string | null {
   }
 }
 
+/** Whether a link is a ctrlv picture: a share page or the picture itself (https://ctrlv.cz/shots/…). */
+export function isCtrlvPicture(link: string): boolean {
+  if (ctrlvCode(link)) return true;
+  try {
+    const url = new URL(link);
+    return url.protocol === "https:" && CTRLV_HOSTS.has(url.hostname.toLowerCase()) && url.pathname.startsWith("/shots/");
+  } catch {
+    return false;
+  }
+}
+
 const KAPPALOL_RESERVED = new Set(["uploaders", "api", "delete", "login", "register", "terms", "privacy", "about", "faq"]);
 
 /** The share id of a kappalol.com link (https://kappalol.com/abc123 → "abc123"); resolved natively to image or video. */

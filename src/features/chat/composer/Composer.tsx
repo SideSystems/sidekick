@@ -17,7 +17,7 @@ import { useKickSession } from "@/features/auth/kickSession";
 import { useSession } from "@/features/auth/session";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { EmotePicker } from "@/features/emotes/EmotePicker";
-import { reuploadDiscordImage, uploadMediaFile } from "@/features/sidepicker/upload";
+import { reuploadDiscordImage } from "@/features/sidepicker/upload";
 import { addPicture } from "@/features/sidepicker/store";
 import { SidePicker } from "@/features/sidepicker/SidePicker";
 import { shortenLinks, stillInMessage, type PendingSave } from "@/features/sidepicker/pendingSave";
@@ -53,6 +53,9 @@ import { copyDiscordPictures, hasDiscordPicture, type CopiedMessage } from "./di
 import { useCategoryPicker } from "./useCategoryPicker";
 import { ReplyBar } from "./ReplyBar";
 import { ComposerError } from "./ComposerError";
+import { MediaDropZone } from "./MediaDropZone";
+import { UploadCards } from "./UploadCards";
+import { uploadIntoMessage, useMediaUploads } from "./mediaUploads";
 import { postMessage } from "./postMessage";
 import { Suggestions, CommandUsage, CommandHelp, BotSuggestions } from "./suggestionLists";
 import { RateIndicator, Cooldown } from "./sendState";
@@ -92,6 +95,7 @@ export function Composer({
 }) {
   const catalog = useCatalog();
   const editorRef = useRef<EmoteEditorHandle>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(savedDraft.current);
   useEffect(() => {
     if (savedDraft.current) editorRef.current?.setValue(savedDraft.current, savedDraft.current.length);
@@ -187,9 +191,11 @@ export function Composer({
   const tooLong = !chatMessageFits(content);
   const coolingDown = cooldownUntil > 0;
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
-  /** A Discord picture is being copied to ctrlv before its message goes out. */
+  /** A Discord picture is being uploaded before its message goes out. */
   const [saving, setSaving] = useState(false);
-  const canSend = content.length > 0 && !tooLong && !coolingDown && !blocked && broadcasterUserId !== null && !saving;
+  // A picture is up in a moment, so the message waits for its link. A video takes long: chatting goes on meanwhile.
+  const uploading = useMediaUploads((s) => s.uploads.some((u) => !u.video && u.error === null));
+  const canSend = content.length > 0 && !tooLong && !coolingDown && !blocked && broadcasterUserId !== null && !saving && !uploading;
 
   const sources: CompletionSources = { emotes: catalog.usable, chatters, canModerate: moderation.can, bots: bots.commands };
   const completeCommand = (text: string, caret: number) => commandCompletionAt(text, caret, tabbedRef.current, sources);
@@ -413,7 +419,7 @@ export function Composer({
     await sending;
   };
 
-  // A pasted image goes to Imgur and its link lands in the box, so nothing leaves for chat until the user presses Enter.
+  // A pasted or dropped file goes to the uploader and its link lands in the box, so nothing leaves for chat until the user presses Enter.
   const insertLink = (link: string) => {
     const editor = editorRef.current;
     const current = editor?.getText() ?? "";
@@ -423,17 +429,12 @@ export function Composer({
     applyText(next.text, next.caret);
   };
 
-  const pasteImage = async (file: File) => {
-    setError(null);
-    setSaving(true);
-    try {
-      insertLink(await uploadMediaFile(file));
-    } catch (e) {
-      setError(e instanceof Error && !("kind" in e) ? e.message : describeError(toKickError(e)));
-    } finally {
-      setSaving(false);
-    }
-  };
+  const uploadMedia = (file: File) =>
+    void uploadIntoMessage(file, (link) => {
+      if (!editorRef.current) return false;
+      insertLink(link);
+      return true;
+    });
 
   // Text from outside the composer: "Mention" on a user card, copypasta chips.
   const busRequest = useComposerBus((s) => s.request);
@@ -535,7 +536,8 @@ export function Composer({
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="relative">
+    <form ref={formRef} onSubmit={(event) => void submit(event)} className="relative">
+      {!lock && <MediaDropZone anchor={formRef} onFiles={(files) => files.forEach(uploadMedia)} />}
       {pickerOpen && (
         <EmotePicker
           onPick={insertEmote}
@@ -547,6 +549,7 @@ export function Composer({
       )}
       {sidePickerOpen && <SidePicker onPick={insertLink} onClose={() => setSidePickerOpen(false)} />}
       <ComposerImagePreview draft={draft} onSaveChange={setPendingSave} />
+      <UploadCards />
       {!lock && quickBar && <QuickBar onEmote={insertEmote} />}
 
       {completion && !pickerOpen && (completion.target.kind === "emote" || completion.target.kind === "user") && (
@@ -603,7 +606,7 @@ export function Composer({
           onChange={onEditorChange}
           onKeyDown={onKeyDown}
           onBlur={() => setCompletion(null)}
-          onPasteImage={(file) => void pasteImage(file)}
+          onPasteImage={uploadMedia}
         />
         {!lock && <RateIndicator sentAt={sentAt} limit={rateLimit} />}
         <button

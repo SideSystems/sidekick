@@ -3,7 +3,7 @@
 import LOOKS from "./_looks.json" with { type: "json" };
 import { HttpError, requireOwnToken } from "./_partners.js";
 import { countBeat, drawPiece } from "./_box.js";
-import { deleteMedia, storeMedia } from "./_media.js";
+import { deleteMedia, isMediaId, storeMedia } from "./_media.js";
 import { supabaseFetch } from "./_supabase.js";
 import { DAY_MS, supportState } from "./_support.js";
 
@@ -182,7 +182,9 @@ export function publicRow(row, state) {
   const ownBackground = !past && row.look.background === "own" ? (newest(row, "approved")?.id ?? null) : null;
   // One that waits or was taken down gives way to the basic background.
   const plain = row.look.background === "own" && !ownBackground;
-  const look = past ? null : plain ? { ...row.look, background: "gradient" } : row.look;
+  const look = past ? null : plain ? { ...row.look, background: "gradient" } : { ...row.look };
+  // The crop of a file that still waits names it, and nobody else may know it.
+  if (look?.crop && look.crop.id !== ownBackground) delete look.crop;
   return {
     kickUserId: row.kick_user_id,
     twitchLogin: row.on_twitch ? row.twitch_login : null,
@@ -209,7 +211,9 @@ async function rowsWithState(filter = "") {
 
 /** Everybody who supports or once did, except those who hide it. */
 export async function publicList() {
-  return (await rowsWithState()).filter(({ state }) => state.state !== "none").map(({ row, state }) => publicRow(row, state));
+  // After the support only the heart is left, so somebody who turned it off is left out.
+  const seen = ({ row, state }) => state.state !== "none" && (state.activeUntil !== null || row.look.heart !== false);
+  return (await rowsWithState()).filter(seen).map(({ row, state }) => publicRow(row, state));
 }
 
 const THANKS = 60;
@@ -230,6 +234,15 @@ export async function thanksList() {
   return { total: listed.length, people };
 }
 
+/** Which part of the person's own background shows; it belongs to one file. Its admin has seen all of that file, so it may change freely. */
+function checkCrop(raw) {
+  if (raw === null) return null;
+  const { id, x, y, zoom } = Object(raw);
+  const within = (value, from, to) => typeof value === "number" && value >= from && value <= to;
+  if (!isMediaId(id) || !within(x, 0, 1) || !within(y, 0, 1) || !within(zoom, 1, 3)) throw new HttpError(400);
+  return { id, x, y, zoom };
+}
+
 /** A clean look of known pieces that are free or in `owned`. Throws 400 for nonsense and 403 for a piece the person does not have. */
 export function checkLook(raw, owned) {
   if (typeof raw !== "object" || raw === null) throw new HttpError(400);
@@ -243,6 +256,13 @@ export function checkLook(raw, owned) {
     look[slot] = raw[slot];
   }
   look.flag = flag;
+  // Apps up to 0.9.21 send neither these nor the crop.
+  for (const key of ["heart", "nameColor"]) {
+    if (raw[key] === undefined) continue;
+    if (typeof raw[key] !== "boolean") throw new HttpError(400);
+    look[key] = raw[key];
+  }
+  if (raw.crop !== undefined) look.crop = checkCrop(raw.crop);
   for (const key of ["showDays", "showNumber", "sheen"]) {
     if (typeof raw[key] !== "boolean") throw new HttpError(400);
     look[key] = raw[key];

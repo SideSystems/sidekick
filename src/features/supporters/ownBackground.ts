@@ -29,10 +29,18 @@ export function kindOf(bytes: Uint8Array): Kind | null {
   return null;
 }
 
-/** Where a picture of this size goes to fill the whole card: x, y, width, height. */
-export function cover(width: number, height: number): [number, number, number, number] {
-  const scale = Math.max(WIDTH / width, HEIGHT / height);
-  return [(WIDTH - width * scale) / 2, (HEIGHT - height * scale) / 2, width * scale, height * scale];
+/** H.264 at the level the app records takes no more than 1280 × 720 points. */
+const MAX_AREA = 1280 * 720;
+const MAX_SIDE = 1920;
+
+/** The size a picture is kept at: whole, because its owner moves and enlarges it on the card later, and with some points to spare for that. */
+export function keptSize(width: number, height: number): [number, number] {
+  const cover = Math.max(WIDTH / width, HEIGHT / height);
+  const wanted = Math.min(cover * 1.5, Math.max(cover, 1));
+  const scale = Math.min(wanted, Math.sqrt(MAX_AREA / (width * height)), MAX_SIDE / Math.max(width, height));
+  // Video needs even sides.
+  const even = (side: number) => Math.max(2, Math.floor((side * scale) / 2 + 1e-6) * 2);
+  return [even(width), even(height)];
 }
 
 export type BackgroundProblem = "too_large" | "wrong_type" | "broken" | "too_heavy";
@@ -46,28 +54,31 @@ export class BackgroundError extends Error {
 const FORMATS = ["video/mp4;codecs=avc1.42E01F", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
 const recordable = () => (typeof MediaRecorder === "undefined" ? undefined : FORMATS.find((type) => MediaRecorder.isTypeSupported(type)));
 
-type Paint = (source: CanvasImageSource, width: number, height: number) => void;
+type Paint = (source: CanvasImageSource) => void;
 /** Paints one run of the loop in real time. */
-type Play = (paint: Paint, onTime: (ms: number) => void) => Promise<void>;
+interface Play {
+  width: number;
+  height: number;
+  run(paint: Paint, onTime: (ms: number) => void): Promise<void>;
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function makeCanvas(): { canvas: HTMLCanvasElement; paint: Paint } {
+function makeCanvas(width: number, height: number): { canvas: HTMLCanvasElement; paint: Paint } {
   const canvas = document.createElement("canvas");
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  [canvas.width, canvas.height] = keptSize(width, height);
   const context = canvas.getContext("2d")!;
-  const paint: Paint = (source, width, height) => {
+  const paint: Paint = (source) => {
     // Under a see-through picture.
     context.fillStyle = "#121514";
-    context.fillRect(0, 0, WIDTH, HEIGHT);
-    context.drawImage(source, ...cover(width, height));
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
   };
   return { canvas, paint };
 }
 
 async function record(play: Play, type: string, bitrate: number, onProgress: (done: number) => void): Promise<Blob> {
-  const { canvas, paint } = makeCanvas();
+  const { canvas, paint } = makeCanvas(play.width, play.height);
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: bitrate });
   const chunks: Blob[] = [];
   recorder.ondataavailable = ({ data }) => chunks.push(data);
@@ -77,9 +88,9 @@ async function record(play: Play, type: string, bitrate: number, onProgress: (do
   });
   let started = false;
   try {
-    await play(
-      (...frame) => {
-        paint(...frame);
+    await play.run(
+      (frame) => {
+        paint(frame);
         // Not before the first picture, or the loop would begin with an empty one.
         if (!started) recorder.start();
         started = true;
@@ -96,11 +107,14 @@ async function record(play: Play, type: string, bitrate: number, onProgress: (do
 
 /** One picture. JPEG, because WebKit cannot write WebP. */
 async function still(source: CanvasImageSource, width: number, height: number): Promise<Blob> {
-  const { canvas, paint } = makeCanvas();
-  paint(source, width, height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-  if (!blob) throw new BackgroundError("broken");
-  return blob;
+  const { canvas, paint } = makeCanvas(width, height);
+  paint(source);
+  for (const quality of [0.9, 0.6]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob) throw new BackgroundError("broken");
+    if (blob.size <= MAX_OUTPUT) return blob;
+  }
+  throw new BackgroundError("too_large");
 }
 
 async function loop(play: Play, type: string, onProgress: (done: number) => void): Promise<Blob> {
@@ -122,13 +136,16 @@ async function animation(data: ArrayBuffer, type: string): Promise<{ play: Play;
     decoder.close();
     return null;
   }
-  const play: Play = async (paint, onTime) => {
+  const { image: first } = await decoder.decode({ frameIndex: 0 });
+  const { displayWidth: width, displayHeight: height } = first;
+  first.close();
+  const run: Play["run"] = async (paint, onTime) => {
     const start = performance.now();
     let at = 0;
     for (let i = 0; at < MAX_MS && (i % frames !== 0 || at < MIN_MS); i++) {
       const { image } = await decoder.decode({ frameIndex: i % frames });
       await wait(start + at - performance.now());
-      paint(image, image.displayWidth, image.displayHeight);
+      paint(image);
       // Browsers show a frame without a time for a tenth of a second.
       at += image.duration ? image.duration / 1000 : 100;
       image.close();
@@ -136,7 +153,7 @@ async function animation(data: ArrayBuffer, type: string): Promise<{ play: Play;
     }
     await wait(start + Math.min(at, MAX_MS) - performance.now());
   };
-  return { play, close: () => decoder.close() };
+  return { play: { width, height, run }, close: () => decoder.close() };
 }
 
 async function fromVideo(file: Blob, onProgress: (done: number) => void): Promise<Blob> {
@@ -154,18 +171,18 @@ async function fromVideo(file: Blob, onProgress: (done: number) => void): Promis
     await ready();
     const type = recordable();
     if (!type) return await still(video, video.videoWidth, video.videoHeight);
-    const play: Play = async (paint, onTime) => {
+    const run: Play["run"] = async (paint, onTime) => {
       video.currentTime = 0;
       await video.play();
       while (!video.ended && video.currentTime * 1000 < MAX_MS) {
         if (video.error) throw new BackgroundError("broken");
-        paint(video, video.videoWidth, video.videoHeight);
+        paint(video);
         onTime(video.currentTime * 1000);
         await wait(30);
       }
       video.pause();
     };
-    return await loop(play, type, onProgress);
+    return await loop({ width: video.videoWidth, height: video.videoHeight, run }, type, onProgress);
   } finally {
     video.removeAttribute("src");
     URL.revokeObjectURL(url);

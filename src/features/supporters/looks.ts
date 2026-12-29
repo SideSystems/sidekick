@@ -60,10 +60,44 @@ export interface LookPiece {
 export const LOOKS = list as readonly LookPiece[];
 const KNOWN = new Set(LOOKS.map((look) => look.id));
 
+/** Which part of the person's own background shows. `x` and `y` go from 0 (its left or top edge) to 1; at `zoom` 1 it just fills the card. */
+export interface Crop {
+  /** The file it belongs to: another one starts in the middle. */
+  id: string;
+  x: number;
+  y: number;
+  zoom: number;
+}
+/** The server refuses more. */
+export const MAX_ZOOM = 3;
+
+function knownCrop(raw: unknown): Crop | null {
+  const { id, x, y, zoom } = (raw ?? {}) as Partial<Record<keyof Crop, unknown>>;
+  const within = (value: unknown, from: number, to: number): value is number => typeof value === "number" && value >= from && value <= to;
+  return typeof id === "string" && within(x, 0, 1) && within(y, 0, 1) && within(zoom, 1, MAX_ZOOM) ? { id, x, y, zoom } : null;
+}
+
+export const cropOf = (look: Look, id: string): Crop => (look.crop?.id === id ? look.crop : { id, x: 0.5, y: 0.5, zoom: 1 });
+
+/** The crop after the picture was dragged by `dx` and `dy` points in a box of this size. It stops at the picture's edges. */
+export function moved(crop: Crop, picture: [number, number], box: [number, number], dx: number, dy: number): Crop {
+  const scale = Math.max(box[0] / picture[0], box[1] / picture[1]) * crop.zoom;
+  const along = (at: number, by: number, axis: 0 | 1) => {
+    const spare = picture[axis] * scale - box[axis];
+    return spare < 0.5 ? at : Math.min(1, Math.max(0, at - by / spare));
+  };
+  return { ...crop, x: along(crop.x, dx, 0), y: along(crop.y, dy, 1) };
+}
+
 /** What a supporter wears. */
 export interface Look extends Record<LookSlot, string> {
   palette: PaletteId;
   flag: string | null;
+  /** Off: no heart by the name and no badge on the channel; the colour and the card stay. */
+  heart: boolean;
+  /** Off: the name keeps its 7TV paint or chat colour, and the heart and the card stay. */
+  nameColor: boolean;
+  crop: Crop | null;
   showDays: boolean;
   showNumber: boolean;
   sheen: boolean;
@@ -76,6 +110,9 @@ export const DEFAULT_LOOK: Look = {
   frame: "none",
   background: "gradient",
   flag: null,
+  heart: true,
+  nameColor: true,
+  crop: null,
   showDays: true,
   showNumber: false,
   sheen: true,
@@ -85,7 +122,8 @@ export const DEFAULT_LOOK: Look = {
 export function knownLook(raw: unknown): Look {
   const from = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<Record<keyof Look, unknown>>;
   const piece = (slot: LookSlot) => (KNOWN.has(`${slot}:${String(from[slot])}`) ? String(from[slot]) : DEFAULT_LOOK[slot]);
-  const flag = (key: "showDays" | "showNumber" | "sheen") => (typeof from[key] === "boolean" ? from[key] : DEFAULT_LOOK[key]);
+  const flag = (key: "heart" | "nameColor" | "showDays" | "showNumber" | "sheen") =>
+    typeof from[key] === "boolean" ? from[key] : DEFAULT_LOOK[key];
   return {
     palette: piece("palette") as PaletteId,
     name: piece("name"),
@@ -93,6 +131,9 @@ export function knownLook(raw: unknown): Look {
     frame: piece("frame"),
     background: piece("background"),
     flag: typeof from.flag === "string" && /^[a-z]{2}$/.test(from.flag) ? from.flag : null,
+    heart: flag("heart"),
+    nameColor: flag("nameColor"),
+    crop: knownCrop(from.crop),
     showDays: flag("showDays"),
     showNumber: flag("showNumber"),
     sheen: flag("sheen"),
@@ -101,8 +142,9 @@ export function knownLook(raw: unknown): Look {
 
 const isNameStyle = (name: string): name is NameStyle => name === "solid" || name === "gradient" || name === "halves";
 
-/** The name in the person's look; null for a paint this version cannot draw. The glow blurs small names, so only a card asks for it. */
+/** The name in the person's look; null when they turned its colour off, and for a paint this version cannot draw. The glow blurs small names, so only a card asks for it. */
 export function lookNameCss(look: Look, glow = false): CSSProperties | null {
+  if (!look.nameColor) return null;
   if (look.flag) {
     // White under the flag, and a light veil over it, keep dark stripes readable.
     return {
@@ -156,5 +198,5 @@ export function resolveNamePaint({
 
 /** The look with one piece put on. */
 export function wear(look: Look, piece: LookPiece): Look {
-  return { ...look, [piece.slot]: piece.id.slice(piece.slot.length + 1), ...(piece.slot === "name" && { flag: null }) };
+  return { ...look, [piece.slot]: piece.id.slice(piece.slot.length + 1), ...(piece.slot === "name" && { flag: null, nameColor: true }) };
 }

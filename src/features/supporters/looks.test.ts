@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import looks from "../../../server/api/_looks.json";
-import { DEFAULT_LOOK, knownLook, LOOKS, nameCss, PALETTES, resolveNamePaint, tierFor } from "./looks";
+import { cropOf, DEFAULT_LOOK, knownLook, LOOKS, moved, nameCss, PALETTES, resolveNamePaint, tierFor } from "./looks";
 
 describe("tierFor", () => {
   it.each([
@@ -52,6 +52,11 @@ describe("knownLook", () => {
     expect(knownLook(raw)).toEqual(DEFAULT_LOOK);
   });
 
+  it("keeps the heart and the colour of the name apart", () => {
+    expect(knownLook({ heart: false })).toEqual({ ...DEFAULT_LOOK, heart: false });
+    expect(knownLook({ nameColor: false })).toEqual({ ...DEFAULT_LOOK, nameColor: false });
+  });
+
   it("takes only two-letter flags", () => {
     expect(knownLook({ flag: "cz" }).flag).toBe("cz");
     expect(knownLook({ flag: "../x" }).flag).toBeNull();
@@ -60,6 +65,23 @@ describe("knownLook", () => {
   it("knows the same colours as the server's list", () => {
     const listed = looks.filter((l) => l.slot === "palette").map((l) => l.id.slice("palette:".length));
     expect(listed.sort()).toEqual(Object.keys(PALETTES).sort());
+  });
+});
+
+describe("the crop of one's own background", () => {
+  const crop = { id: "a.mp4", x: 0.5, y: 0.5, zoom: 2 };
+
+  it("belongs to one file and to sane numbers", () => {
+    expect(cropOf(knownLook({ crop }), "a.mp4")).toEqual(crop);
+    expect(cropOf(knownLook({ crop }), "b.mp4")).toEqual({ id: "b.mp4", x: 0.5, y: 0.5, zoom: 1 });
+    for (const odd of [{ ...crop, x: 2 }, { ...crop, zoom: 0 }, { ...crop, y: "0" }, 7]) expect(knownLook({ crop: odd }).crop).toBeNull();
+  });
+
+  it("follows the pointer and stops at the picture's edges", () => {
+    // Twice the box: one box of it is spare, so a quarter of the box moves it by a quarter.
+    expect(moved(crop, [100, 100], [200, 200], 50, -50)).toEqual({ ...crop, x: 0.25, y: 0.75 });
+    expect(moved(crop, [100, 100], [200, 200], 999, -999)).toEqual({ ...crop, x: 0, y: 1 });
+    expect(moved({ ...crop, zoom: 1 }, [100, 100], [200, 200], 50, 50)).toEqual({ ...crop, zoom: 1 });
   });
 });
 
@@ -83,6 +105,12 @@ describe("resolveNamePaint", () => {
     expect(resolveNamePaint({ supporter: { ...supporter, past: true }, sevenTv, preferSevenTv: false })).toMatchObject({
       backgroundImage: "url(paint)",
     });
+  });
+
+  it("leaves the name to 7TV or the chat colour when the person turned its colour off", () => {
+    const plain = { past: false, look: knownLook({ flag: "cz", nameColor: false }) };
+    expect(resolveNamePaint({ supporter: plain, sevenTv, preferSevenTv: false })).toMatchObject({ backgroundImage: "url(paint)" });
+    expect(resolveNamePaint({ supporter: plain, sevenTv: null, preferSevenTv: false })).toBeNull();
   });
 
   it("gives null for a paint it does not know", () => {

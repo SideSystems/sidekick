@@ -42,14 +42,19 @@ export function setChannelInfo(open: boolean): void {
   useUi.setState({ channelInfo: open });
 }
 
-/** The settings dialog: the open tab's id, or `null` while closed. */
-export const useSettingsDialog = create<{ tab: string | null }>(() => ({ tab: null }));
+/** The settings dialog: the open tab's id, or `null` while closed. `look`: Support shows the editor of the supporter's look. */
+export const useSettingsDialog = create<{ tab: string | null; look: boolean }>(() => ({ tab: null, look: false }));
 
 export function openSettings(tab = "general"): void {
   logInfo(`settings: opened ${tab}`);
-  useSettingsDialog.setState({ tab });
+  useSettingsDialog.setState({ tab, look: false });
+}
+
+export function openLookEditor(): void {
+  openSettings("support");
+  useSettingsDialog.setState({ look: true });
 }
 
 export function closeSettings(): void {
-  useSettingsDialog.setState({ tab: null });
+  useSettingsDialog.setState({ tab: null, look: false });
 }

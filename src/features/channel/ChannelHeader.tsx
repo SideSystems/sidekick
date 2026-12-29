@@ -14,6 +14,7 @@ import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { LivePill, Uptime } from "@/components/LiveSignal";
 import { PartnerBadge } from "@/features/partners/PartnerBadge";
 import { useIsPartner } from "@/features/partners/partners";
+import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
 import type { Channel } from "@/kick/types";
 import { follow, unfollow, useLibrary } from "@/features/library/library";
@@ -89,6 +90,7 @@ export function ChannelHeader({
                 <PartnerBadge size="inline" />
               </Link>
             )}
+            <SupporterBadge platform="kick" id={channel.userId} login={null} />
             {live ? (
               <span className="inline-flex items-center gap-2.5">
                 <LivePill />

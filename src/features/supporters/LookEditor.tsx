@@ -1,14 +1,26 @@
-import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
+import { Folder, Lock } from "lucide-react";
 import { ArrowLeft } from "@/components/animate-ui/icons/arrow-left";
 import { Button } from "@/components/Button";
 import { SwitchRow } from "@/features/settings/controls";
 import { getLanguage, t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { ART, FLAGS, LOOPS } from "./art";
+import { BackgroundCrop } from "./BackgroundCrop";
 import { CardPreview } from "./CardPreview";
-import { DEFAULT_LOOK, lookNameCss, LOOKS, PALETTES, type Look, type LookPiece, type LookSlot, type PaletteId, type Rarity } from "./looks";
+import {
+  cropOf,
+  DEFAULT_LOOK,
+  lookNameCss,
+  LOOKS,
+  PALETTES,
+  type Look,
+  type LookPiece,
+  type LookSlot,
+  type PaletteId,
+  type Rarity,
+} from "./looks";
 import { chooseStart, saveSupport, supportError, type MySupport } from "./mySupport";
 import { backgroundError, removeBackground, uploadBackground } from "./ownBackground";
 import { SimpleBackground, SimpleOrnament } from "./simpleArt";
@@ -61,6 +73,7 @@ export function LookEditor(props: {
   const saved = startLook(me);
   const [look, setLook] = useState(saved);
   const [tab, setTab] = useState<LookSlot | "card">("palette");
+  const [flags, setFlags] = useState(false);
   const active = me.activeUntil !== null;
   const missing = missingPieces(look, me.owned);
   const dirty = JSON.stringify(look) !== JSON.stringify(saved);
@@ -98,7 +111,10 @@ export function LookEditor(props: {
                 type="button"
                 role="tab"
                 aria-selected={tab === id}
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  setTab(id);
+                  setFlags(false);
+                }}
                 className={cn(
                   "rounded-lg px-2 py-1 text-xs font-medium transition-colors",
                   tab === id ? "bg-hover text-paper" : "text-fog hover:text-paper",
@@ -112,18 +128,32 @@ export function LookEditor(props: {
             <Extras look={look} onChange={change} />
           ) : (
             <>
-              {tab === "name" && <FlagPicker value={look.flag} onChange={(flag) => change({ flag })} />}
               {tab === "background" && (active || me.background) && (
-                <OwnUpload me={me} active={active} onWear={(background) => change({ background })} onRefresh={refresh} />
+                <OwnUpload me={me} active={active} onWear={(background) => change({ background })} onRefresh={refresh}>
+                  {active && look.background === "own" && me.background?.id && (
+                    <BackgroundCrop crop={cropOf(look, me.background.id)} onChange={(crop) => change({ crop })} />
+                  )}
+                </OwnUpload>
               )}
-              <Pieces
-                slot={tab}
-                look={look}
-                name={name}
-                owned={me.owned}
-                own={me.background?.id ?? null}
-                onPick={(piece) => change({ [tab]: piece, ...(tab === "name" && { flag: null }) })}
-              />
+              {tab === "name" && flags ? (
+                <Flags
+                  value={look.nameColor ? look.flag : null}
+                  name={name}
+                  look={look}
+                  onPick={(flag) => change({ flag, nameColor: true })}
+                  onBack={() => setFlags(false)}
+                />
+              ) : (
+                <Pieces
+                  slot={tab}
+                  look={look}
+                  name={name}
+                  owned={me.owned}
+                  own={me.background?.id ?? null}
+                  onPick={(piece) => change({ [tab]: piece, ...(tab === "name" && { flag: null, nameColor: true }) })}
+                  onFlags={() => setFlags(true)}
+                />
+              )}
             </>
           )}
         </div>
@@ -134,7 +164,9 @@ export function LookEditor(props: {
             <CardPreview supporter={supporter} name={name} avatarUrl={avatarUrl} scale={0.6} />
           </div>
           <div className="relative z-20 mt-8 rounded-lg bg-ink px-3 py-2 text-[0.8125rem]">
-            <SupporterHeart tier={supporter.tier} palette={look.palette} className="mr-1 inline-block size-4 align-[-3px]" />
+            {look.heart && (
+              <SupporterHeart tier={supporter.tier} palette={look.palette} className="mr-1 inline-block size-4 align-[-3px]" />
+            )}
             <span className="font-semibold" style={nameCss ?? undefined}>
               {name}
             </span>
@@ -235,6 +267,15 @@ function Finish(props: {
   );
 }
 
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2";
+const tile = (on: boolean) =>
+  cn(
+    "flex w-full flex-col gap-1.5 rounded-xl p-1.5 text-left ring-1 transition-shadow",
+    on ? "bg-hover ring-paper" : "bg-ink/40 ring-white/[0.06] hover:ring-seam-strong",
+  );
+/** What peeks out of the folder of flags. */
+const FOLDER = ["cz", "sk", "jp"];
+
 function Pieces(props: {
   slot: LookSlot;
   look: Look;
@@ -243,8 +284,9 @@ function Pieces(props: {
   /** The file of the person's own background. */
   own: string | null;
   onPick(piece: string): void;
+  onFlags(): void;
 }) {
-  const { slot, look, name, owned, own, onPick } = props;
+  const { slot, look, name, owned, own, onPick, onFlags } = props;
   const pieces = useMemo(() => {
     const has = (piece: LookPiece) => piece.gain === "basic" || owned.includes(piece.id);
     // Their own background shows once there is one; the upload stands above.
@@ -253,25 +295,44 @@ function Pieces(props: {
       .sort((a, b) => Number(b.has) - Number(a.has) || ORDER.indexOf(a.piece.rarity) - ORDER.indexOf(b.piece.rarity));
   }, [slot, owned]);
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2">
+    <ul className={GRID}>
+      {slot === "name" && (
+        <li>
+          <button type="button" onClick={onFlags} className={tile(look.flag !== null && look.nameColor)}>
+            <span className="grid h-16 w-full place-items-center overflow-hidden rounded-lg bg-graphite">
+              {look.flag ? (
+                <span
+                  className="max-w-full truncate px-1.5 text-sm font-bold"
+                  style={lookNameCss({ ...look, nameColor: true }) ?? undefined}
+                >
+                  {name}
+                </span>
+              ) : (
+                <span aria-hidden className="flex -space-x-2">
+                  {FOLDER.map((code) => (
+                    <img key={code} src={`/flags/${code}.svg`} alt="" className="h-5 w-7 rounded-[3px] ring-2 ring-graphite" />
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className="flex w-full items-center gap-1 px-0.5 text-2xs leading-tight text-paper">
+              <Folder aria-hidden className="size-3 shrink-0" />
+              {t("Flags")}
+              <span className="ml-auto text-fog tabular">{FLAGS.length}</span>
+            </span>
+          </button>
+        </li>
+      )}
       {pieces.map(({ piece, has }) => {
         const id = piece.id.slice(slot.length + 1);
-        const on = look[slot] === id && !(slot === "name" && look.flag);
+        const on = look[slot] === id && !(slot === "name" && (look.flag || !look.nameColor));
         return (
           <li key={piece.id}>
-            <button
-              type="button"
-              aria-pressed={on}
-              onClick={() => onPick(id)}
-              className={cn(
-                "flex w-full flex-col gap-1.5 rounded-xl p-1.5 text-left ring-1 transition-shadow",
-                on ? "bg-hover ring-paper" : "bg-ink/40 ring-white/[0.06] hover:ring-seam-strong",
-              )}
-            >
+            <button type="button" aria-pressed={on} onClick={() => onPick(id)} className={tile(on)}>
               <span className="grid h-16 w-full place-items-center overflow-hidden rounded-lg bg-graphite">
                 {piece.gain === "upload" && own ? (
                   <span className="relative block size-full">
-                    <OwnBackground id={own} waiting />
+                    <OwnBackground id={own} waiting crop={cropOf(look, own)} />
                   </span>
                 ) : (
                   <Sample slot={slot} id={id} look={look} name={name} />
@@ -319,9 +380,15 @@ export function uploadStatus({ look, background }: Pick<MySupport, "look" | "bac
   }
 }
 
-/** The person's own picture or video: upload, how it stands, delete. */
-function OwnUpload(props: { me: MySupport; active: boolean; onWear(background: string): void; onRefresh(): Promise<void> }) {
-  const { me, active, onWear, onRefresh } = props;
+/** The person's own picture or video: upload, how it stands, delete. `children` place it on the card. */
+function OwnUpload(props: {
+  me: MySupport;
+  active: boolean;
+  onWear(background: string): void;
+  onRefresh(): Promise<void>;
+  children: ReactNode;
+}) {
+  const { me, active, onWear, onRefresh, children } = props;
   const input = useRef<HTMLInputElement>(null);
   const [done, setDone] = useState(0);
   const upload = useMutation({
@@ -367,6 +434,7 @@ function OwnUpload(props: { me: MySupport; active: boolean; onWear(background: s
           upload.mutate(file);
         }}
       />
+      {!upload.isPending && children}
       {upload.isPending ? (
         <div role="status" className="flex flex-col gap-1.5 text-2xs text-mist">
           {t("Preparing and uploading. A video takes up to 8 seconds…")}
@@ -408,7 +476,10 @@ export function Sample({ slot, id, look, name }: { slot: LookSlot; id: string; l
     }
     case "name":
       return (
-        <span className="max-w-full truncate px-1.5 text-sm font-bold" style={lookNameCss({ ...look, name: id, flag: null }) ?? undefined}>
+        <span
+          className="max-w-full truncate px-1.5 text-sm font-bold"
+          style={lookNameCss({ ...look, name: id, flag: null, nameColor: true }) ?? undefined}
+        >
           {name}
         </span>
       );
@@ -451,7 +522,9 @@ export function Sample({ slot, id, look, name }: { slot: LookSlot; id: string; l
   }
 }
 
-function FlagPicker({ value, onChange }: { value: string | null; onChange(flag: string | null): void }) {
+/** The folder of flags among the names: every country, with the name painted in its flag. */
+function Flags(props: { value: string | null; name: string; look: Look; onPick(flag: string): void; onBack(): void }) {
+  const { value, name, look, onPick, onBack } = props;
   const [query, setQuery] = useState("");
   const wanted = useDeferredValue(query.trim().toLowerCase());
   const language = getLanguage();
@@ -462,47 +535,52 @@ function FlagPicker({ value, onChange }: { value: string | null; onChange(flag: 
     );
   }, [language]);
   const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const found = wanted ? countries.filter(({ code, name }) => code === wanted || plain(name).includes(plain(wanted))).slice(0, 24) : [];
-  const chosen = countries.find(({ code }) => code === value);
+  const found = wanted ? countries.filter((country) => country.code === wanted || plain(country.name).includes(plain(wanted))) : countries;
   return (
-    <div className="mb-4 flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
+        <Button size="sm" onClick={onBack}>
+          <ArrowLeft animateOnHover className="size-3.5" />
+          {t("All names")}
+        </Button>
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("Or your flag: search a country")}
+          placeholder={t("Search a country")}
           aria-label={t("Search a country")}
           className="h-8 min-w-0 flex-1 rounded-lg border border-seam bg-ink px-2.5 text-xs text-paper outline-none placeholder:text-fog focus-visible:border-signal-line"
         />
-        {chosen && (
-          <Button size="sm" onClick={() => onChange(null)}>
-            <img src={`/flags/${chosen.code}.svg`} alt="" className="h-3 w-4 rounded-[2px]" />
-            {t("Take off")}
-          </Button>
-        )}
       </div>
-      {wanted && found.length === 0 && <p className="text-2xs text-fog">{t("No country found.")}</p>}
-      {found.length > 0 && (
-        <ul className="flex flex-wrap gap-1">
-          {found.map(({ code, name }) => (
-            <li key={code}>
-              <button
-                type="button"
-                aria-pressed={code === value}
-                onClick={() => onChange(code)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2 py-1 text-2xs ring-1 transition-colors",
-                  code === value ? "bg-hover text-paper ring-paper" : "text-mist ring-white/[0.06] hover:bg-hover hover:text-paper",
-                )}
-              >
-                <img src={`/flags/${code}.svg`} alt="" loading="lazy" className="h-3 w-4 rounded-[2px]" />
-                {name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {found.length === 0 && <p className="text-2xs text-fog">{t("No country found.")}</p>}
+      <ul className={GRID}>
+        {found.map((country) => (
+          // Tiles out of sight are not drawn, so their flags load only when somebody scrolls to them.
+          <li key={country.code} className="[contain-intrinsic-size:auto_96px] [content-visibility:auto]">
+            <button
+              type="button"
+              aria-pressed={country.code === value}
+              onClick={() => onPick(country.code)}
+              className={cn(tile(country.code === value), "ring-inset")}
+            >
+              <span className="grid h-16 w-full place-items-center overflow-hidden rounded-lg bg-graphite">
+                <span
+                  className="max-w-full truncate px-1.5 text-sm font-bold"
+                  style={lookNameCss({ ...look, flag: country.code, nameColor: true }) ?? undefined}
+                >
+                  {name}
+                </span>
+              </span>
+              <span className="flex w-full items-center gap-1 px-0.5 text-2xs leading-tight text-paper">
+                <img src={`/flags/${country.code}.svg`} alt="" loading="lazy" className="h-2.5 w-3.5 shrink-0 rounded-[2px]" />
+                <span className="truncate" title={country.name}>
+                  {country.name}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

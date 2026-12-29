@@ -179,7 +179,10 @@ async function look(req) {
   if (body.look !== undefined || values.accent) {
     if (state.activeUntil === null) throw new HttpError(403);
   }
-  if (body.look !== undefined) values.look = checkLook(body.look, state.owned);
+  if (body.look !== undefined) {
+    // An app that does not know these leaves them as they are.
+    values.look = checkLook({ heart: row.look.heart, nameColor: row.look.nameColor, crop: row.look.crop, ...body.look }, state.owned);
+  }
   await updateSupporter(row.id, values);
 }
 

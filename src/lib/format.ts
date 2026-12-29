@@ -73,3 +73,9 @@ export function formatAgo(timestamp: number, now: number): string {
   }
   return t("just now");
 }
+
+const momentTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const momentDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "numeric", year: "numeric" });
+
+/** The time of day to the second and its date, at the viewer's place. */
+export const formatMoment = (timestamp: number) => ({ time: momentTime.format(timestamp), date: momentDate.format(timestamp) });

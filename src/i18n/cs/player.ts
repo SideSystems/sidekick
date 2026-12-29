@@ -101,5 +101,6 @@ export const texts: Readonly<Record<string, string>> = {
   dropout: "výpadek",
   "last minute": "poslední minuta",
   "{v1} s ago": "před {v1} s",
+  "Live on {date} at {time}": "Živě {date} v {time}",
   "You stopped here": "Tady jsi skončil(a)",
 };

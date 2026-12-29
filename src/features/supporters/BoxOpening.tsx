@@ -13,7 +13,7 @@ import { BoxStage } from "./BoxStage";
 import { rememberBoxes } from "./boxTime";
 import { RARITY, SLOT_LABEL } from "./LookEditor";
 import { DEFAULT_LOOK, LOOKS, wear, type LookPiece, type Rarity } from "./looks";
-import { saveSupport, supportError, type MySupport } from "./mySupport";
+import { keepSaved, SAVING, saveSupport, supportError, type MySupport } from "./mySupport";
 import type { Supporter } from "./supporters";
 
 /** Out of a hundred; the same numbers as CHANCES in server/api/_box.js. */
@@ -106,7 +106,12 @@ export function BoxOpening(props: {
   };
 
   const wearIt = useMutation({
-    mutationFn: (got: LookPiece) => saveSupport({ look: wear(me.look ?? DEFAULT_LOOK, got) }, me),
+    mutationKey: SAVING,
+    mutationFn: async (got: LookPiece) => {
+      const look = wear(me.look ?? DEFAULT_LOOK, got);
+      await saveSupport({ look }, me);
+      keepSaved(client, { look });
+    },
     onSettled: refresh,
   });
 

@@ -54,8 +54,13 @@ export function SupporterHeart(props: { tier: Tier; palette: PaletteId; past?: b
   return <img src={heartUrl(props.tier, props.palette, props.past ?? false)} alt="" draggable={false} className={props.className} />;
 }
 
-/** The heart among the badges before a name in chat. */
-export function ChatHeart({ supporter: { tier, past, look } }: { supporter: Pick<Supporter, "tier" | "past" | "look"> }): ReactElement {
+/** The heart among the badges before a name in chat; null for somebody who turned it off. */
+export function ChatHeart({
+  supporter: { tier, past, look },
+}: {
+  supporter: Pick<Supporter, "tier" | "past" | "look">;
+}): ReactElement | null {
+  if (!look.heart) return null;
   const title = past ? t("Supported SideKick") : t("Supports SideKick");
   return (
     <img

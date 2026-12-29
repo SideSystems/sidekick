@@ -2,7 +2,7 @@ import { useId, type CSSProperties, type ReactElement, type ReactNode } from "re
 import { getLanguage, t, tn } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { ART, LOOPS, type ArtPart } from "./art";
-import { lookNameCss, PALETTES, type Look } from "./looks";
+import { cropOf, lookNameCss, PALETTES, type Crop, type Look } from "./looks";
 import { SimpleBackground, SimpleOrnament } from "./simpleArt";
 import { useBackgroundFile } from "./ownBackground";
 import type { Supporter } from "./supporters";
@@ -24,7 +24,7 @@ function FrameArt({ src, behind = false }: { src: string | null; behind?: boolea
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The moving background; a loop that cannot play leaves its still picture. */
-function Loop({ src, poster, controls }: { src: string; poster?: string; controls?: boolean }) {
+function Loop({ src, poster, controls, style }: { src: string; poster?: string; controls?: boolean; style?: CSSProperties }) {
   return (
     <video
       src={src}
@@ -36,29 +36,42 @@ function Loop({ src, poster, controls }: { src: string; poster?: string; control
       autoPlay={!still()}
       preload="auto"
       disablePictureInPicture
+      style={style}
       className="absolute inset-0 size-full object-cover"
     />
   );
 }
 
-/** A background somebody uploaded. `waiting`: it may not be approved yet, so the server has to know who asks. */
+/** Enlarging around the same point the picture is placed by keeps it over the whole card. */
+function cropCss({ x, y, zoom }: Crop): CSSProperties {
+  const at = `${x * 100}% ${y * 100}%`;
+  return { objectPosition: at, transformOrigin: at, transform: `scale(${zoom})` };
+}
+
+/** A background somebody uploaded: the part in `crop`, or all of it. `waiting`: it may not be approved yet, so the server has to know who asks. */
 export function OwnBackground({
   id,
   waiting = false,
   controls,
+  crop,
 }: {
   id: string;
   waiting?: boolean;
   controls?: boolean;
+  crop?: Crop;
 }): ReactElement | null {
   const src = useBackgroundFile(id, waiting);
   if (!src) return null;
+  const style: CSSProperties = crop ? cropCss(crop) : { objectFit: "contain" };
   return id.endsWith(".jpg") ? (
-    <img src={src} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+    <img src={src} alt="" draggable={false} style={style} className="absolute inset-0 size-full object-cover" />
   ) : (
-    <Loop src={src} controls={controls} />
+    <Loop src={src} controls={controls} style={style} />
   );
 }
+
+/** How a picture or video in the background fades out under the text. */
+export const FADE = "linear-gradient(#000 38%, #0006 58%, #0000)";
 
 /** What fills the top of the card and fades out under the text. */
 export function CardBackground({ look, own, waiting }: { look: Look; own: string | null; waiting?: boolean }): ReactElement | null {
@@ -67,7 +80,7 @@ export function CardBackground({ look, own, waiting }: { look: Look; own: string
   const { a, b } = PALETTES[look.palette];
   const file = LOOPS[look.background];
   const uploaded = look.background === "own" ? own : null;
-  const fade = file || uploaded ? "linear-gradient(#000 38%, #0006 58%, #0000)" : "linear-gradient(200deg, #000 25%, #0007 44%, #0000 61%)";
+  const fade = file || uploaded ? FADE : "linear-gradient(200deg, #000 25%, #0007 44%, #0000 61%)";
   return (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[290px]">
       <div
@@ -78,7 +91,7 @@ export function CardBackground({ look, own, waiting }: { look: Look; own: string
       />
       <div className="absolute inset-0" style={{ maskImage: fade, WebkitMaskImage: fade }}>
         {uploaded ? (
-          <OwnBackground key={uploaded} id={uploaded} waiting={waiting} />
+          <OwnBackground key={uploaded} id={uploaded} waiting={waiting} crop={cropOf(look, uploaded)} />
         ) : file ? (
           <Loop key={file} src={`/looks/${file}.mp4`} poster={`/looks/${file}.webp`} />
         ) : (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cover, kindOf, MAX_INPUT, toBackground } from "./ownBackground";
+import { keptSize, kindOf, MAX_INPUT, toBackground } from "./ownBackground";
 
 const bytes = (...parts: (string | number)[]) =>
   Uint8Array.from(parts.flatMap((part) => (typeof part === "number" ? [part] : [...part].map((c) => c.charCodeAt(0)))));
@@ -20,11 +20,12 @@ describe("the kind of a chosen file", () => {
   });
 });
 
-it("fills the card without stretching the picture", () => {
-  expect(cover(1140, 856)).toEqual([0, 0, 570, 428]);
-  const [x, y, width, height] = cover(1000, 1000);
-  expect([width, height]).toEqual([570, 570]);
-  expect([x, y]).toEqual([0, -71]);
+it("keeps the whole picture, with points to spare for enlarging and within what video allows", () => {
+  expect(keptSize(570, 428)).toEqual([570, 428]);
+  expect(keptSize(100, 100)).toEqual([570, 570]);
+  expect(keptSize(4000, 4000)).toEqual([854, 854]);
+  expect(keptSize(1080, 1920)).toEqual([720, 1280]);
+  expect(Math.max(...keptSize(9000, 300))).toBe(1920);
 });
 
 it("refuses a file that is too large or of another kind before reading it as a picture", async () => {

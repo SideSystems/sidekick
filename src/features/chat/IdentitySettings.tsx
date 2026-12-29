@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Palette } from "lucide-react";
+import { openLookEditor } from "@/app/ui";
 import { BadgeCheck } from "@/components/animate-ui/icons/badge-check";
 import { Check } from "@/components/animate-ui/icons/check";
 import { Button } from "@/components/Button";
@@ -34,6 +36,7 @@ import {
   type OwnSideKickBadge,
 } from "@/features/badges/sidekickBadges";
 import { lookNameCss, tierFor } from "@/features/supporters/looks";
+import { startLook } from "@/features/supporters/LookEditor";
 import { supportError, useMySupport, useSaveSupport, type MySupport } from "@/features/supporters/mySupport";
 import { SupporterHeart } from "@/features/supporters/SupporterHeart";
 import { useLiveChat } from "./liveChat";
@@ -333,7 +336,7 @@ function Preview({
             </span>
           );
         })}
-        {support && <OwnHeart me={support} />}
+        {support && startLook(support).heart && <OwnHeart me={support} />}
         <span className="font-semibold" style={nameCss ?? { color: identity.color || undefined }}>
           {name}
         </span>
@@ -353,31 +356,65 @@ function OwnHeart({ me }: { me: MySupport }) {
   );
 }
 
-/** The supporter's heart as one more badge to turn off. It is the same switch as in Settings, so the colours and the card go with it. */
-function HeartToggle({ me }: { me: MySupport }) {
-  const { save, now } = useSaveSupport(me);
-  const active = !now.badgeHidden;
+/**
+ * The supporter's heart and the colour of their name, each on its own and shown as chat will show it. The same switches as in Settings →
+ * Support; turning one on while the whole support is hidden shows only that one.
+ */
+function SupportToggles({ me, name }: { me: MySupport; name: string }) {
+  const { save, saving, now } = useSaveSupport(me);
+  const look = startLook(now);
+  const active = me.activeUntil !== null;
+  // The look is no longer theirs to change once the support ended, so a heart turned off there stays off.
+  if (!active && !look.heart) return null;
+  const heart = !now.badgeHidden && look.heart;
+  const nameColor = !now.badgeHidden && look.nameColor;
+  const change = (changes: { heart?: boolean; nameColor?: boolean }) =>
+    save.mutate({ look: { ...startLook(me), heart, nameColor, ...changes }, ...(me.badgeHidden && { badgeHidden: false }) });
   return (
-    <li>
-      <button
-        type="button"
-        disabled={save.isPending}
-        onClick={() => save.mutate({ badgeHidden: active })}
-        aria-pressed={active}
-        title={active ? t("Click to hide your heart, name colours and card") : t("Click to show your heart, name colours and card")}
-        className={cn(CHIP, active ? CHIP_ON : CHIP_OFF)}
-      >
-        <span className={cn(!active && "opacity-45")}>
-          <OwnHeart me={me} />
-        </span>
-        {t("Heart and colours")}
-      </button>
-      {save.error && (
-        <p role="alert" className="mt-1 text-2xs text-alert">
-          {supportError(save.error)}
-        </p>
+    <>
+      <li>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => (active ? change({ heart: !heart }) : save.mutate({ badgeHidden: heart }))}
+          aria-pressed={heart}
+          title={heart ? t("Click to hide your heart") : t("Click to show your heart")}
+          className={cn(CHIP, heart ? CHIP_ON : CHIP_OFF)}
+        >
+          <span className={cn(!heart && "opacity-45")}>
+            <OwnHeart me={me} />
+          </span>
+          {t("Heart")}
+        </button>
+      </li>
+      {active && (
+        <li>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => change({ nameColor: !nameColor })}
+            aria-pressed={nameColor}
+            title={
+              nameColor ? t("Click to go back to your 7TV paint or chat colour") : t("Click to show your name in your supporter colours")
+            }
+            className={cn(CHIP, nameColor ? CHIP_ON : CHIP_OFF)}
+          >
+            <span
+              className={cn("max-w-32 truncate font-semibold", !nameColor && "opacity-45")}
+              style={lookNameCss({ ...look, nameColor: true }) ?? undefined}
+            >
+              {name}
+            </span>
+            {t("Name colour")}
+          </button>
+        </li>
       )}
-    </li>
+      {save.error && (
+        <li role="alert" className="basis-full text-2xs text-alert">
+          {supportError(save.error)}
+        </li>
+      )}
+    </>
   );
 }
 
@@ -387,7 +424,7 @@ function OwnSideKickBadgesSection({ userId, username }: { userId: number; userna
   const { data: me } = useMySupport();
   const supports = me !== undefined && me.state !== "none";
   if (badges.length === 0 && !supports) return null;
-  const visibleCount = badges.filter((b) => !b.hidden).length + (supports && !me.badgeHidden ? 1 : 0);
+  const visibleCount = badges.filter((b) => !b.hidden).length + (supports && !me.badgeHidden && startLook(me).heart ? 1 : 0);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex items-baseline gap-2 text-xs font-medium text-mist">
@@ -417,7 +454,20 @@ function OwnSideKickBadgesSection({ userId, username }: { userId: number; userna
             </li>
           );
         })}
-        {supports && <HeartToggle me={me} />}
+        {supports && <SupportToggles me={me} name={username ?? t("You")} />}
+        {supports && (
+          <li>
+            <Button
+              size="sm"
+              className="h-8"
+              onClick={openLookEditor}
+              title={t("Colours, name, picture, frame and background of your card")}
+            >
+              <Palette className="size-3.5" />
+              {t("Edit my look")}
+            </Button>
+          </li>
+        )}
       </ul>
     </div>
   );

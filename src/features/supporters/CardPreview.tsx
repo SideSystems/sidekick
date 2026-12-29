@@ -20,7 +20,9 @@ export function CardPreview(props: { supporter: Supporter; name: string; avatarU
             <span className="min-w-0 truncate" style={cardNameCss(supporter.look) ?? { color: "var(--color-paper)" }}>
               {name}
             </span>
-            <SupporterHeart tier={supporter.tier} palette={supporter.look.palette} className="size-[18px] shrink-0" />
+            {supporter.look.heart && (
+              <SupporterHeart tier={supporter.tier} palette={supporter.look.palette} className="size-[18px] shrink-0" />
+            )}
           </p>
           <SupporterFacts supporter={supporter} />
         </div>

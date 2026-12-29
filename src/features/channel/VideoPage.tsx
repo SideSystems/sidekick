@@ -121,6 +121,7 @@ export function VideoPage({ slug, id }: { slug: string; id: string }) {
                   ownSound
                   duckable
                   startAt={startAt}
+                  liveSince={video.startedAt}
                   title={video.title}
                   onMedia={setMedia}
                   native

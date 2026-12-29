@@ -1,12 +1,14 @@
 import { cn } from "@/lib/cn";
 
 /** An on/off switch. Goes inside a <label> with text, which names it. */
-export function Switch({ checked, onChange, small = false }: { checked: boolean; onChange(checked: boolean): void; small?: boolean }) {
+export function Switch(props: { checked: boolean; onChange(checked: boolean): void; small?: boolean; disabled?: boolean }) {
+  const { checked, onChange, small = false, disabled } = props;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
         "relative shrink-0 rounded-full transition-colors duration-150",

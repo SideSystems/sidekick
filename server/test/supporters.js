@@ -232,6 +232,8 @@ test("checkLook takes basic looks and owned ones", () => {
   assert.throws(() => checkLook({ ...LOOK, background: "wings" }, ["ornament:wings"]), { status: 400 });
   assert.throws(() => checkLook({ ...LOOK, sheen: "yes" }, []), { status: 400 });
   assert.throws(() => checkLook({ ...LOOK, flag: "../x" }, []), { status: 400 });
+  assert.equal(checkLook({ ...LOOK, nameColor: false }, []).nameColor, false);
+  assert.throws(() => checkLook({ ...LOOK, nameColor: "no" }, []), { status: 400 });
   assert.throws(() => checkLook({ ...LOOK, palette: ["ocean"] }, []), { status: 400 });
   assert.throws(() => checkLook(null, []), { status: 400 });
   assert.equal(checkLook({ ...LOOK, flag: "cz", evil: 1 }, []).evil, undefined);
@@ -245,11 +247,45 @@ const post = (route, body, rows, extra) =>
   });
 const ended = () => row({ sidekick_payments: [{ kind: "once", days: 30, paid_at: ago(100) }] });
 
+const CROP = { id: "0b9c2d1e-1111-4222-8333-444455556666.mp4", x: 0, y: 0.25, zoom: 3 };
+
+test("checkLook takes a crop of one file and only sane numbers", () => {
+  assert.deepEqual(checkLook({ ...LOOK, crop: { ...CROP, evil: 1 } }, []).crop, CROP);
+  assert.equal(checkLook({ ...LOOK, crop: null }, []).crop, null);
+  for (const odd of [{ ...CROP, x: -1 }, { ...CROP, y: "0" }, { ...CROP, zoom: 4 }, { ...CROP, id: "../x" }, 7])
+    assert.throws(() => checkLook({ ...LOOK, crop: odd }, []), { status: 400 });
+});
+
+test("the list shows the crop of the approved background only, never the name of one that waits", () => {
+  const state = { activeUntil: Date.now() + DAY, totalDays: 1, since: Date.now() };
+  const wearing = (id) =>
+    publicRow(
+      row({ look: { ...LOOK, background: "own", crop: CROP }, sidekick_backgrounds: [{ id, status: "approved", created_at: ago(1) }] }),
+      state,
+    ).look.crop;
+  assert.deepEqual(wearing(CROP.id), CROP);
+  assert.equal(wearing("0b9c2d1e-1111-4222-8333-444455557777.jpg"), undefined);
+});
+
+test("somebody without a heart stays on the list only while they support", async () => {
+  const look = { ...LOOK, heart: false };
+  const list = async (rows) => (await call({ route: "list", token: null }, rows)).result.body;
+  assert.equal((await list([row({ look })]))[0].look.heart, false);
+  assert.deepEqual(await list([row({ look, sidekick_payments: [{ kind: "once", days: 30, paid_at: ago(100) }] })]), []);
+});
+
 test("look saves what an active supporter picked", async () => {
   const { result, seen } = await post("look", { look: LOOK, accent: false });
   assert.equal(result.status, 204);
   assert.deepEqual(seen.at(-1).body, { look: LOOK, accent: false });
   assert.equal(seen.at(-1).query.get("id"), "eq.5");
+});
+
+test("an app that does not know the name's switch leaves it as it is", async () => {
+  const off = () => row({ look: { ...LOOK, nameColor: false } });
+  const saved = async (look) => (await post("look", { look }, [off()])).seen.at(-1).body.look.nameColor;
+  assert.equal(await saved(LOOK), false);
+  assert.equal(await saved({ ...LOOK, nameColor: true }), true);
 });
 
 test("without support a look is refused, but hiding always works", async () => {

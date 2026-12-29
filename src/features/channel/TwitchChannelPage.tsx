@@ -27,6 +27,7 @@ import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { useTwitchChannel, type TwitchChannel } from "@/platforms/twitch/channel";
 import { confirmWarning, useConfirmedWarnings, useDropCollecting, warningKey } from "@/platforms/twitch/web";
+import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { useTwitchChannelDrops } from "@/features/rewards/TwitchDropCollector";
 import { platform } from "@/lib/platform";
 import { isActiveCampaign } from "@/kick/unofficial/drops";
@@ -216,6 +217,7 @@ function Header({ login, channel }: { login: string; channel: TwitchChannel }) {
           <h1 className={cn("font-display leading-tight font-semibold tracking-[-0.02em]", stream ? "text-xl" : "text-3xl")}>
             {identity.name}
           </h1>
+          <SupporterBadge platform="twitch" id={null} login={login} />
           {stream ? (
             <span className="inline-flex items-center gap-2.5">
               <LivePill />

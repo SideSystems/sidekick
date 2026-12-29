@@ -10,7 +10,7 @@ import { Pause } from "@/components/animate-ui/icons/pause";
 import { Play } from "@/components/animate-ui/icons/play";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/cn";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, formatMoment } from "@/lib/format";
 import { setMediaSound } from "./audioEnhancer";
 import { usePlaybackStats } from "./playbackStats";
 import { updateSettings, useSettings } from "@/features/settings/settings";
@@ -63,6 +63,7 @@ export function VodPlayer({
   resumeKey,
   leftLive = 0,
   startAt,
+  liveSince = null,
   ownSound = false,
   duckable = !ownSound,
   onClip,
@@ -99,6 +100,8 @@ export function VodPlayer({
   leftLive?: number;
   /** Seconds to start at instead of the remembered spot (a clip's moment). */
   startAt?: number;
+  /** When the stream in the recording began (ms): the time of day at the viewer's place shows beside the position. */
+  liveSince?: number | null;
 }) {
   const bigPicture = useUi((s) => s.bigPicture);
   const settingsVolume = useSettings((s) => s.volume);
@@ -397,7 +400,7 @@ export function VodPlayer({
         <div
           data-player-controls
           className={cn(
-            "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pt-14 pb-3 transition-opacity duration-150",
+            "@container/vod absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pt-14 pb-3 transition-opacity duration-150",
             showControls ? "opacity-100" : "pointer-events-none opacity-0",
           )}
         >
@@ -438,7 +441,7 @@ export function VodPlayer({
             })}
             <VolumeControl own={ownVolume} />
             <AudioEnhancerToggle />
-            <TimeLabel media={media} />
+            <TimeLabel media={media} liveSince={liveSince} />
             {bigPicture && demoSong && songPlace === "controls" && (
               <div data-bp-skip className="ml-3 flex min-w-0 shrink [&>*]:max-w-full">
                 <BigPictureSong slug="" compact />
@@ -518,11 +521,17 @@ function useMediaTime(media: MediaPlayer) {
   return { current: media.currentTime, duration, bufferedEnd };
 }
 
-function TimeLabel({ media }: { media: MediaPlayer }) {
+function TimeLabel({ media, liveSince }: { media: MediaPlayer; liveSince: number | null }) {
   const { current, duration } = useMediaTime(media);
+  const moment = liveSince === null ? null : formatMoment(liveSince + current * 1000);
   return (
-    <span className="ml-2 font-mono text-xs text-paper/90 tabular">
+    <span className="ml-2 font-mono text-xs whitespace-nowrap text-paper/90 tabular">
       {formatDuration(current)} <span className="text-paper/50">/ {formatDuration(duration)}</span>
+      {moment && (
+        <span className="ml-3 @max-[640px]/vod:hidden" title={t("Live on {date} at {time}", moment)}>
+          {moment.time}
+        </span>
+      )}
     </span>
   );
 }

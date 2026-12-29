@@ -1,5 +1,6 @@
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { useSettingsDialog } from "@/app/ui";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
 import { signIn, useSession } from "@/features/auth/session";
@@ -13,7 +14,7 @@ import { Chances } from "./BoxOpening";
 import { openBoxes } from "./BoxOverlay";
 import { BOX_MINUTES } from "./boxTime";
 import { CardPreview } from "./CardPreview";
-import { LookEditor } from "./LookEditor";
+import { LookEditor, startLook } from "./LookEditor";
 import {
   openPortal,
   openShop,
@@ -23,6 +24,7 @@ import {
   useBoxMinutes,
   useMySupport,
   useSaveSupport,
+  useSwitchesSaving,
   type MySupport,
 } from "./mySupport";
 import type { Supporter } from "./supporters";
@@ -32,7 +34,9 @@ export function SupportSettings(): ReactElement {
   const user = useSession((s) => s.user);
   const signedIn = useSession((s) => s.phase === "signed_in");
   const { data: me, error, isLoading, refetch } = useMySupport();
-  const [editing, setEditing] = useState(false);
+  const editing = useSettingsDialog((s) => s.look);
+  const setEditing = (look: boolean) => useSettingsDialog.setState({ look });
+  const switching = useSwitchesSaving();
   const preview = ownPreview(me);
   const name = user?.name ?? "NightOwl";
   const avatarUrl = user?.avatarUrl ?? null;
@@ -52,7 +56,8 @@ export function SupportSettings(): ReactElement {
       </Section>
     );
   }
-  if (isLoading) return <Skeleton className="h-56 rounded-xl" />;
+  // The editor copies the look when it opens, so a switch flipped just before has to be in it.
+  if (isLoading || (editing && switching)) return <Skeleton className="h-56 rounded-xl" />;
   if (!me) {
     return (
       <Section>
@@ -176,15 +181,33 @@ function Standing({ me }: { me: MySupport }) {
 
 function Switches({ me, active }: { me: MySupport; active: boolean }) {
   const twitch = useTwitchSession((s) => s.phase);
-  const { save, now } = useSaveSupport(me);
+  const { save, saving, now } = useSaveSupport(me);
   return (
     <>
       <SwitchRow
-        label={t("Show my heart and colours")}
-        hint={t("Off, nobody sees that you support SideKick")}
+        label={t("Show that I support SideKick")}
+        hint={t("Off, nobody sees your heart, colour or card")}
         checked={!now.badgeHidden}
         onChange={(on) => save.mutate({ badgeHidden: !on })}
       />
+      {active && !now.badgeHidden && (
+        <>
+          <SwitchRow
+            label={t("Heart by my name")}
+            hint={t("In chat, on your card and as a badge on your channel")}
+            checked={startLook(now).heart}
+            disabled={saving}
+            onChange={(heart) => save.mutate({ look: { ...startLook(me), heart } })}
+          />
+          <SwitchRow
+            label={t("Colour my name")}
+            hint={t("Off, your name keeps its 7TV paint or chat colour")}
+            checked={startLook(now).nameColor}
+            disabled={saving}
+            onChange={(nameColor) => save.mutate({ look: { ...startLook(me), nameColor } })}
+          />
+        </>
+      )}
       {active && (
         <SwitchRow
           label={t("Line by my messages")}

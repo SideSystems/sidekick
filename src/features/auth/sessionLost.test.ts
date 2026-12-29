@@ -114,6 +114,36 @@ describe("the notice that Kick ended the session", () => {
     expect(lost()).toBe(false);
   });
 
+  it("does not come from a restore that answers while a sign-out is still running", async () => {
+    let restored = (_: unknown) => {};
+    let signedOut = (_: unknown) => {};
+    call.mockImplementation((command: string) => {
+      if (command === "auth_status") return Promise.resolve({ credentialsConfigured: true, hasSession: true });
+      if (command === "auth_restore") return new Promise((resolve) => (restored = resolve));
+      if (command === "auth_sign_out") return new Promise((resolve) => (signedOut = resolve));
+      return Promise.resolve(false);
+    });
+    const boot = bootSession();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith("auth_restore"));
+    const out = signOut();
+    restored(false);
+    await boot;
+    expect(lost()).toBe(false);
+    signedOut(null);
+    await out;
+    expect(useSession.getState().phase).toBe("signed_out");
+    expect(lost()).toBe(false);
+  });
+
+  it("goes on restoring when the sign-out fails", async () => {
+    useSession.setState({ phase: "restoring" });
+    call.mockImplementation((command: string) =>
+      command === "auth_sign_out" ? Promise.reject(new KickError("storage", "locked")) : Promise.resolve(true),
+    );
+    await expect(signOut()).rejects.toThrow("locked");
+    await vi.waitFor(() => expect(useSession.getState().phase).toBe("signed_in"));
+  });
+
   it("does not come from a restore that a sign-in and a sign-out have overtaken", async () => {
     vi.useFakeTimers();
     let answer = (_: unknown) => {};

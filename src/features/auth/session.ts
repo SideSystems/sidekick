@@ -145,9 +145,20 @@ export function cancelSignIn(): void {
   void call("auth_cancel_sign_in");
 }
 
-export async function signOut(): Promise<void> {
-  await call("auth_sign_out");
+/** Runs a command that signs the user out. A restore must not answer meanwhile: it would report the session as lost. */
+async function callSigningOut(command: "auth_sign_out" | "app_credentials_clear"): Promise<void> {
   endRestore();
+  try {
+    await call(command);
+  } catch (error) {
+    // Still signed in: a restore that was ended above has to go on.
+    if (useSession.getState().phase === "restoring") void restore();
+    throw error;
+  }
+}
+
+export async function signOut(): Promise<void> {
+  await callSigningOut("auth_sign_out");
   useSession.setState({ phase: "signed_out", user: null, error: null });
   await loadKickSession();
   clearSessionLost();
@@ -161,8 +172,7 @@ export async function saveAppCredentials(clientId: string, clientSecret: string)
 
 /** Forgets the user's own Kick app; a build with a built-in one falls back to it, otherwise setup returns. */
 export async function clearAppCredentials(): Promise<void> {
-  await call("app_credentials_clear");
-  endRestore();
+  await callSigningOut("app_credentials_clear");
   clearSessionLost();
   const status = await call<AuthStatus>("auth_status");
   useSession.setState({

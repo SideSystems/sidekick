@@ -97,12 +97,13 @@ insert into sidekick_badges (platform, user_id, username, role, label) values
 
 ## SideKick Supporters (`/api/supporters/<route>`)
 
-Who supports SideKick and what they wear. `list` is public and says nothing about payments. The other routes need the person's Kick
-access token; a Kick channel is not needed.
+Who supports SideKick and what they wear. `list` and `design` are public and say nothing about payments. The other routes need the person's Kick
+access token; a Kick channel is not needed. From a browser, `https://botti2k.com` (a stream overlay) may read these two.
 
 | Route                                     | Method    | What it does                                                                                                                                            |
 | ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list`                                    | GET       | Everybody who supports or once did, without those who hide it. Cached for a minute.                                                                     |
+| `design`                                  | GET       | The hearts and name styles of `list`, ready to draw. Generated: `npm test -- design -u` in the repo root.                                               |
 | `me`                                      | GET       | The person's support, looks, boxes and settings. Stores nothing.                                                                                        |
 | `look`                                    | POST      | Saves the look and the switches. Hiding works after the support ended too.                                                                              |
 | `choose`                                  | POST      | The one free common or rare piece.                                                                                                                      |

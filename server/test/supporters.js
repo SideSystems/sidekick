@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { callRoute, withFetch } from "../testing/fake.js";
 import { checkLook, publicRow, twitchUser } from "../api/_supporters.js";
+import LOOKS from "../api/_looks.json" with { type: "json" };
 import handler from "../api/supporters/[route].js";
 
 const DAY = 86_400_000;
@@ -401,4 +402,25 @@ test("a milestone look can be worn from its day on, and never chosen for free", 
   assert.equal((await wear(80)).result.status, 403);
   assert.equal((await wear(91)).result.status, 204);
   assert.equal((await call({ method: "POST", route: "choose", body: { id: "background:dawn" } }, [daysRow(5)])).result.status, 400);
+});
+
+test("design draws every palette and name style", async () => {
+  const { result } = await call({ route: "design", token: null });
+  assert.equal(result.status, 200);
+  const { hearts, names, paints } = result.body;
+  for (const { id, slot } of LOOKS) {
+    const piece = id.split(":")[1];
+    if (slot === "palette") assert.equal(hearts[piece].length, 5);
+    if (slot === "name") assert.ok(paints[piece] ?? names.ocean[piece], id);
+  }
+});
+
+test("the overlay may read list and design from a browser, and no other site or route", async () => {
+  const allowed = async (route, origin) =>
+    (await call({ route, headers: { origin, authorization: "Bearer x" } })).result.headers["access-control-allow-origin"];
+  for (const route of ["list", "design"]) {
+    assert.equal(await allowed(route, "https://botti2k.com"), "https://botti2k.com");
+    assert.equal(await allowed(route, "https://botti2k.com.evil.test"), undefined);
+  }
+  assert.equal(await allowed("me", "https://botti2k.com"), undefined);
 });

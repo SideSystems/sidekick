@@ -27,9 +27,11 @@ const row = (extra) => ({
 });
 
 /** Calls a shop route; `subs` and `open` are what Stripe has for the customer. */
-async function shop(route, body, { rows = [row()], subs = [], open = [], token = sessionToken(), kick, ...options } = {}) {
+async function shop(route, sentBody, { rows = [row()], subs = [], open = [], token = sessionToken(), kick, ...options } = {}) {
+  // The page asks for this before every payment.
+  const body = route === "checkout" ? { agreed: true, ...sentBody } : sentBody;
   const stripe = (r) => {
-    if (r.path === "/v1/customers") return { id: "cus_new" };
+    if (r.path.startsWith("/v1/customers")) return { id: "cus_new" };
     if (r.path === "/v1/subscriptions") return { object: "list", data: subs };
     if (r.path === "/v1/checkout/sessions" && r.method === "GET") return { object: "list", data: open };
     if (r.path === "/v1/billing_portal/sessions") return { url: "https://billing.stripe.com/x" };
@@ -100,6 +102,23 @@ test("a monthly support carries our mark on the subscription", async () => {
   assert.equal(form.get("subscription_data[metadata][app]"), "sidekick");
   assert.equal(form.get("subscription_data[metadata][supporter_id]"), "5");
   assert.equal(form.get("return_url"), `${SHOP}/support-en#paid`);
+});
+
+test("nobody pays without giving up the 14 days, and the invoice confirms it", async () => {
+  for (const agreed of [undefined, false, "yes"]) {
+    const { status, seen } = await shop("checkout", { plan: "d30", agreed });
+    assert.equal(status, 400);
+    assert.equal(seen.length, 0);
+  }
+  const once = (await shop("checkout", { plan: "d30", lang: "cs" })).sent("/v1/checkout/sessions");
+  assert.match(once.get("invoice_creation[invoice_data][footer]"), /právo odstoupit od smlouvy do 14 dnů zaniklo/);
+  assert.equal(once.get("metadata[withdrawal_waived]"), "cs");
+  // A subscription's invoices take it from the customer, so it must be there before the first one.
+  const { seen, sent } = await shop("checkout", { plan: "month", lang: "en" });
+  assert.match(sent("/v1/customers/cus_1").get("invoice_settings[footer]"), /right to withdraw within 14 days ended/);
+  assert.equal(sent("/v1/checkout/sessions").get("subscription_data[metadata][withdrawal_waived]"), "en");
+  const posts = seen.filter((r) => r.method === "POST" && r.host === "api.stripe.com").map((r) => r.path);
+  assert.ok(posts.indexOf("/v1/customers/cus_1") < posts.indexOf("/v1/checkout/sessions"));
 });
 
 test("nobody pays for two months at once", async () => {

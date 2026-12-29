@@ -314,10 +314,11 @@ function langOf(value = "en") {
 
 /** Opens Stripe's payment page. */
 async function checkout(req) {
-  const { plan: name, amount, lang: rawLang, listed = false } = readBody(req);
+  const { plan: name, amount, lang: rawLang, listed = false, agreed } = readBody(req);
   const lang = langOf(rawLang);
   const plan = planOf(name, amount);
-  if (!plan || typeof listed !== "boolean") throw new HttpError(400);
+  // Without giving up the 14 days there is no sale: payments are not refunded.
+  if (!plan || typeof listed !== "boolean" || agreed !== true) throw new HttpError(400);
   const row = await supporterFor(await shopUser(req));
   // An unticked box is no wish to leave the list: the switch in the app does that.
   if (listed && !row.listed) await updateSupporter(row.id, { listed: true });

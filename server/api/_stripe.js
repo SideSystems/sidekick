@@ -28,13 +28,30 @@ export function planOf(plan, amount) {
   return days && { usd, days };
 }
 
+/**
+ * Printed on every invoice. The buyer gives up the 14 days only when they also get this in writing
+ * (Czech Civil Code, 1824a and 1837 l).
+ */
+const CONFIRMATION = {
+  cs:
+    "Potvrzení smlouvy o podpoře SideKicku. Zákazník výslovně souhlasil s tím, že digitální výhody dostane hned, před uplynutím lhůty " +
+    "pro odstoupení, a vzal na vědomí, že tím jeho právo odstoupit od smlouvy do 14 dnů zaniklo. Zaplacené částky se nevracejí. " +
+    "Práva z vadného plnění zůstávají. Prodávající, cena, podmínky a kontakt: https://sidekick.side-systems.eu/terms",
+  en:
+    "Confirmation of the contract for supporting SideKick. The customer expressly agreed to get the digital perks at once, before the " +
+    "withdrawal period ended, and acknowledged that their right to withdraw within 14 days ended with that. Payments are not refunded. " +
+    "Rights from faulty performance remain. Seller, price, terms and contact: https://sidekick.side-systems.eu/terms-en",
+};
+
 /** Starts a payment at Stripe; returns what the shop page needs to show the card fields. The key is Stripe's public one, made to be seen. */
 export async function openCheckout({ customer, supporterId, plan: { usd, days }, lang, shopUrl }) {
   const key = process.env.STRIPE_PUBLISHABLE_KEY;
   if (!key) throw new HttpError(500);
   const stripe = stripeClient();
   if (days === null) await refuseSecondMonth(stripe, customer);
-  const metadata = { app: APP, supporter_id: String(supporterId) };
+  // An invoice of a subscription takes its footer only from the customer.
+  if (days === null) await stripe.customers.update(customer, { invoice_settings: { footer: CONFIRMATION[lang] } });
+  const metadata = { app: APP, supporter_id: String(supporterId), withdrawal_waived: lang };
   const month = lang === "cs" ? "Podpora SideKicku, měsíčně" : "SideKick support, monthly";
   const once = lang === "cs" ? `Podpora SideKicku, dní: ${days}` : `SideKick support, ${days} days`;
   const session = await stripe.checkout.sessions.create({
@@ -57,7 +74,9 @@ export async function openCheckout({ customer, supporterId, plan: { usd, days },
         },
       },
     ],
-    ...(days === null ? { subscription_data: { metadata } } : { invoice_creation: { enabled: true } }),
+    ...(days === null
+      ? { subscription_data: { metadata } }
+      : { invoice_creation: { enabled: true, invoice_data: { footer: CONFIRMATION[lang] } } }),
     return_url: `${shopUrl}#paid`,
   });
   return { clientSecret: session.client_secret, key };

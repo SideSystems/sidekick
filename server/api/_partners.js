@@ -1,7 +1,7 @@
 // Shared code for the SideKick Partners endpoints (server/api/partners/[route].js). The leading underscore keeps Vercel
 // from serving this file as a route. The pure functions at the top are tested in server/test/partners.test.js.
 
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 
 const DISCORD_ID = /^\d{17,20}$/;
 const CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -71,9 +71,27 @@ export function ownerFrom(users, channels) {
   return { kickUserId: user.user_id, name: String(user.name ?? slug), avatarUrl: user.profile_picture || null, slug: slug.toLowerCase() };
 }
 
+/** The partners for the website: the live ones first, most watched on top. Without Kick's answers it still has names and pictures. */
+export function showcaseFrom(rows, users, streams) {
+  const avatars = new Map(users.map((u) => [u.user_id, u.profile_picture]));
+  const live = new Map(streams.map((s) => [s.broadcaster_user?.id, s]));
+  return rows
+    .map((r) => {
+      const stream = live.get(r.kick_user_id);
+      return {
+        slug: r.slug,
+        name: r.name,
+        avatarUrl: avatars.get(r.kick_user_id) || r.avatar_url || null,
+        live: stream ? { viewers: stream.viewer_count ?? 0 } : null,
+      };
+    })
+    .sort((a, b) => (b.live?.viewers ?? -1) - (a.live?.viewers ?? -1));
+}
+
 // ---- I/O ----
 
 const KICK_API = "https://api.kick.com/public/v1";
+const KICK_INTROSPECT = "https://id.kick.com/oauth/token/introspect";
 
 export class HttpError extends Error {
   constructor(status, body) {
@@ -83,10 +101,35 @@ export class HttpError extends Error {
   }
 }
 
+const TOKEN_OK_MS = 10 * 60_000;
+/** Tokens Kick has confirmed as ours, by hash, with the time to ask again. Kept per warm instance. */
+const ownTokens = new Map();
+
+/**
+ * Only a token given to SideKick counts: any other site could pass on its visitors' tokens. 401 for a dead token, which makes
+ * the app sign in again; 403 for one of another app, where that would not help.
+ */
+export async function requireOwnToken(auth) {
+  const clientId = process.env.KICK_CLIENT_ID;
+  if (!clientId) throw new HttpError(500);
+  const now = Date.now();
+  const key = createHash("sha256").update(auth).digest("base64");
+  if (ownTokens.get(key) > now) return;
+  const response = await fetch(KICK_INTROSPECT, { method: "POST", headers: { Authorization: auth, Accept: "application/json" } });
+  if (response.status === 401) throw new HttpError(401);
+  if (!response.ok) throw new HttpError(502);
+  const { data } = await response.json();
+  if (!data?.active) throw new HttpError(401);
+  if (data.client_id !== clientId || data.token_type !== "user") throw new HttpError(403, { error: "other_app" });
+  if (ownTokens.size > 5000) ownTokens.clear();
+  ownTokens.set(key, now + TOKEN_OK_MS);
+}
+
 /** Who the Kick token belongs to. Throws 401 when Kick does not accept it. The token is never logged. */
 export async function verifyKickToken(req) {
   const auth = req.headers.authorization ?? "";
   if (!auth.startsWith("Bearer ") || auth.length < 20) throw new HttpError(401);
+  await requireOwnToken(auth);
   const get = async (path) => {
     const response = await fetch(`${KICK_API}${path}`, { headers: { Authorization: auth, Accept: "application/json" } });
     if (response.status === 401 || response.status === 403) throw new HttpError(401);
@@ -100,6 +143,45 @@ export async function verifyKickToken(req) {
   const owner = ownerFrom(users, channels);
   if (!owner) throw new HttpError(400, { error: "no_channel" });
   return owner;
+}
+
+// Kept per warm instance, like the public token in token.js.
+let appToken = null;
+
+async function kickAppToken() {
+  if (appToken && appToken.expiresAt > Date.now() + 120_000) return appToken.value;
+  const response = await fetch("https://id.kick.com/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: process.env.KICK_CLIENT_ID ?? "",
+      client_secret: process.env.KICK_CLIENT_SECRET ?? "",
+    }),
+  });
+  if (!response.ok) throw new HttpError(502);
+  const body = await response.json();
+  appToken = { value: body.access_token, expiresAt: Date.now() + (Number(body.expires_in) || 900) * 1000 };
+  return appToken.value;
+}
+
+/** Public data for many Kick users, e.g. `/users` by `id`. Kick takes at most 50 ids per call. */
+export async function kickByIds(path, param, ids) {
+  const token = await kickAppToken();
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50));
+  const answers = await Promise.all(
+    batches.map(async (batch) => {
+      const query = new URLSearchParams(batch.map((id) => [param, String(id)]));
+      const response = await fetch(`${KICK_API}${path}?${query}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) throw new HttpError(502);
+      return (await response.json()).data ?? [];
+    }),
+  );
+  return answers.flat();
 }
 
 /** A request to Supabase's REST API for the `sidekick_partners` table. */

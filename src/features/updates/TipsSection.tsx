@@ -3,6 +3,7 @@ import { Button } from "@/components/Button";
 import { Section } from "@/features/settings/controls";
 import { t } from "@/i18n";
 import { playHideChannelTip } from "./HideChannelTip";
+import { playSupportersWelcome } from "./SupportersWelcome";
 import { playMultiDragTip } from "./MultiDragTip";
 import { playPanelsTip } from "./PanelsTip";
 import { playJumpListTip } from "./JumpListTip";
@@ -13,6 +14,7 @@ import { playGuide } from "@/features/guides/GuideDialog";
 
 /** The animated how-to tips that come after an update, newest first, then the guides that only live here. */
 const TIPS = [
+  { title: "Support the development of SideKick", hint: "The heart in the title bar", play: playSupportersWelcome },
   ...(canFollowStream()
     ? [{ title: "Closer to live, fewer freezes", hint: "Click the latency above the chat", play: playLatencyTip }]
     : []),

@@ -42,7 +42,7 @@ describe("oldNews", () => {
 
   it("skips the themes too on a new user's first update", () => {
     const waiting = Object.keys(ANNOUNCEMENTS).filter((key) => !oldNews("0.9.0", []).includes(key));
-    expect(waiting).toEqual(["sidekick-theme-welcome"]);
+    expect(waiting).toEqual(["sidekick-theme-welcome", "supporters-welcome"]);
   });
 
   it("leaves what is still waiting to someone who has seen some", () => {

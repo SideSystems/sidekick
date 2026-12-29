@@ -33,6 +33,9 @@ import { formatViewers } from "@/lib/format";
 import { MessageModActions, type RowModeration } from "./MessageModActions";
 import { RoleBadges } from "./RoleBadges";
 import { SideKickBadges } from "@/features/badges/SideKickChatBadges";
+import { PALETTES, resolveNamePaint } from "@/features/supporters/looks";
+import { ChatHeart } from "@/features/supporters/SupporterHeart";
+import { useSupporter } from "@/features/supporters/supporters";
 import type { SideKickBadgePlatform } from "@/features/badges/sidekickBadges";
 import { useSession } from "@/features/auth/session";
 import { ChatClips, ChatImages, ChatText, messageClips, messageImages } from "./ChatLinks";
@@ -64,6 +67,8 @@ export interface ChatRowConfig {
   actionsPlace: ReturnType<typeof useModActionsPlace>;
   clock: ReturnType<typeof useClock>;
   sevenTvCosmetics: boolean;
+  supporterLooks: boolean;
+  preferSevenTv: boolean;
 }
 
 export const ChatRowConfigContext = createContext<ChatRowConfig | null>(null);
@@ -75,13 +80,27 @@ export function useChatRowConfig(): ChatRowConfig {
   const myId = useSession((s) => s.user?.id ?? null);
   const personalOn = useSettings((s) => s.sevenTvPersonalEmotes);
   const sevenTvCosmetics = useSettings((s) => s.sevenTvCosmetics);
+  const supporterLooks = useSettings((s) => s.supporterLooks);
+  const preferSevenTv = useSettings((s) => s.preferSevenTv);
   const shortcutsOn = useModShortcuts();
   const quickMinutes = useQuickTimeoutMinutes();
   const actionsPlace = useModActionsPlace();
   const clock = useClock();
   return useMemo(
-    () => ({ bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics }),
-    [bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics],
+    () => ({
+      bp,
+      smooth,
+      myId,
+      personalOn,
+      shortcutsOn,
+      quickMinutes,
+      actionsPlace,
+      clock,
+      sevenTvCosmetics,
+      supporterLooks,
+      preferSevenTv,
+    }),
+    [bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics, supporterLooks, preferSevenTv],
   );
 }
 
@@ -151,7 +170,8 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   config,
 }: ChatMessageRowProps & { config: ChatRowConfig }) {
   const { sender, replyTo, deleted, parts } = message;
-  const { bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics } = config;
+  const { bp, smooth, myId, personalOn, shortcutsOn, quickMinutes, actionsPlace, clock, sevenTvCosmetics, supporterLooks, preferSevenTv } =
+    config;
   const decor = useChatterDecorWithFlags(sender.id, platform, sevenTvCosmetics);
   // Our own message is already on screen from the outbox when its echo mounts here, so it must not animate in again.
   const ownMessage = myId !== null && myId === sender.id;
@@ -177,7 +197,11 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   const friendBadge = friend && (style === "badge" || style === "both");
   const friendRow = friend && (style === "highlight" || style === "both");
   const friendStars = friend && style === "stars";
-  const paint = decor.sevenTv?.paint;
+  const known = useSupporter(platform, sender.id, sender.login ?? sender.username);
+  const supporter = supporterLooks ? known : null;
+  const paint = resolveNamePaint({ supporter, sevenTv: decor.sevenTv?.paint, preferSevenTv });
+  const accent =
+    supporter?.accent && !supporter.past && !mentioned && !highlighted && !friendRow ? PALETTES[supporter.look.palette].a : undefined;
 
   const modAllowed = moderation !== undefined && !message.pending && !message.reward && moderation.allows(sender);
   /** A moderator or broadcaster may delete what they wrote themselves too. */
@@ -261,6 +285,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
               ? "border-[#f5c518] bg-[#f5c518]/[0.07] hover:bg-[#f5c518]/10"
               : "border-transparent",
       )}
+      style={accent ? { borderLeftColor: accent } : undefined}
       data-selectable
       data-bp-row
       tabIndex={-1}
@@ -314,6 +339,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
             )}
             <RoleBadges roles={sender.roles} />
             <SideKickBadges platform={platform} userId={sender.id} username={sender.username} />
+            {supporter && <ChatHeart supporter={supporter} />}
             {sender.badges.map((badge) => (
               <img
                 key={badge.imageUrl}
@@ -361,21 +387,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
           onClick={onUserClick ? openCard : undefined}
           // Shift+click would start a text selection.
           onMouseDown={(event) => shortcutFor(event) && event.preventDefault()}
-          style={
-            paint
-              ? {
-                  backgroundImage: paint.backgroundImage,
-                  backgroundSize: paint.backgroundSize,
-                  backgroundPosition: "center",
-                  backgroundClip: "text",
-                  WebkitBackgroundClip: "text",
-                  color: "transparent",
-                  filter: paint.filter,
-                }
-              : sender.color
-                ? { color: sender.color }
-                : undefined
-          }
+          style={paint ?? (sender.color ? { color: sender.color } : undefined)}
         >
           {info?.nickname || sender.username}
         </NameTag>

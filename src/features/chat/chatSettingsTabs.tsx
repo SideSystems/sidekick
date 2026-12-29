@@ -102,6 +102,11 @@ export const CHAT_TABS: SettingsTab[] = [
             hint={t("Deleted messages stay in chat, struck through and marked, instead of being replaced by a notice")}
           />
           <Toggle setting="sidekickBadges" label={t("SideKick badges")} hint={t("Show SideKick Dev, Staff and Partner badges in chat")} />
+          <Toggle
+            setting="supporterLooks"
+            label={t("Supporter hearts & looks")}
+            hint={t("Hearts, painted names and cards of people who support SideKick")}
+          />
           <ChoiceSetting
             setting="chatImages"
             label={t("Images in chat")}
@@ -366,6 +371,11 @@ export const CHAT_TABS: SettingsTab[] = [
             hint={t("Loads the largest size of 7TV emotes so enlarged ones aren't blurry · uses more data")}
           />
           <Toggle setting="sevenTvCosmetics" label={t("Name paints & badges")} hint={t("Gradient names and badges of 7TV users")} />
+          <Toggle
+            setting="preferSevenTv"
+            label={t("Prefer 7TV name paints")}
+            hint={t("When someone has both a 7TV paint and a SideKick look")}
+          />
           <Toggle setting="sevenTvPersonalEmotes" label={t("Personal emotes")} hint={t("Emotes 7TV supporters can use in every channel")} />
         </Section>
       </>
@@ -982,8 +992,10 @@ const CHAT_SETTING_KEYS: Array<keyof Settings> = [
   "emotes7tv",
   "emoteHighQuality",
   "sevenTvCosmetics",
+  "preferSevenTv",
   "sevenTvPersonalEmotes",
   "sidekickBadges",
+  "supporterLooks",
   "uploaderPreset",
   "uploaderCustomUrl",
   "uploaderCustomField",

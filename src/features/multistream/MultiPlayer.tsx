@@ -25,6 +25,7 @@ import { LiveSource, type SourceConnection } from "@/features/player/liveSource"
 import { steerLive } from "@/features/player/liveSteering";
 import { PlayerControls, useVideoFitClass } from "@/features/player/PlayerControls";
 import { t } from "@/i18n";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { useWatchActivity } from "@/features/wrapped/useWatchActivity";
 
 /** Below this width a tile has room for the short controls only. */
@@ -305,6 +306,7 @@ export function MultiPlayer({
   // A live stream that plays counts as watched on Kick, like the normal player's.
   const watching = isKick && channel.data?.live === true && !paused;
   useWatchActivity(slug, channel.data?.live === true && !paused);
+  useBoxTime(channel.data?.live === true && !paused, "player");
   useEffect(() => {
     reportWatching(slug, watching);
     return () => reportWatching(slug, false);

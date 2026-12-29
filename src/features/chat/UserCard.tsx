@@ -11,7 +11,7 @@ import { getTwitchCardUser } from "@/platforms/twitch/channel";
 import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AtSign, Gift, VolumeX } from "lucide-react";
+import { AtSign, Flag, Gift, VolumeX } from "lucide-react";
 import { ExternalLink } from "@/components/animate-ui/icons/external-link";
 import { Star } from "@/components/animate-ui/icons/star";
 import { Trash2 } from "@/components/animate-ui/icons/trash-2";
@@ -44,6 +44,12 @@ import { openChannelInApp } from "./ChannelLinkCard";
 import { SideKickBadgeSvg, SideKickCardTitle, sideKickBadgeTitle } from "@/features/badges/SideKickChatBadges";
 import { sideKickBadgeLook, useSideKickBadgesFor } from "@/features/badges/sidekickBadges";
 import { useSettings } from "@/features/settings/settings";
+import { resolveNamePaint } from "@/features/supporters/looks";
+import { reportBackground } from "@/features/supporters/ownBackground";
+import { cardNameCss, SupporterAvatar, SupporterCard, SupporterFacts } from "@/features/supporters/SupporterCard";
+import { ChatHeart } from "@/features/supporters/SupporterHeart";
+import { supportError } from "@/features/supporters/mySupport";
+import { useSupporter, type Supporter } from "@/features/supporters/supporters";
 import { UserMessageHistory } from "./UserMessageHistory";
 import { useModeration } from "./useModeration";
 import { t, tn } from "@/i18n";
@@ -159,8 +165,19 @@ export function UserCard({
     drag.current = null;
   };
   const friend = isFriend(friends, username);
-  const paint = decor.sevenTv?.paint;
   const data = user.data;
+  const supporterLooks = useSettings((s) => s.supporterLooks);
+  const preferSevenTv = useSettings((s) => s.preferSevenTv);
+  // The id from their messages, so the card does not change its look when the details arrive.
+  const known = useSupporter(
+    twitch ? "twitch" : "kick",
+    data?.id ?? own.at(-1)?.sender.id ?? null,
+    twitch ? (data?.slug ?? username) : null,
+  );
+  const supporter = supporterLooks ? known : null;
+  // Someone whose support ended keeps only the grey heart.
+  const wearing = supporter && !supporter.past ? supporter : null;
+  const paint = resolveNamePaint({ supporter, sevenTv: decor.sevenTv?.paint, preferSevenTv, css: cardNameCss });
   const sidekickBadgesEnabled = useSettings((s) => s.sidekickBadges);
   const resolvedSideKickBadges = useSideKickBadgesFor(twitch ? "twitch" : "kick", data?.id ?? null, data?.username ?? username);
   const sidekickBadges = sidekickBadgesEnabled ? resolvedSideKickBadges : [];
@@ -197,6 +214,19 @@ export function UserCard({
     }
   }, [slug, username, user.isPending, user.error, data?.id, data?.ban?.permanent, data?.ban?.expiresAt, showModeration]);
 
+  const myKickId = useSession((s) => s.user?.id ?? null);
+  const ownBackground = wearing?.ownBackground ?? null;
+  // The server counts one report per Kick account.
+  const canReport = ownBackground !== null && myKickId !== null && wearing?.kickUserId !== myKickId;
+  const [reported, setReported] = useState(false);
+  const report = () => {
+    if (!ownBackground) return;
+    setMuteError(null);
+    void reportBackground(ownBackground)
+      .then(() => setReported(true))
+      .catch((error: unknown) => setMuteError(supportError(error)));
+  };
+
   const canHistory = moderation.can && webSession && target !== null && channelId !== null;
   const tabs: Array<{ id: CardTab; label: string }> = [
     { id: "messages", label: "Messages" },
@@ -220,264 +250,299 @@ export function UserCard({
         top,
         width: CARD_WIDTH,
         maxHeight,
-        ...(badgeAccent ? { borderColor: `color-mix(in srgb, ${badgeAccent} 28%, transparent)` } : {}),
+        ...(badgeAccent && !wearing ? { borderColor: `color-mix(in srgb, ${badgeAccent} 28%, transparent)` } : {}),
       }}
-      className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-seam-strong bg-graphite shadow-[var(--shadow-pop)] motion-safe:animate-[pop-in_140ms_var(--ease-out-quick)]"
+      className={cn(
+        "fixed z-50 flex flex-col motion-safe:animate-[pop-in_140ms_var(--ease-out-quick)]",
+        !wearing && "overflow-hidden rounded-2xl border border-seam-strong bg-graphite shadow-[var(--shadow-pop)]",
+      )}
     >
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-        <div
-          className="flex cursor-grab touch-none items-start gap-3 px-4 pt-4 active:cursor-grabbing"
-          onPointerDown={onDragStart}
-          onPointerMove={onDragMove}
-          onPointerUp={onDragEnd}
-          onPointerCancel={onDragEnd}
-        >
-          <div className="relative shrink-0">
-            <span
-              className="block rounded-full"
-              style={badgeAccent ? { boxShadow: `0 0 0 2px color-mix(in srgb, ${badgeAccent} 48%, transparent)` } : undefined}
-            >
-              <Avatar src={data?.avatarUrl ?? null} name={username} size={56} className={badgeAccent ? "block ring-0" : "block"} />
-            </span>
-            {primarySideKickBadge && (
-              <span
-                role="img"
-                aria-label={sideKickBadgeTitle(primarySideKickBadge)}
-                title={sideKickBadgeTitle(primarySideKickBadge)}
-                className="absolute -right-0.5 -bottom-0.5 flex size-[22px] items-center justify-center rounded-full bg-graphite p-[3px] ring-1 ring-white/10"
-              >
-                <SideKickBadgeSvg role={sideKickBadgeLook(primarySideKickBadge)} className="block size-full" />
-              </span>
+      <CardShell supporter={wearing}>
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+          <div
+            className={cn(
+              "flex cursor-grab touch-none items-start gap-3 px-4 active:cursor-grabbing",
+              wearing ? "flex-wrap pt-14 pl-6" : "pt-4",
             )}
-          </div>
-          <div className="min-w-0 flex-1 pt-0.5">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-              {decor.sevenTv?.badge && (
-                <img
-                  src={decor.sevenTv.badge.url}
-                  alt={decor.sevenTv.badge.tooltip}
-                  title={decor.sevenTv.badge.tooltip}
-                  className="h-[18px] w-auto"
-                />
-              )}
-              {/* The name opens their channel in the app. */}
-              <button
-                type="button"
-                onClick={openProfile}
-                // Middle click (or Ctrl+click) opens it in a new panel instead.
-                data-tab-path={channelHref(
-                  twitch ? channelKey("twitch", data?.slug ?? username) : (data?.slug ?? username.toLowerCase().replace(/_/g, "-")),
-                )}
-                title={t("Open their channel")}
-                className="max-w-full truncate rounded-sm text-left text-lg font-bold tracking-tight hover:underline hover:decoration-1 hover:underline-offset-4"
-                style={
-                  paint
-                    ? {
-                        backgroundImage: paint.backgroundImage,
-                        backgroundSize: paint.backgroundSize,
-                        backgroundClip: "text",
-                        WebkitBackgroundClip: "text",
-                        color: "transparent",
-                        filter: paint.filter,
-                      }
-                    : { color: color ?? "var(--color-paper)" }
-                }
-              >
-                {data?.username ?? username}
-              </button>
-              {data?.role && (
+            onPointerDown={onDragStart}
+            onPointerMove={onDragMove}
+            onPointerUp={onDragEnd}
+            onPointerCancel={onDragEnd}
+          >
+            <div className="relative shrink-0">
+              {wearing ? (
+                <SupporterAvatar supporter={wearing}>
+                  <Avatar src={data?.avatarUrl ?? null} name={username} size={72} className="block ring-0" />
+                </SupporterAvatar>
+              ) : (
                 <span
-                  className={cn("rounded-[4px] px-1.5 py-px text-[0.625rem] font-bold tracking-[0.06em] uppercase", ROLE_STYLE[data.role])}
+                  className="block rounded-full"
+                  style={badgeAccent ? { boxShadow: `0 0 0 2px color-mix(in srgb, ${badgeAccent} 48%, transparent)` } : undefined}
                 >
-                  {data.role}
+                  <Avatar src={data?.avatarUrl ?? null} name={username} size={56} className={badgeAccent ? "block ring-0" : "block"} />
                 </span>
               )}
-              {data && data.badges.length > 0 && (
-                <span className="flex shrink-0 items-center gap-1">
-                  {data.badges.map((b) => (
-                    <img key={b.imageUrl} src={b.imageUrl} alt={b.name} title={b.name} className="size-[18px]" />
-                  ))}
+              {primarySideKickBadge && (
+                <span
+                  role="img"
+                  aria-label={sideKickBadgeTitle(primarySideKickBadge)}
+                  title={sideKickBadgeTitle(primarySideKickBadge)}
+                  className="absolute -right-0.5 -bottom-0.5 flex size-[22px] items-center justify-center rounded-full bg-graphite p-[3px] ring-1 ring-white/10"
+                >
+                  <SideKickBadgeSvg role={sideKickBadgeLook(primarySideKickBadge)} className="block size-full" />
                 </span>
               )}
             </div>
-            <SideKickCardTitle badges={sidekickBadges} />
-            <p className={cn("text-xs text-fog", sidekickBadges.length > 0 ? "mt-1" : "mt-0.5")}>
-              {data?.followingSince
-                ? t("Following since {v1}", { v1: dateFormat.format(data.followingSince) })
-                : user.isPending
-                  ? " "
-                  : t("Not following")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("Close")}
-            className="-mt-1 -mr-1 rounded-lg p-1.5 text-fog transition-colors hover:bg-raised hover:text-paper"
-          >
-            <X animateOnHover animateOnTap className="size-4" />
-          </button>
-        </div>
-
-        {showModeration && target && <ModerationStatus moderation={moderation} target={target} ban={data?.ban ?? null} />}
-
-        <div className="mx-4 mt-3 grid grid-cols-3 rounded-xl bg-ink/70">
-          {user.isPending ? (
-            <>
-              <Skeleton className="h-[46px] rounded-lg" />
-              <Skeleton className="h-[46px] rounded-lg" />
-              <Skeleton className="h-[46px] rounded-lg" />
-            </>
-          ) : user.error ? (
-            <p className="col-span-3 px-3 py-2 text-xs text-fog">
-              {t("Details unavailable.")} {describeError(user.error)}
-            </p>
-          ) : (
-            data && (
-              <>
-                <Stat
-                  label={t("Following")}
-                  value={data.followingSince ? shortDate.format(data.followingSince) : "—"}
-                  title={data.followingSince ? t("Since {v1}", { v1: dateFormat.format(data.followingSince) }) : t("Not following")}
-                />
-                <Stat
-                  label={t("Subscribed")}
-                  value={data.subscribedMonths > 0 ? `${data.subscribedMonths} mo` : "—"}
-                  title={data.subscribedMonths > 0 ? monthsLabel(data.subscribedMonths) : t("Not subscribed")}
-                  highlight={data.subscribedMonths > 0}
-                />
-                <Stat
-                  label={t("Account")}
-                  value={data.accountCreated ? accountAge(data.accountCreated) : "—"}
-                  title={data.accountCreated ? t("Created {v1}", { v1: dateFormat.format(data.accountCreated) }) : undefined}
-                />
-              </>
-            )
-          )}
-        </div>
-
-        {muteError && <p className="px-4 pt-2 text-xs text-alert">{muteError}</p>}
-        <div className="flex gap-1.5 px-4 pt-3">
-          {canMention && (
-            <CardAction
-              onClick={() => {
-                insertIntoComposer(`@${username}`);
-                onClose();
-              }}
+            <div // Under the picture, where the background has faded and no ornament reaches.
+              className={cn("min-w-0", wearing ? "order-last -ml-2 basis-full" : "flex-1 pt-0.5")}
             >
-              <AtSign className="size-3.5" />
-              {t("Mention")}
-            </CardAction>
-          )}
-          <CardAction
-            onClick={() => toggleFriend(username)}
-            active={friend}
-            title={friend ? t("Remove from friends") : t("Add to friends")}
-          >
-            <Star animateOnHover animateOnTap className={cn("size-3.5", friend && "fill-current")} />
-            {t("Friend")}
-          </CardAction>
-          {canMute && (
-            <CardAction onClick={toggleMute} active={muted}>
-              {muted ? <Volume2 animateOnHover animateOnTap className="size-3.5" /> : <VolumeX className="size-3.5" />}
-              {muted ? t("Unmute") : t("Mute")}
-            </CardAction>
-          )}
-          {/* Like kick.com's own card: only for someone without a sub. */}
-          {canMute && data?.subscribedMonths === 0 && (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                {decor.sevenTv?.badge && (
+                  <img
+                    src={decor.sevenTv.badge.url}
+                    alt={decor.sevenTv.badge.tooltip}
+                    title={decor.sevenTv.badge.tooltip}
+                    className="h-[18px] w-auto"
+                  />
+                )}
+                {/* The name opens their channel in the app. */}
+                <button
+                  type="button"
+                  onClick={openProfile}
+                  // Middle click (or Ctrl+click) opens it in a new panel instead.
+                  data-tab-path={channelHref(
+                    twitch ? channelKey("twitch", data?.slug ?? username) : (data?.slug ?? username.toLowerCase().replace(/_/g, "-")),
+                  )}
+                  title={t("Open their channel")}
+                  className="max-w-full truncate rounded-sm text-left text-lg font-bold tracking-tight hover:underline hover:decoration-1 hover:underline-offset-4"
+                  style={paint ?? { color: color ?? "var(--color-paper)" }}
+                >
+                  {data?.username ?? username}
+                </button>
+                {supporter && <ChatHeart supporter={supporter} />}
+                {data?.role && (
+                  <span
+                    className={cn(
+                      "rounded-[4px] px-1.5 py-px text-[0.625rem] font-bold tracking-[0.06em] uppercase",
+                      ROLE_STYLE[data.role],
+                    )}
+                  >
+                    {data.role}
+                  </span>
+                )}
+                {data && data.badges.length > 0 && (
+                  <span className="flex shrink-0 items-center gap-1">
+                    {data.badges.map((b) => (
+                      <img key={b.imageUrl} src={b.imageUrl} alt={b.name} title={b.name} className="size-[18px]" />
+                    ))}
+                  </span>
+                )}
+              </div>
+              <SideKickCardTitle badges={sidekickBadges} />
+              <p className={cn("text-xs text-fog", sidekickBadges.length > 0 ? "mt-1" : "mt-0.5")}>
+                {data?.followingSince
+                  ? t("Following since {v1}", { v1: dateFormat.format(data.followingSince) })
+                  : user.isPending
+                    ? " "
+                    : t("Not following")}
+              </p>
+            </div>
             <button
               type="button"
-              aria-label={t("Gift a sub")}
-              title={t("Gift a sub: opens kick.com's chat, where you click their name and press Gift a sub")}
-              onClick={() => void call("open_kick_chat", { slug }).catch((error: unknown) => setMuteError(describeError(error)))}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised text-mist transition-colors duration-150 hover:bg-hover hover:text-signal"
+              onClick={onClose}
+              aria-label={t("Close")}
+              className={cn(
+                "-mt-1 -mr-1 rounded-lg p-1.5 text-fog transition-colors hover:bg-raised hover:text-paper",
+                // Above a frame that reaches into the corner, and readable on any background.
+                wearing && "relative z-20 ml-auto bg-graphite/80",
+              )}
             >
-              <Gift className="size-3.5" />
+              <X animateOnHover animateOnTap className="size-4" />
             </button>
-          )}
-          <button
-            type="button"
-            aria-label={twitch ? t("Open on Twitch") : t("Open on kick.com")}
-            title={twitch ? t("Open on Twitch") : t("Open on kick.com")}
-            onClick={() =>
-              void openExternal(
-                twitch
-                  ? `https://www.twitch.tv/${encodeURIComponent(data?.slug ?? username)}`
-                  : `https://kick.com/${encodeURIComponent(data?.slug ?? username)}`,
-              )
-            }
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised text-mist transition-colors duration-150 hover:bg-hover hover:text-paper"
-          >
-            <ExternalLink animateOnHover animateOnTap className="size-3.5" />
-          </button>
-        </div>
+          </div>
 
-        {tabs.length > 1 && (
-          <div role="tablist" className="mx-4 mt-3 flex gap-5 shadow-[inset_0_-1px_0_var(--color-seam)]">
-            {tabs.map((item) => (
+          {wearing && <SupporterFacts supporter={wearing} />}
+
+          {showModeration && target && <ModerationStatus moderation={moderation} target={target} ban={data?.ban ?? null} />}
+
+          <div className="mx-4 mt-3 grid grid-cols-3 rounded-xl bg-ink/70">
+            {user.isPending ? (
+              <>
+                <Skeleton className="h-[46px] rounded-lg" />
+                <Skeleton className="h-[46px] rounded-lg" />
+                <Skeleton className="h-[46px] rounded-lg" />
+              </>
+            ) : user.error ? (
+              <p className="col-span-3 px-3 py-2 text-xs text-fog">
+                {t("Details unavailable.")} {describeError(user.error)}
+              </p>
+            ) : (
+              data && (
+                <>
+                  <Stat
+                    label={t("Following")}
+                    value={data.followingSince ? shortDate.format(data.followingSince) : "—"}
+                    title={data.followingSince ? t("Since {v1}", { v1: dateFormat.format(data.followingSince) }) : t("Not following")}
+                  />
+                  <Stat
+                    label={t("Subscribed")}
+                    value={data.subscribedMonths > 0 ? `${data.subscribedMonths} mo` : "—"}
+                    title={data.subscribedMonths > 0 ? monthsLabel(data.subscribedMonths) : t("Not subscribed")}
+                    highlight={data.subscribedMonths > 0}
+                  />
+                  <Stat
+                    label={t("Account")}
+                    value={data.accountCreated ? accountAge(data.accountCreated) : "—"}
+                    title={data.accountCreated ? t("Created {v1}", { v1: dateFormat.format(data.accountCreated) }) : undefined}
+                  />
+                </>
+              )
+            )}
+          </div>
+
+          {muteError && <p className="px-4 pt-2 text-xs text-alert">{muteError}</p>}
+          <div className="flex gap-1.5 px-4 pt-3">
+            {canMention && (
+              <CardAction
+                onClick={() => {
+                  insertIntoComposer(`@${username}`);
+                  onClose();
+                }}
+              >
+                <AtSign className="size-3.5" />
+                {t("Mention")}
+              </CardAction>
+            )}
+            <CardAction
+              onClick={() => toggleFriend(username)}
+              active={friend}
+              title={friend ? t("Remove from friends") : t("Add to friends")}
+            >
+              <Star animateOnHover animateOnTap className={cn("size-3.5", friend && "fill-current")} />
+              {t("Friend")}
+            </CardAction>
+            {canMute && (
+              <CardAction onClick={toggleMute} active={muted}>
+                {muted ? <Volume2 animateOnHover animateOnTap className="size-3.5" /> : <VolumeX className="size-3.5" />}
+                {muted ? t("Unmute") : t("Mute")}
+              </CardAction>
+            )}
+            {/* Like kick.com's own card: only for someone without a sub. */}
+            {canMute && data?.subscribedMonths === 0 && (
               <button
-                key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                onClick={() => setChosen(item.id)}
+                aria-label={t("Gift a sub")}
+                title={t("Gift a sub: opens kick.com's chat, where you click their name and press Gift a sub")}
+                onClick={() => void call("open_kick_chat", { slug }).catch((error: unknown) => setMuteError(describeError(error)))}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised text-mist transition-colors duration-150 hover:bg-hover hover:text-signal"
+              >
+                <Gift className="size-3.5" />
+              </button>
+            )}
+            {canReport && (
+              <button
+                type="button"
+                disabled={reported}
+                aria-label={reported ? t("Background reported") : t("Report the background")}
+                title={reported ? t("Background reported") : t("Report the background")}
+                onClick={report}
                 className={cn(
-                  "relative pt-2 pb-2.5 text-xs font-semibold transition-colors",
-                  tab === item.id
-                    ? "text-paper after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-signal"
-                    : "text-fog hover:text-mist",
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised transition-colors duration-150",
+                  reported ? "text-alert" : "text-mist hover:bg-hover hover:text-alert",
                 )}
               >
-                {t(item.label)}
+                <Flag className={cn("size-3.5", reported && "fill-current")} />
               </button>
-            ))}
+            )}
+            <button
+              type="button"
+              aria-label={twitch ? t("Open on Twitch") : t("Open on kick.com")}
+              title={twitch ? t("Open on Twitch") : t("Open on kick.com")}
+              onClick={() =>
+                void openExternal(
+                  twitch
+                    ? `https://www.twitch.tv/${encodeURIComponent(data?.slug ?? username)}`
+                    : `https://kick.com/${encodeURIComponent(data?.slug ?? username)}`,
+                )
+              }
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised text-mist transition-colors duration-150 hover:bg-hover hover:text-paper"
+            >
+              <ExternalLink animateOnHover animateOnTap className="size-3.5" />
+            </button>
           </div>
-        )}
 
-        <div className="px-4 pt-3 pb-4" key={tab}>
-          {tab === "messages" &&
-            (canHistory ? (
-              // Kick keeps everything a chatter wrote; a moderator may read it (it needs the website session).
-              <UserMessageHistory slug={slug} channelId={channelId} userId={target.id} words={words} embedded />
-            ) : recent.length > 0 ? (
-              <div className="rounded-xl bg-ink/50 px-3 py-2.5 ring-1 ring-white/[0.04]">
-                <p className="mb-1.5 text-[0.625rem] font-semibold tracking-[0.08em] text-fog uppercase">{t("Recent messages")}</p>
-                <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto text-[0.8125rem] leading-snug" data-selectable>
-                  {recent.map((m) => (
-                    <li key={m.id} className="group/msg flex gap-2 break-words text-paper/90">
-                      <time className="shrink-0 pt-px font-mono text-[0.625rem] leading-[1.125rem] text-fog tabular">
-                        {formatClock(m.createdAt)}
-                      </time>
-                      <span className="min-w-0 flex-1">
-                        {renderMessage(m.parts, words).map((part, i) =>
-                          part.type === "text" ? <ChatText key={i} text={part.text} /> : <EmoteStack key={i} emotes={part.emotes} />,
+          {tabs.length > 1 && (
+            <div role="tablist" className="mx-4 mt-3 flex gap-5 shadow-[inset_0_-1px_0_var(--color-seam)]">
+              {tabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  onClick={() => setChosen(item.id)}
+                  className={cn(
+                    "relative pt-2 pb-2.5 text-xs font-semibold transition-colors",
+                    tab === item.id
+                      ? "text-paper after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-signal"
+                      : "text-fog hover:text-mist",
+                  )}
+                >
+                  {t(item.label)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="px-4 pt-3 pb-4" key={tab}>
+            {tab === "messages" &&
+              (canHistory ? (
+                // Kick keeps everything a chatter wrote; a moderator may read it (it needs the website session).
+                <UserMessageHistory slug={slug} channelId={channelId} userId={target.id} words={words} embedded />
+              ) : recent.length > 0 ? (
+                <div className="rounded-xl bg-ink/50 px-3 py-2.5 ring-1 ring-white/[0.04]">
+                  <p className="mb-1.5 text-[0.625rem] font-semibold tracking-[0.08em] text-fog uppercase">{t("Recent messages")}</p>
+                  <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto text-[0.8125rem] leading-snug" data-selectable>
+                    {recent.map((m) => (
+                      <li key={m.id} className="group/msg flex gap-2 break-words text-paper/90">
+                        <time className="shrink-0 pt-px font-mono text-[0.625rem] leading-[1.125rem] text-fog tabular">
+                          {formatClock(m.createdAt)}
+                        </time>
+                        <span className="min-w-0 flex-1">
+                          {renderMessage(m.parts, words).map((part, i) =>
+                            part.type === "text" ? <ChatText key={i} text={part.text} /> : <EmoteStack key={i} emotes={part.emotes} />,
+                          )}
+                        </span>
+                        {showModeration && !m.pending && (
+                          <button
+                            type="button"
+                            onClick={() => void moderation.remove(m.id)}
+                            aria-label={t("Delete message")}
+                            title={t("Delete message")}
+                            className="h-fit shrink-0 rounded-md p-1 text-fog opacity-0 transition-[opacity,color] group-hover/msg:opacity-100 hover:text-alert focus-visible:opacity-100"
+                          >
+                            <Trash2 animateOnHover animateOnTap className="size-3" />
+                          </button>
                         )}
-                      </span>
-                      {showModeration && !m.pending && (
-                        <button
-                          type="button"
-                          onClick={() => void moderation.remove(m.id)}
-                          aria-label={t("Delete message")}
-                          title={t("Delete message")}
-                          className="h-fit shrink-0 rounded-md p-1 text-fog opacity-0 transition-[opacity,color] group-hover/msg:opacity-100 hover:text-alert focus-visible:opacity-100"
-                        >
-                          <Trash2 animateOnHover animateOnTap className="size-3" />
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="py-6 text-center text-xs text-fog">{t("Nothing from them in this chat yet.")}</p>
-            ))}
-          {tab === "punishments" && target && <UserPunishments slug={slug} userId={target.id} />}
-          {tab === "moderate" && target && <UserCardModeration moderation={moderation} target={target} ban={data?.ban ?? null} />}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="py-6 text-center text-xs text-fog">{t("Nothing from them in this chat yet.")}</p>
+              ))}
+            {tab === "punishments" && target && <UserPunishments slug={slug} userId={target.id} />}
+            {tab === "moderate" && target && <UserCardModeration moderation={moderation} target={target} ban={data?.ban ?? null} />}
+          </div>
         </div>
-      </div>
+      </CardShell>
     </div>,
     document.body,
   );
+}
+
+/** The plain card, or the one a supporter dressed up. */
+function CardShell({ supporter, children }: { supporter: Supporter | null; children: ReactNode }) {
+  return supporter ? <SupporterCard supporter={supporter}>{children}</SupporterCard> : children;
 }
 
 function Stat({ label, value, title, highlight = false }: { label: string; value: string; title?: string; highlight?: boolean }) {

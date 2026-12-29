@@ -10,6 +10,7 @@ import {
   makeCode,
   ownerFrom,
   parseAdminIds,
+  showcaseFrom,
 } from "../api/_partners.js";
 
 test("parseAdminIds keeps only numbers", () => {
@@ -94,4 +95,21 @@ test("the partners router answers 404 for inherited object keys", async () => {
     await handler({ query: { route }, method: "GET", headers: {} }, res);
     assert.equal(status, 404, route);
   }
+});
+
+test("showcaseFrom puts live partners first and works without Kick", () => {
+  const rows = [
+    { kick_user_id: 1, slug: "a", name: "A", avatar_url: "old" },
+    { kick_user_id: 2, slug: "b", name: "B", avatar_url: null },
+    { kick_user_id: 3, slug: "c", name: "C", avatar_url: null },
+  ];
+  const stream = (id, viewers) => ({ broadcaster_user: { id }, viewer_count: viewers });
+  const list = showcaseFrom(rows, [{ user_id: 1, profile_picture: "new" }], [stream(2, 0), stream(3, 9)]);
+  assert.deepEqual(
+    list.map((p) => p.slug),
+    ["c", "b", "a"],
+  );
+  assert.equal(list[2].avatarUrl, "new");
+  assert.deepEqual(list[0].live, { viewers: 9 });
+  assert.deepEqual(showcaseFrom(rows, [], [])[0], { slug: "a", name: "A", avatarUrl: "old", live: null });
 });

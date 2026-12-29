@@ -26,8 +26,8 @@ SideKick builds keep working because they never contained it.
 
 ## SideKick Partners (`/api/partners/<route>`)
 
-Streamers apply from the app; the admin approves in the app. Every route but `list` checks the user's Kick token with
-`api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. The Discord link is
+Streamers apply from the app; the admin approves in the app. Every route but `list` and `showcase` (the partners with their live streams, for the website) checks the user's Kick token with
+`api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. Only tokens given to SideKick (`KICK_CLIENT_ID`) count, here and for supporters. The Discord link is
 proven with a code in the streamer's Discord custom status, which the server reads from Lanyard itself.
 
 Environment variables (Production), next to the ones above:
@@ -37,7 +37,7 @@ Environment variables (Production), next to the ones above:
 
 Run once in the Supabase SQL editor:
 
-```sql
+````sql
 create table sidekick_partners (
   kick_user_id bigint primary key,
   slug text not null,
@@ -86,7 +86,7 @@ alter table sidekick_badges enable row level security;
 
 -- Lets partners hide/show their own SideKick Partner chat badge from Chat Identity settings:
 alter table sidekick_partners add column if not exists badge_hidden boolean not null default false;
-```
+````
 
 Example rows (you can also manage all badges directly inside SideKick under **Settings → SideKick Partner** as an admin):
 
@@ -94,3 +94,42 @@ Example rows (you can also manage all badges directly inside SideKick under **Se
 insert into sidekick_badges (platform, user_id, username, role, label) values
   ('kick', '41234567', 'NightOwl', 'dev', null);
 ```
+
+## SideKick Supporters (`/api/supporters/<route>`)
+
+Who supports SideKick and what they wear. `list` is public and says nothing about payments. The other routes need the person's Kick
+access token; a Kick channel is not needed.
+
+| Route                                     | Method    | What it does                                                                                                                                            |
+| ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`                                    | GET       | Everybody who supports or once did, without those who hide it. Cached for a minute.                                                                     |
+| `me`                                      | GET       | The person's support, looks, boxes and settings. Stores nothing.                                                                                        |
+| `look`                                    | POST      | Saves the look and the switches. Hiding works after the support ended too.                                                                              |
+| `choose`                                  | POST      | The one free common or rare piece.                                                                                                                      |
+| `link`                                    | POST      | Connects a Twitch account; `{ twitchToken }` must be a token given to SideKick.                                                                         |
+| `unlink`                                  | POST      | Forgets the Twitch account.                                                                                                                             |
+| `background`                              | POST      | The person's own background: `{ data }`, a base64 MP4, WebM or JPEG of at most 1 MB. Waits for approval.                                                |
+| `background-remove`                       | POST      | Deletes it. Works after the support ended too.                                                                                                          |
+| `background-file`                         | GET       | The file, `?id=`. Public once approved; before that for its owner and admins only.                                                                      |
+| `background-report`                       | POST      | `{ id }`: one report per person.                                                                                                                        |
+| `background-pending`, `background-decide` | GET, POST | For admins: what waits or was reported; `{ id, status: "approved" \| "rejected" \| "removed" }`.                                                        |
+| `grant`                                   | POST      | Gives days by hand: `{ kickUserId, days, note }`. Only for ids in `PARTNER_ADMIN_IDS`.                                                                  |
+| `checkout`                                | POST      | Starts a payment and returns `{ clientSecret, key }` for the card fields in the page: `{ plan: "month" \| "d30" \| "d365" \| "custom", amount, lang }`. |
+| `portal`                                  | POST      | Opens Stripe's page to cancel, change the card and download receipts.                                                                                   |
+| `login`, `callback`, `session`            |           | Sign-in with Kick on the shop page. Only its origin may call from a browser.                                                                            |
+| `webhook`                                 | POST      | Stripe tells about payments. The only thing that turns support on.                                                                                      |
+
+Setup:
+
+1. Run `server/sql/supporters.sql` once in the Supabase SQL editor.
+2. In Vercel, set `TWITCH_CLIENT_ID` to the client id the app signs in to Twitch with. `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and
+   `PARTNER_ADMIN_IDS` are the same as for SideKick Partners.
+3. In Vercel, set `SESSION_SECRET` (at least 32 random characters), `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` and `STRIPE_WEBHOOK_SECRET`. Preview
+   deployments get Stripe's test keys and their own database, never the live ones: a customer made with one key is unknown to the other.
+4. In Stripe, add a webhook endpoint at `https://<deployment>/api/supporters/webhook`, API version `2026-12-16.endive`, with the events
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded` and `charge.dispute.closed`.
+5. In Stripe's customer portal settings, allow cancelling at the end of the period, changing the card and the invoice history. Leave
+   switching plans off.
+6. In Kick's developer settings, add the return address `https://<deployment>/api/supporters/callback`.
+7. Only to try the shop from a local copy of the website: `SHOP_ORIGIN` in a preview deployment.

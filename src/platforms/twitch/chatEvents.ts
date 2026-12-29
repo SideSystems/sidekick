@@ -76,6 +76,7 @@ function base(m: IrcMessage, ctx: EventContext, id: string): ChatMessage {
     sender: {
       id: Number(m.tags["user-id"]) || 0,
       username: m.tags["display-name"] || m.tags.login || login,
+      login: m.tags.login || login,
       color: m.tags.color || null,
       roles: [],
       badges: badgesOf(m.tags.badges, ctx),

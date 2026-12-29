@@ -1,5 +1,5 @@
 // SideKick Partners: streamers apply from the app, the admin approves. One function for all routes (/api/partners/<route>).
-// Every route but `list` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
+// Every route but `list` and `showcase` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
 // so nobody can apply for someone else's channel. Admins are the Kick user ids in PARTNER_ADMIN_IDS. See server/README.md.
 
 import {
@@ -10,9 +10,11 @@ import {
   isDecision,
   isDiscordId,
   isOAuthCode,
+  kickByIds,
   makeCode,
   parseAdminIds,
   readBody,
+  showcaseFrom,
   supabase,
   verifyKickToken,
 } from "../_partners.js";
@@ -25,6 +27,7 @@ const DISCORD_REDIRECT = "http://localhost:51736/discord";
 
 const ROUTES = {
   list: { method: "GET", run: list },
+  showcase: { method: "GET", run: showcase },
   me: { method: "GET", run: me },
   apply: { method: "POST", run: apply },
   pending: { method: "GET", run: pending },
@@ -100,6 +103,19 @@ async function list(_req, res) {
     discordId: r.discord_id,
     badgeHidden: Boolean(r.badge_hidden),
   }));
+}
+
+/** For the website, so any origin may read it. Kick being down only takes the live part away. */
+async function showcase(_req, res) {
+  const rows = await (await supabase("?status=eq.approved&select=kick_user_id,slug,name,avatar_url")).json();
+  const ids = rows.map((r) => r.kick_user_id);
+  const [users, streams] = await Promise.all([
+    kickByIds("/users", "id", ids).catch(() => []),
+    kickByIds("/users/livestreams", "user_id", ids).catch(() => []),
+  ]);
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+  return showcaseFrom(rows, users, streams);
 }
 
 async function me(req) {

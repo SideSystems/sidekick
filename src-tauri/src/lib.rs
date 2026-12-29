@@ -36,6 +36,7 @@ mod shazam;
 mod partners;
 #[cfg(target_os = "linux")]
 mod stderr_log;
+mod supporters;
 mod system_info;
 mod telemetry;
 mod twitch;
@@ -627,6 +628,22 @@ pub fn run() {
             partners::partners_discord_verify,
             partners::partners_discord_remove,
             partners::partners_discord_oauth,
+            supporters::supporters_list,
+            supporters::supporters_me,
+            supporters::supporters_look,
+            supporters::supporters_choose,
+            supporters::supporters_link_twitch,
+            supporters::supporters_unlink_twitch,
+            supporters::supporters_portal,
+            supporters::supporters_thanks,
+            supporters::supporters_beat,
+            supporters::supporters_open,
+            supporters::supporters_background,
+            supporters::supporters_background_remove,
+            supporters::supporters_background_file,
+            supporters::supporters_background_report,
+            supporters::supporters_background_pending,
+            supporters::supporters_background_decide,
             updater::update_check,
             updater::update_history,
             updater::update_install,

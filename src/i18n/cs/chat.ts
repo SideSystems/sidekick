@@ -590,4 +590,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Beside the video": "Vedle videa",
   "Chat position": "Umístění chatu",
   "Under the video": "Pod videem",
+  "Supporter hearts & looks": "Srdíčka a vzhledy podporovatelů",
+  "Hearts, painted names and cards of people who support SideKick": "Srdíčka, barevná jména a karty lidí, kteří podporují SideKick",
+  "Prefer 7TV name paints": "Přednost barvám jmen ze 7TV",
+  "When someone has both a 7TV paint and a SideKick look": "Když má někdo barvu ze 7TV i vzhled ze SideKicku",
 };

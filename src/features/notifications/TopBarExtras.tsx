@@ -26,6 +26,8 @@ import { useSession } from "@/features/auth/session";
 import { clearNotifications, dismissToast, markAllRead, markRead, useNotifications, type AppNotification } from "./notifications";
 import { RingingBell } from "./RingingBell";
 import { useDailyReward } from "./useDailyReward";
+import { useMyBoxes } from "@/features/supporters/boxTime";
+import { RewardBox } from "@/features/supporters/RewardBox";
 import { rarityColor } from "@/features/rewards/rarity";
 import { t } from "@/i18n";
 
@@ -42,7 +44,10 @@ export function DailyRewardButton() {
   const [, navigate] = useLocation();
   const now = useNow();
   const { daily, events } = reward;
-  if (!daily && events.length === 0) return null;
+  const sideKick = useMyBoxes();
+  const showSideKick = sideKick.earns || sideKick.waiting > 0;
+  if (!daily && events.length === 0 && !showSideKick) return null;
+  const waiting = reward.anyClaimable || sideKick.waiting > 0;
   const minutes = daily?.conditionType.includes("minutes") ?? false;
   const resetsIn = formatResetsIn(daily?.endsAt ?? null, now);
   const resetsShort = formatResetsShort(daily?.endsAt ?? null, now);
@@ -61,9 +66,11 @@ export function DailyRewardButton() {
               ? t("Daily reward ready")
               : reward.anyClaimable
                 ? t("An event box is ready to open.")
-                : reward.claimed
-                  ? t("Claimed · next one in {v1}", { v1: resetsIn ?? "a bit" })
-                  : t("Daily reward")
+                : sideKick.waiting > 0
+                  ? t("Your SideKick box is ready to open.")
+                  : reward.claimed
+                    ? t("Claimed · next one in {v1}", { v1: resetsIn ?? "a bit" })
+                    : t("Daily reward")
           }
         >
           <svg viewBox="0 0 36 36" className="absolute inset-0" aria-hidden>
@@ -84,15 +91,13 @@ export function DailyRewardButton() {
               className="transition-[stroke-dashoffset] duration-700"
             />
           </svg>
-          <Gift
-            className={cn("size-[17px]", reward.anyClaimable && "text-signal", reward.claimed && !reward.anyClaimable && "opacity-60")}
-          />
+          <Gift className={cn("size-[17px]", waiting && "text-signal", reward.claimed && !waiting && "opacity-60")} />
           {reward.claimed && resetsShort && (
             <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-[5px] bg-raised px-1 py-px text-[0.5625rem] leading-none font-bold text-mist ring-2 ring-ink tabular">
               {resetsShort}
             </span>
           )}
-          {reward.anyClaimable && (
+          {waiting && (
             <span
               data-decor-anim
               className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-signal ring-2 ring-ink motion-safe:animate-[signal-pulse_1.6s_ease-in-out_infinite]"
@@ -204,8 +209,9 @@ export function DailyRewardButton() {
               </div>
             )}
 
+            {showSideKick && <RewardBox onLeave={close} />}
             {events.length > 0 && (
-              <div className={cn("space-y-3 px-4 pb-4", daily ? "border-t border-seam pt-3" : "pt-4")}>
+              <div className={cn("space-y-3 px-4 pb-4", daily || showSideKick ? "border-t border-seam pt-3" : "pt-4")}>
                 <p className="text-2xs font-semibold tracking-wide text-fog uppercase">{t("Event boxes")}</p>
                 {events.map((event) => (
                   <EventBox

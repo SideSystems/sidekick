@@ -39,7 +39,7 @@ jobs:
       - name: Token proxy tests
         if: runner.os == 'Linux'
         working-directory: server
-        run: npm test
+        run: npm ci --ignore-scripts && npm test
 
   rust:
     strategy:

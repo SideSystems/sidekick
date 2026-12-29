@@ -108,6 +108,12 @@ const SettingsSchema = z.object({
   mentionHighlight: z.boolean(),
   /** 7TV name paints, badges and personal emotes of chatters. */
   sevenTvCosmetics: z.boolean(),
+  /** The hearts, painted names, cards and message lines of people who support SideKick. */
+  supporterLooks: z.boolean(),
+  /** Someone with both a 7TV paint and a SideKick look: show the 7TV one. */
+  preferSevenTv: z.boolean(),
+  /** Supporters: tell the server "still here" while watching, for the daily box. */
+  countBoxTime: z.boolean(),
   /** Show SideKick Dev, Staff, Community Manager and Partner badges in chat. */
   sidekickBadges: z.boolean(),
   /** Signed-in user's own SideKick chat badges they chose to hide from Chat Identity settings. */
@@ -378,6 +384,9 @@ const DEFAULT_SETTINGS: Settings = {
   emotes7tv: true,
   mentionHighlight: true,
   sevenTvCosmetics: true,
+  supporterLooks: true,
+  preferSevenTv: false,
+  countBoxTime: true,
   sidekickBadges: true,
   hiddenOwnSidekickBadges: [],
   uploaderPreset: "ctrlv",

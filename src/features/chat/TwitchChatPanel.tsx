@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/cn";
 import { tokenizeText } from "@/kick/emotes";
+import { useBoxTime } from "@/features/supporters/boxTime";
 import { EmoteStack } from "@/features/emotes/EmoteImage";
 import { Button } from "@/components/Button";
 import { TwitchChatClient, type ChatState } from "@/platforms/twitch/chatClient";
@@ -9,6 +10,10 @@ import { loadTwitchChatExtras, wordsForMessage, type TwitchChatExtras } from "@/
 import type { TwitchChatMessage } from "@/platforms/twitch/irc";
 import { startTwitchSignIn, useTwitchSession } from "@/platforms/twitch/session";
 import { SideKickBadges } from "@/features/badges/SideKickChatBadges";
+import { useSettings } from "@/features/settings/settings";
+import { PALETTES, resolveNamePaint } from "@/features/supporters/looks";
+import { ChatHeart } from "@/features/supporters/SupporterHeart";
+import { useSupporter } from "@/features/supporters/supporters";
 import { t } from "@/i18n";
 
 const MAX_LENGTH = 500;
@@ -46,8 +51,14 @@ export function useTwitchChatExtras(login: string, userId: number | null): Twitc
 
 export function TwitchMessageRow({ message, extras, me }: { message: TwitchChatMessage; extras: TwitchChatExtras; me: string | null }) {
   const parts = useMemo(() => tokenizeText(message.text, wordsForMessage(extras.words, message.emotes)), [message, extras]);
+  const supporterLooks = useSettings((s) => s.supporterLooks);
+  const known = useSupporter("twitch", null, message.login);
+  const supporter = supporterLooks ? known : null;
   if (message.system) return <div className="px-4 py-1 text-2xs text-fog italic">{message.text}</div>;
   const mentioned = me !== null && message.login !== me && new RegExp(`(^|\\W)@?${me}(\\W|$)`, "i").test(message.text);
+  const accent = supporter?.accent && !supporter.past && !mentioned ? PALETTES[supporter.look.palette].a : undefined;
+  // This list shows no 7TV paints, so there is nothing to prefer.
+  const paint = resolveNamePaint({ supporter, sevenTv: null, preferSevenTv: false });
   const time = new Date(message.sentAt);
   return (
     <div
@@ -55,6 +66,7 @@ export function TwitchMessageRow({ message, extras, me }: { message: TwitchChatM
         "border-l-2 px-4 py-1 break-words hover:bg-white/[0.03]",
         mentioned ? "border-signal bg-signal-soft/60 hover:bg-signal-soft" : "border-transparent",
       )}
+      style={accent ? { borderLeftColor: accent } : undefined}
     >
       <time className="mr-1.5 font-mono text-2xs tabular text-fog" dateTime={time.toISOString()}>
         {time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -66,7 +78,8 @@ export function TwitchMessageRow({ message, extras, me }: { message: TwitchChatM
         ) : null;
       })}
       <SideKickBadges platform="twitch" username={message.login} />
-      <span className="font-semibold" style={message.color ? { color: message.color } : undefined}>
+      {supporter && <ChatHeart supporter={supporter} />}
+      <span className="font-semibold" style={paint ?? (message.color ? { color: message.color } : undefined)}>
         {message.displayName}
       </span>
       <span className="text-mist">{message.action ? " " : ": "}</span>
@@ -83,6 +96,7 @@ export function TwitchMessageRow({ message, extras, me }: { message: TwitchChatM
 }
 
 export function TwitchChatPanel({ login, userId, plain = false }: { login: string; userId: number | null; plain?: boolean }) {
+  useBoxTime(true, "chat");
   const { messages, state, client, me } = useTwitchChat(login);
   const extras = useTwitchChatExtras(login, userId);
   const listRef = useRef<HTMLDivElement>(null);

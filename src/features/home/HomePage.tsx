@@ -22,7 +22,7 @@ import { useKickSession } from "@/features/auth/kickSession";
 import { CategoryCard, CategoryCardSkeleton } from "@/features/categories/CategoryCard";
 import { useSession } from "@/features/auth/session";
 import { useUi } from "@/app/ui";
-import { DotGreeting } from "./DotGreeting";
+import { DotHeading } from "./DotHeading";
 import { Hero } from "./Hero";
 
 const BigPictureHome = lazy(() => import("@/features/bigpicture/BigPictureHome").then((m) => ({ default: m.BigPictureHome })));
@@ -207,7 +207,7 @@ function Greeting({ seeAll = false }: { seeAll?: boolean }) {
       {/* With the link it is a row's header, so all on one line. */}
       <div className={cn(side && "min-w-0 flex-1", seeAll && "flex flex-wrap items-baseline gap-x-3.5")}>
         {side ? (
-          <DotGreeting lead={hello} name={user?.name ?? null} />
+          <DotHeading id="home" lines={[user ? [`${hello}, `, { colored: user.name }] : [hello]]} max="3.75rem" />
         ) : (
           <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-paper">
             {hello}

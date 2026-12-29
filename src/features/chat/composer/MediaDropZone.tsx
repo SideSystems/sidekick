@@ -8,6 +8,8 @@ import { isMedia } from "./mediaUploads";
 
 /** `dragover` comes several times a second while files are held over the window; silence means they are gone. */
 const GONE_MS = 700;
+/** Below this only the icon and one line fit: the message box alone, under the streams of a multistream. */
+const LOW_PX = 220;
 
 interface Drag {
   /** The pointer is over the chat. */
@@ -92,28 +94,31 @@ export function MediaDropZone({ anchor, onFiles }: { anchor: RefObject<HTMLEleme
   if (!drag) return null;
   const { over, usable, box } = drag;
   const ready = over && usable;
+  const low = box.height < LOW_PX;
   const Icon = usable ? Upload : Ban;
   return createPortal(
     <div style={box} className="pointer-events-none fixed z-[60] p-2 motion-safe:animate-[fade-in_120ms_ease-out]">
       <div
         role="status"
         className={cn(
-          "flex size-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 text-center backdrop-blur-sm transition-colors duration-150",
+          "flex size-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 text-center backdrop-blur-sm transition-colors duration-150",
+          !low && "flex-col",
           ready ? "border-signal bg-ink/85" : "border-seam-strong bg-ink/75",
         )}
       >
         <span
           className={cn(
-            "flex size-16 items-center justify-center rounded-2xl transition-[scale,background-color,color] duration-200 ease-out-quick",
+            "flex shrink-0 items-center justify-center transition-[scale,background-color,color] duration-200 ease-out-quick",
+            low ? "size-8 rounded-lg" : "size-16 rounded-2xl",
             ready ? "scale-110 bg-signal text-ink" : "bg-raised text-mist",
           )}
         >
-          <Icon className={cn("size-7", ready && "motion-safe:animate-bounce")} strokeWidth={2.25} />
+          <Icon className={cn(low ? "size-4" : "size-7", ready && "motion-safe:animate-bounce")} strokeWidth={2.25} />
         </span>
         <p className="text-sm font-bold text-paper">
           {!usable ? t("Only pictures and videos go here") : over ? t("Drop to upload") : t("Drag it here to the chat")}
         </p>
-        {usable && (
+        {usable && !low && (
           <p className="text-xs leading-snug text-fog">
             {t("It is uploaded to {host} and the link goes into your message. Nothing is sent until you press Enter.", { host })}
           </p>

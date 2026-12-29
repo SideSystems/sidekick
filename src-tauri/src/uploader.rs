@@ -245,6 +245,8 @@ async fn upload_multipart(
     let mut url = reqwest::Url::parse(endpoint).map_err(|_| AppError::invalid_request("uploader URL is invalid"))?;
     let mut auth_header = auth_header;
     let mut redirects = 0;
+    // One limit for all, so that redirects do not start it over.
+    let deadline = std::time::Instant::now() + MEDIA_UPLOAD_TIMEOUT;
     let response = loop {
         let mut req = http
             .post(url.clone())
@@ -253,7 +255,7 @@ async fn upload_multipart(
             // A streamed body has no length of its own.
             .header("Content-Length", body.len())
             .body(body_with_progress(body.clone(), on_progress.clone()))
-            .timeout(MEDIA_UPLOAD_TIMEOUT);
+            .timeout(deadline.saturating_duration_since(std::time::Instant::now()));
         if let Some((name, value)) = &auth_header {
             req = req.header(name, value);
         }

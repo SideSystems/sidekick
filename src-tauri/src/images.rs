@@ -18,7 +18,7 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 /// ctrlv.cz can hold requests for many seconds and then answer them together, but some it never answers: wait long, then ask again.
 const CTRLV_TRIES: usize = 3;
 const CTRLV_ANSWER_TIMEOUT: Duration = Duration::from_secs(20);
-/// For everything one link needs: all tries, the page and the picture.
+/// For all tries of one link; when the picture is copied, for the page and the picture together. (In the chat the webview loads the picture.)
 const CTRLV_TIMEOUT: Duration = Duration::from_secs(45);
 const MAX_CTRLV_BYTES: usize = 20 * 1024 * 1024;
 

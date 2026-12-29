@@ -101,7 +101,7 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
                 <ChevronRight animateOnHover animateOnTap className="size-4" />
               </button>
             </div>
-            <p className="pt-1 pr-3 pb-2.5 pl-3 text-[0.8125rem] leading-snug break-words text-paper">
+            <p data-selectable className="pt-1 pr-3 pb-2.5 pl-3 text-[0.8125rem] leading-snug break-words text-paper">
               <RoleBadges roles={message.sender.roles} />
               <span className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
                 {message.sender.username}

@@ -21,7 +21,7 @@ import {
   type PaletteId,
   type Rarity,
 } from "./looks";
-import { chooseStart, SAVING, saveSupport, supportError, type MySupport } from "./mySupport";
+import { chooseStart, keepSaved, SAVING, saveSupport, supportError, type MySupport } from "./mySupport";
 import { backgroundError, removeBackground, uploadBackground } from "./ownBackground";
 import { SimpleBackground, SimpleOrnament } from "./simpleArt";
 import { OwnBackground } from "./SupporterCard";
@@ -78,7 +78,12 @@ export function LookEditor(props: {
   const missing = missingPieces(look, me.owned);
   const dirty = JSON.stringify(look) !== JSON.stringify(saved);
   const refresh = () => client.invalidateQueries({ queryKey: ["my-support"] });
-  const save = useMutation({ mutationKey: SAVING, mutationFn: () => saveSupport({ look }, me), onSettled: refresh });
+  const save = useMutation({
+    mutationKey: SAVING,
+    mutationFn: (look: Look) => saveSupport({ look }, me),
+    onSuccess: (_, look) => void keepSaved(client, { look }),
+    onSettled: refresh,
+  });
   const change = (changes: Partial<Look>) => {
     save.reset();
     setLook((now) => ({ ...now, ...changes }));
@@ -177,7 +182,7 @@ export function LookEditor(props: {
             missing={missing}
             slot={tab}
             canSave={active && dirty && missing.length === 0 && !save.isPending}
-            onSave={() => save.mutate()}
+            onSave={() => save.mutate(look)}
             onReset={dirty ? () => change(saved) : undefined}
             onChosen={refresh}
           />

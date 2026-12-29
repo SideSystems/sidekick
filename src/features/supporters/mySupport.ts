@@ -1,6 +1,6 @@
 /** The signed-in person's own support: how long it runs, what they own and wear. The server decides all of it. */
 import { useEffect } from "react";
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/session";
 import { getLanguage, t } from "@/i18n";
 import { toKickError } from "@/kick/errors";
@@ -153,6 +153,10 @@ const SWITCHING = [...SAVING, "switch"];
 
 export const useSwitchesSaving = () => useIsMutating({ mutationKey: SWITCHING }) > 0;
 
+/** Puts what was saved into this app's copy: reading it back can fail, and the next change must not start from the old look. */
+export const keepSaved = (client: QueryClient, changes: SupportChanges) =>
+  client.setQueryData<MySupport>([...KEY, useSession.getState().user?.id ?? null], (me) => me && { ...me, ...changes });
+
 /** The switches: `now` moves at once and goes back if the server refuses. */
 export function useSaveSupport(me: MySupport) {
   const client = useQueryClient();
@@ -160,6 +164,7 @@ export function useSaveSupport(me: MySupport) {
   const save = useMutation({
     mutationKey: SWITCHING,
     mutationFn: (changes: SupportChanges) => (changes.onTwitch ? linkTwitch() : saveSupport(changes, me)),
+    onSuccess: (_, changes) => void keepSaved(client, changes),
     onSettled: () => client.invalidateQueries({ queryKey: KEY }),
   });
   return { save, saving, now: save.isPending ? { ...me, ...save.variables } : me };

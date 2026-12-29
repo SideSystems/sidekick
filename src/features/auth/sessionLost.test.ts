@@ -88,6 +88,41 @@ describe("the notice that Kick ended the session", () => {
     expect(lost()).toBe(false);
   });
 
+  it("goes away once Kick accepts the sign-in, even if the profile does not load at first", async () => {
+    call.mockResolvedValue(true);
+    getCurrentUser.mockRejectedValueOnce(new KickError("network", "offline"));
+    useSessionLost.setState({ lost: true });
+    await signIn("app");
+    expect(useSession.getState().phase).toBe("signed_in");
+    expect(lost()).toBe(false);
+  });
+
+  it("does not come from a restore that a sign-in and a sign-out have overtaken", async () => {
+    vi.useFakeTimers();
+    let answer = (_: unknown) => {};
+    let asked = 0;
+    call.mockImplementation((command: string) => {
+      if (command !== "auth_status") return Promise.resolve(true);
+      asked += 1;
+      if (asked === 1) return Promise.resolve({ credentialsConfigured: true, hasSession: true });
+      return new Promise((resolve) => (answer = resolve));
+    });
+    getCurrentUser.mockRejectedValueOnce(new KickError("unauthorized", "unauthorized"));
+    const boot = bootSession();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toBe(2);
+    await signIn("app");
+    answer({ hasSession: true });
+    await boot;
+    expect(useSession.getState().phase).toBe("signed_in");
+    await signOut();
+    call.mockResolvedValue(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    expect(useSession.getState().phase).toBe("signed_out");
+    expect(lost()).toBe(false);
+  });
+
   it.each(["auth_cancelled", "auth_timeout"] as const)("keeps the earlier sign-in and the notice after %s", async (kind) => {
     useSessionLost.setState({ lost: true });
     call.mockImplementation(async (command: string) => {

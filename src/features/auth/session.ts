@@ -49,6 +49,15 @@ export const useSession = create<SessionState>(() => ({
 }));
 
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+/** The restore that may still change the state; an older one still waiting for an answer may not. */
+let restoreRun = 0;
+
+/** Ends a restore that is waiting or running and returns the number of the next one. */
+function endRestore(): number {
+  clearTimeout(restoreTimer);
+  restoreRun += 1;
+  return restoreRun;
+}
 
 async function enterSignedIn(): Promise<void> {
   const user = await getCurrentUser();
@@ -62,18 +71,19 @@ async function signInGone(): Promise<boolean> {
 }
 
 async function restore(): Promise<void> {
-  clearTimeout(restoreTimer);
+  const run = endRestore();
   try {
     const restored = await call<boolean>("auth_restore");
-    if (restored) await enterSignedIn();
-    else {
-      // Only called with a saved session: `false` means Kick refused it.
-      useSession.setState({ phase: "signed_out", user: null, error: null });
-      noteSessionLost();
-    }
+    const user = restored ? await getCurrentUser() : null;
+    if (run !== restoreRun) return;
+    useSession.setState({ phase: user ? "signed_in" : "signed_out", user, error: null });
+    // Only called with a saved session: `false` means Kick refused it.
+    if (!user) noteSessionLost();
   } catch (error) {
     const kickError = toKickError(error);
-    if (kickError.kind === "unauthorized" && (await signInGone())) {
+    const gone = kickError.kind === "unauthorized" && (await signInGone());
+    if (run !== restoreRun) return;
+    if (gone) {
       useSession.setState({ phase: "signed_out", user: null, error: null });
       noteSessionLost();
       return;
@@ -105,15 +115,15 @@ export async function bootSession(): Promise<void> {
 
 export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promise<void> {
   const before = useSession.getState().phase;
-  clearTimeout(restoreTimer);
+  endRestore();
   useSession.setState({ phase: "signing_in", error: null });
   try {
     // In-app kick.com window: one login gives both the OAuth token and the
     // website session (follows). The system browser is a fallback without follows.
     await call(via === "app" ? "auth_sign_in" : "auth_sign_in_browser");
+    clearSessionLost();
     await enterSignedIn();
     await loadKickSession();
-    clearSessionLost();
     const name = useSession.getState().user?.name;
     if (name) showSignInWelcome(name);
   } catch (error) {
@@ -135,6 +145,7 @@ export function cancelSignIn(): void {
 
 export async function signOut(): Promise<void> {
   await call("auth_sign_out");
+  endRestore();
   useSession.setState({ phase: "signed_out", user: null, error: null });
   await loadKickSession();
   clearSessionLost();
@@ -142,12 +153,15 @@ export async function signOut(): Promise<void> {
 
 export async function saveAppCredentials(clientId: string, clientSecret: string): Promise<void> {
   await call("app_credentials_save", { clientId, clientSecret });
+  endRestore();
   useSession.setState({ phase: "signed_out", clientId: clientId.trim(), customApp: true, error: null });
 }
 
 /** Forgets the user's own Kick app; a build with a built-in one falls back to it, otherwise setup returns. */
 export async function clearAppCredentials(): Promise<void> {
   await call("app_credentials_clear");
+  endRestore();
+  clearSessionLost();
   const status = await call<AuthStatus>("auth_status");
   useSession.setState({
     phase: status.credentialsConfigured ? "signed_out" : "setup",

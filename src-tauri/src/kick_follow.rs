@@ -16,8 +16,8 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 
 use crate::error::{AppError, AppResult};
-use crate::secrets;
-use crate::web_session::{is_slug, COOKIE_VALUE, SESSION_COOKIE};
+use crate::web_session::{is_slug, unauthorized_error, COOKIE_VALUE, SESSION_COOKIE};
+use crate::{secrets, AppState};
 
 pub const FOLLOW_WINDOW: &str = "kick-follow";
 const TITLE_PREFIX: &str = "sidekick-follow:";
@@ -139,9 +139,8 @@ pub async fn kick_set_follow(app: AppHandle, slug: String, following: bool) -> A
             Ok(())
         }
         401 => {
-            log::info!("{line}");
-            secrets::clear_web_session()?;
-            Err(AppError::WebSessionRequired)
+            log::warn!("{line}");
+            Err(unauthorized_error(&app.state::<AppState>().http, &token, &line).await?)
         }
         _ => {
             log::warn!("{line}");

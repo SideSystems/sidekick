@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { KickError } from "@/kick/errors";
+
+const { call } = vi.hoisted(() => ({ call: vi.fn() }));
+vi.mock("@/lib/ipc", () => ({ call }));
+vi.mock("@/kick/official/users", () => ({ getCurrentUser: async () => ({ id: 1, name: "someone" }) }));
+
+const { bootSession, handleUnauthorized, signIn, signOut, useSession } = await import("./session");
+const { markKickSessionExpired, useKickSession } = await import("./kickSession");
+const { useSessionLost } = await import("./sessionLost");
+
+const lost = () => useSessionLost.getState().lost;
+
+beforeEach(() => {
+  call.mockReset();
+  useSessionLost.setState({ lost: false });
+  useSession.setState({ phase: "signed_in" });
+  useKickSession.setState({ status: "connected" });
+});
+
+describe("the notice that Kick ended the session", () => {
+  it("shows when the kick.com session or the sign-in is lost", async () => {
+    call.mockResolvedValue({ hasSession: false });
+    markKickSessionExpired();
+    expect(lost()).toBe(true);
+    useSessionLost.setState({ lost: false });
+    expect(await handleUnauthorized()).toBe(true);
+    expect(lost()).toBe(true);
+  });
+
+  it("ignores an `unauthorized` that is not about the Kick sign-in", async () => {
+    call.mockResolvedValue({ hasSession: true });
+    expect(await handleUnauthorized()).toBe(false);
+    expect(useSession.getState().phase).toBe("signed_in");
+    expect(lost()).toBe(false);
+  });
+
+  it("shows when Kick refuses the saved session only after an offline start", async () => {
+    vi.useFakeTimers();
+    let online = false;
+    call.mockImplementation(async (command: string) => {
+      if (command === "auth_status") return { credentialsConfigured: true, hasSession: true };
+      if (!online) throw new KickError("network", "offline");
+      return false;
+    });
+    await bootSession();
+    expect(useSession.getState().phase).toBe("restoring");
+    expect(lost()).toBe(false);
+    online = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    vi.useRealTimers();
+    expect(useSession.getState().phase).toBe("signed_out");
+    expect(lost()).toBe(true);
+  });
+
+  it("stays away when there was no session to lose", async () => {
+    call.mockResolvedValue({ hasSession: false });
+    useKickSession.setState({ status: "disconnected" });
+    useSession.setState({ phase: "signed_out" });
+    markKickSessionExpired();
+    await handleUnauthorized();
+    expect(lost()).toBe(false);
+  });
+
+  it("goes away on a sign-out and on a sign-in", async () => {
+    call.mockResolvedValue(true);
+    useSessionLost.setState({ lost: true });
+    await signOut();
+    expect(lost()).toBe(false);
+    useSessionLost.setState({ lost: true });
+    await signIn("app");
+    expect(lost()).toBe(false);
+  });
+
+  it.each(["auth_cancelled", "auth_timeout"] as const)("keeps the earlier sign-in and the notice after %s", async (kind) => {
+    useSessionLost.setState({ lost: true });
+    call.mockImplementation(async (command: string) => {
+      if (command === "auth_sign_in") throw new KickError(kind, kind);
+      return command === "auth_restore";
+    });
+    await signIn("app");
+    expect(useSession.getState().phase).toBe("signed_in");
+    expect(lost()).toBe(true);
+  });
+});

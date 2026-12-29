@@ -77,10 +77,14 @@ pub(crate) const POLL_INTERVAL: Duration = Duration::from_millis(400);
 const LOGIN_SCRIPT: &str = include_str!("login_window.js");
 pub(crate) const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
+/// The HTTP status an authenticated request with `token` gets.
+async fn probe(http: &reqwest::Client, url: &str, token: &str) -> AppResult<u16> {
+    Ok(http.get(url).bearer_auth(token).header("Accept", "application/json").send().await?.status().as_u16())
+}
+
 /// `Ok(true)` if Kick accepts the token, `Ok(false)` on 401/403.
 async fn session_works(http: &reqwest::Client, token: &str) -> AppResult<bool> {
-    let response = http.get(PROBE_URL).bearer_auth(token).header("Accept", "application/json").send().await?;
-    match response.status().as_u16() {
+    match probe(http, PROBE_URL, token).await? {
         200..=299 => Ok(true),
         401 | 403 => Ok(false),
         status => Err(AppError::Http { status, detail: None }),
@@ -97,6 +101,49 @@ pub(crate) async fn store_session(state: &AppState, token: &str) -> AppResult<bo
     }
     secrets::save_web_session(token)?;
     Ok(true)
+}
+
+/// One 401 may be a hiccup on Kick's side: wait this long before asking again.
+const RECHECK_DELAY: Duration = Duration::from_secs(1);
+/// A session found working is not checked again for this long, so a route that always answers 401 costs no extra requests.
+const RECHECK_INTERVAL: Duration = Duration::from_secs(30);
+/// When the session was last found working after a 401. Held during the check: requests that failed together share one.
+static LAST_RECHECK: tokio::sync::Mutex<Option<std::time::Instant>> = tokio::sync::Mutex::const_new(None);
+
+/// Whether Kick refuses the token here too. Only a 401 counts: a 403, 429, 5xx or no answer says nothing about the session.
+async fn refused_again(http: &reqwest::Client, url: &str, token: &str) -> bool {
+    matches!(probe(http, url, token).await, Ok(401))
+}
+
+/// The error for a request that got 401 with the website session `token`. Ends the session only when a second request is
+/// refused as well. `request` is for the log.
+pub(crate) async fn unauthorized_error(http: &reqwest::Client, token: &str, request: &str) -> AppResult<AppError> {
+    let still_signed_in = AppError::Http { status: 401, detail: None };
+    let mut last_recheck = LAST_RECHECK.lock().await;
+    match secrets::web_session()? {
+        None => return Ok(AppError::WebSessionRequired),
+        // Signed in again meanwhile: the old token says nothing about the new one.
+        Some(current) if current != token => return Ok(still_signed_in),
+        Some(_) => {}
+    }
+    if last_recheck.is_some_and(|at| at.elapsed() < RECHECK_INTERVAL) {
+        return Ok(still_signed_in);
+    }
+    tokio::time::sleep(RECHECK_DELAY).await;
+    if !refused_again(http, PROBE_URL, token).await {
+        log::warn!("kick.com answered 401 to {request}, but not to the check: keeping the session");
+        *last_recheck = Some(std::time::Instant::now());
+        return Ok(still_signed_in);
+    }
+    // A sign-in or sign-out during the check has already replaced this token.
+    match secrets::web_session()? {
+        None => return Ok(AppError::WebSessionRequired),
+        Some(current) if current != token => return Ok(still_signed_in),
+        Some(_) => {}
+    }
+    log::warn!("kick.com session ended: 401 to {request} and to the check");
+    secrets::clear_web_session()?;
+    Ok(AppError::WebSessionRequired)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -598,6 +645,29 @@ mod tests {
         assert!(!allowed("https://kick.com.evil.net/"));
         assert!(!allowed("https://example.com/"));
         assert!(!allowed("http://localhost:1420/"));
+    }
+
+    /// Answers one request with `status`.
+    async fn answer_once(status: &'static str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0u8; 2048]).await;
+            let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn only_a_second_401_ends_the_session() {
+        let http = reqwest::Client::new();
+        assert!(refused_again(&http, &answer_once("401 Unauthorized").await, "t").await);
+        for status in ["200 OK", "403 Forbidden", "429 Too Many Requests", "503 Service Unavailable"] {
+            assert!(!refused_again(&http, &answer_once(status).await, "t").await, "{status}");
+        }
+        assert!(!refused_again(&http, "http://127.0.0.1:1/", "t").await, "no answer");
     }
 
     #[test]

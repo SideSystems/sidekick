@@ -4,6 +4,7 @@ import { defaultSignInVia } from "@/lib/platform";
 import { toKickError, type KickError } from "@/kick/errors";
 import { getCurrentUser } from "@/kick/official/users";
 import { loadKickSession } from "./kickSession";
+import { clearSessionLost, noteSessionLost } from "./sessionLost";
 import { showSignInWelcome } from "./welcomeStore";
 import type { KickUser } from "@/kick/types";
 
@@ -59,11 +60,16 @@ async function restore(): Promise<void> {
   try {
     const restored = await call<boolean>("auth_restore");
     if (restored) await enterSignedIn();
-    else useSession.setState({ phase: "signed_out", user: null, error: null });
+    else {
+      // Only called with a saved session: `false` means Kick refused it.
+      useSession.setState({ phase: "signed_out", user: null, error: null });
+      noteSessionLost();
+    }
   } catch (error) {
     const kickError = toKickError(error);
     if (kickError.kind === "unauthorized") {
       useSession.setState({ phase: "signed_out", user: null, error: null });
+      noteSessionLost();
       return;
     }
     // Keep the saved session and try again; the app stays usable meanwhile.
@@ -92,6 +98,8 @@ export async function bootSession(): Promise<void> {
 }
 
 export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promise<void> {
+  const before = useSession.getState().phase;
+  clearTimeout(restoreTimer);
   useSession.setState({ phase: "signing_in", error: null });
   try {
     // In-app kick.com window: one login gives both the OAuth token and the
@@ -99,11 +107,19 @@ export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promi
     await call(via === "app" ? "auth_sign_in" : "auth_sign_in_browser");
     await enterSignedIn();
     await loadKickSession();
+    clearSessionLost();
     const name = useSession.getState().user?.name;
     if (name) showSignInWelcome(name);
   } catch (error) {
     const kickError = toKickError(error);
-    useSession.setState({ phase: "signed_out", error: kickError.kind === "auth_cancelled" ? null : kickError });
+    const shown = kickError.kind === "auth_cancelled" ? null : kickError;
+    // Signing in again did not work out: the sign-in from before still stands.
+    if (before === "signed_in" || before === "restoring") {
+      await Promise.all([restore(), loadKickSession()]);
+      if (shown) useSession.setState({ error: shown });
+      return;
+    }
+    useSession.setState({ phase: "signed_out", error: shown });
   }
 }
 
@@ -115,6 +131,7 @@ export async function signOut(): Promise<void> {
   await call("auth_sign_out");
   useSession.setState({ phase: "signed_out", user: null, error: null });
   await loadKickSession();
+  clearSessionLost();
 }
 
 export async function saveAppCredentials(clientId: string, clientSecret: string): Promise<void> {
@@ -136,11 +153,15 @@ export async function clearAppCredentials(): Promise<void> {
 }
 
 /**
- * Called when any request reports the session is gone. Returns `true` only on
- * the signed-in → signed-out transition, so callers can refetch exactly once.
+ * Called when any request reports `unauthorized`. Twitch, the partners and a missing permission report it too, so the backend is
+ * asked whether the Kick sign-in is really gone. Returns `true` only on the signed-in → signed-out transition, so callers can
+ * refetch exactly once.
  */
-export function handleUnauthorized(): boolean {
+export async function handleUnauthorized(): Promise<boolean> {
   if (useSession.getState().phase !== "signed_in") return false;
+  const status = await call<AuthStatus>("auth_status").catch(() => null);
+  if (!status || status.hasSession || useSession.getState().phase !== "signed_in") return false;
   useSession.setState({ phase: "signed_out", user: null });
+  noteSessionLost();
   return true;
 }

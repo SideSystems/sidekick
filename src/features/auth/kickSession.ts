@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { t } from "@/i18n";
 import { call } from "@/lib/ipc";
 import { platform, useKickLogin } from "@/lib/platform";
+import { noteSessionLost } from "./sessionLost";
 
 /**
  * kick.com website session. Kick's website API (follows, follow/unfollow)
@@ -77,5 +78,6 @@ export function noKickSessionOnLinuxHint(): string {
 
 /** Called when a request reports the website session expired (Rust has already cleared it). */
 export function markKickSessionExpired(): void {
+  if (useKickSession.getState().status === "connected") noteSessionLost();
   useKickSession.setState({ status: "disconnected" });
 }

@@ -102,8 +102,12 @@ async fn send(state: &AppState, request: &KickRequest, bearer: Option<&str>) -> 
 
 /// Resolves the token for a request: `(token, is_user_token)`.
 async fn bearer_for(state: &AppState, mode: AuthMode) -> AppResult<(String, bool)> {
-    if let Some(token) = state.auth.user_token(&state.http).await? {
-        return Ok((token, true));
+    match state.auth.user_token(&state.http).await {
+        Ok(Some(token)) => return Ok((token, true)),
+        Ok(None) => {}
+        // The sign-in could not be renewed but is kept (see `user_token`): public data must not wait for it.
+        Err(AppError::Http { status: 400..=499, .. }) if mode == AuthMode::Auto => {}
+        Err(error) => return Err(error),
     }
     match mode {
         AuthMode::User => Err(AppError::Unauthorized),
@@ -256,8 +260,7 @@ async fn kick_request_inner(state: &AppState, request: &KickRequest) -> AppResul
         let session = crate::secrets::web_session()?.ok_or(AppError::WebSessionRequired)?;
         return match into_json(send(state, request, Some(&session)).await?).await {
             Err(AppError::Unauthorized) => {
-                crate::secrets::clear_web_session()?;
-                Err(AppError::WebSessionRequired)
+                Err(crate::web_session::unauthorized_error(&state.http, &session, &describe_request(request)).await?)
             }
             other => other,
         };

@@ -543,11 +543,13 @@ const Tile = memo(function Tile({ picture, onPick }: { picture: SavedPicture; on
   const source = imageSourceFor(picture.url);
   const media = useMediaSource(source ?? "");
   const [ratio, setRatio] = useState(() => ratios.get(picture.url));
-  const [failed, setFailed] = useState(false);
+  // By link: a move to another host gives the tile a new one.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const onFailed = () => setFailedUrl(picture.url);
   const [renaming, setRenaming] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const broken = source === null || media === null || failed;
+  const broken = source === null || media === null || failedUrl === picture.url;
   const rootRef = useRef<HTMLDivElement>(null);
   // Every <video> holds a decoder and is slow to open: only those that stay on screen for a moment get one, not those scrolled past.
   const inView = useInView(rootRef, false);
@@ -597,13 +599,13 @@ const Tile = memo(function Tile({ picture, onPick }: { picture: SavedPicture; on
                 playsInline
                 preload="metadata"
                 onLoadedMetadata={(e) => onRatio(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
-                onError={() => setFailed(true)}
+                onError={onFailed}
                 className="block size-full object-cover"
               />
             )}
           </span>
         ) : (
-          <GridImage url={media.url} onRatio={onRatio} onFailed={() => setFailed(true)} />
+          <GridImage url={media.url} onRatio={onRatio} onFailed={onFailed} />
         )}
       </button>
       <div className="absolute top-1 right-1 flex gap-1 opacity-0 transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100">

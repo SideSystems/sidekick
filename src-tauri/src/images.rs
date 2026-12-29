@@ -18,7 +18,7 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 /// ctrlv.cz can hold requests for many seconds and then answer them together, but some it never answers: wait long, then ask again.
 const CTRLV_TRIES: usize = 3;
 const CTRLV_ANSWER_TIMEOUT: Duration = Duration::from_secs(20);
-/// For the whole answer, picture included.
+/// For everything one link needs: all tries, the page and the picture.
 const CTRLV_TIMEOUT: Duration = Duration::from_secs(45);
 const MAX_CTRLV_BYTES: usize = 20 * 1024 * 1024;
 
@@ -63,6 +63,12 @@ async fn get_ctrlv(http: &reqwest::Client, url: &str) -> AppResult<reqwest::Resp
     Err(last)
 }
 
+async fn within_ctrlv_timeout<T>(work: impl std::future::Future<Output = AppResult<T>>) -> AppResult<T> {
+    tokio::time::timeout(CTRLV_TIMEOUT, work)
+        .await
+        .unwrap_or_else(|_| Err(AppError::Network { message: "ctrlv.cz did not answer in time".into() }))
+}
+
 /// The `/shots/…` path of the picture on a ctrlv share page, or `None` when the page has no image.
 async fn ctrlv_shot(http: &reqwest::Client, code: &str) -> AppResult<Option<String>> {
     let response = get_ctrlv(http, &format!("{CTRLV_BASE}{code}")).await?;
@@ -87,22 +93,25 @@ pub async fn resolve_ctrlv(state: State<'_, AppState>, code: String) -> AppResul
     if !is_ctrlv_code(&code) {
         return Err(AppError::invalid_request("not a ctrlv code"));
     }
-    Ok(ctrlv_shot(&state.http, &code).await?.map(|path| format!("https://ctrlv.cz{path}")))
+    Ok(within_ctrlv_timeout(ctrlv_shot(&state.http, &code)).await?.map(|path| format!("https://ctrlv.cz{path}")))
 }
 
 /// The bytes of a ctrlv picture, for moving it to another host. `path` is that of its link: a share code (`/PL22`) or the picture (`/shots/…`).
 #[tauri::command]
 pub async fn fetch_ctrlv_image(state: State<'_, AppState>, path: String) -> AppResult<tauri::ipc::Response> {
-    let code = path.trim_matches('/');
-    let shot = if is_shot_path(&path) {
-        path
-    } else if is_ctrlv_code(code) {
-        ctrlv_shot(&state.http, code).await?.ok_or_else(|| AppError::InvalidResponse { message: "ctrlv has no such picture".into() })?
-    } else {
-        return Err(AppError::invalid_request("not a ctrlv picture"));
-    };
-    let response = get_ctrlv(&state.http, &format!("https://ctrlv.cz{shot}")).await?;
-    image_bytes(response, MAX_CTRLV_BYTES).await
+    within_ctrlv_timeout(async {
+        let code = path.trim_matches('/');
+        let shot = if is_shot_path(&path) {
+            path
+        } else if is_ctrlv_code(code) {
+            ctrlv_shot(&state.http, code).await?.ok_or_else(|| AppError::InvalidResponse { message: "ctrlv has no such picture".into() })?
+        } else {
+            return Err(AppError::invalid_request("not a ctrlv picture"));
+        };
+        let response = get_ctrlv(&state.http, &format!("https://ctrlv.cz{shot}")).await?;
+        image_bytes(response, MAX_CTRLV_BYTES).await
+    })
+    .await
 }
 
 /// The body of an answer that must be a picture of at most `max` bytes.

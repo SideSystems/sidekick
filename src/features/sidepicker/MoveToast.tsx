@@ -16,6 +16,7 @@ function buttonPlace(): { right: number; bottom: number } | null {
 export function MoveToast() {
   const result = useCtrlvMove((s) => s.result);
   const [place, setPlace] = useState<ReturnType<typeof buttonPlace>>(null);
+  const [host, setHost] = useState<Element | null>(() => document.fullscreenElement);
   const close = () => useCtrlvMove.setState({ result: null });
   useLayoutEffect(() => {
     if (!result) return;
@@ -24,6 +25,11 @@ export function MoveToast() {
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, [result]);
+  useEffect(() => {
+    const onChange = () => setHost(document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
   useEffect(() => {
     if (!result) return;
     const timer = setTimeout(close, SHOWN_MS);
@@ -72,6 +78,6 @@ export function MoveToast() {
         )}
       </div>
     </div>,
-    document.fullscreenElement ?? document.body,
+    host ?? document.body,
   );
 }

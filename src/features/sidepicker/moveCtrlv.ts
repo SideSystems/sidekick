@@ -48,7 +48,9 @@ async function movePicture(id: string, url: string): Promise<"moved" | "gone" | 
     // Removed meanwhile, or moved by the other window.
     if (!hasPicture(id, url)) return "gone";
     try {
-      setPictureUrl(id, url, await copyCtrlvPicture(url));
+      const copy = await copyCtrlvPicture(url);
+      if (!hasPicture(id, url)) return "gone";
+      setPictureUrl(id, url, copy);
       return "moved";
     } catch (error) {
       const wait = limitPause(error);

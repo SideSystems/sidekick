@@ -10,9 +10,9 @@ vi.mock("@tauri-apps/api/event", () => ({
 const call = vi.fn(async () => undefined);
 vi.mock("@/lib/ipc", () => ({ call }));
 const uploadMediaFile = vi.fn<(file: File, id: string) => Promise<string>>();
+vi.mock("@/features/sidepicker/uploadHost", () => ({ uploadHost: () => "kappalol.com" }));
 vi.mock("@/features/sidepicker/upload", () => ({ uploadMediaFile }));
-const { cancelUpload, uploadIntoMessage, useMediaUploads } = await import("./mediaUploads");
-const { useComposerBus } = await import("../composerBus");
+const { cancelUpload, takeWaitingLinks, uploadIntoMessage, useMediaUploads } = await import("./mediaUploads");
 
 const video = new File([new Uint8Array([1])], "clip.mp4", { type: "video/mp4" });
 const uploads = () => useMediaUploads.getState().uploads;
@@ -20,8 +20,7 @@ const uploads = () => useMediaUploads.getState().uploads;
 describe("uploadIntoMessage", () => {
   beforeEach(() => {
     uploadMediaFile.mockReset();
-    useMediaUploads.setState({ uploads: [] });
-    useComposerBus.setState({ request: null });
+    useMediaUploads.setState({ uploads: [], links: [] });
   });
 
   it("shows how far the file is and then puts its link into the message", async () => {
@@ -37,7 +36,7 @@ describe("uploadIntoMessage", () => {
     await done;
     expect(uploads()).toEqual([]);
     expect(insert).toHaveBeenCalledWith("https://kappalol.com/abc");
-    expect(useComposerBus.getState().request).toBeNull();
+    expect(takeWaitingLinks()).toEqual([]);
   });
 
   it("stops an upload and drops its link even when it still comes", async () => {
@@ -52,13 +51,15 @@ describe("uploadIntoMessage", () => {
     finish("https://kappalol.com/abc");
     await done;
     expect(insert).not.toHaveBeenCalled();
-    expect(useComposerBus.getState().request).toBeNull();
+    expect(takeWaitingLinks()).toEqual([]);
   });
 
-  it("keeps the link for the next message box when its own is gone", async () => {
-    uploadMediaFile.mockResolvedValue("https://kappalol.com/abc");
+  it("keeps every link for the next message box when their own is gone", async () => {
+    uploadMediaFile.mockResolvedValueOnce("https://kappalol.com/abc").mockResolvedValueOnce("https://kappalol.com/def");
     await uploadIntoMessage(video, () => false);
-    expect(useComposerBus.getState().request).toMatchObject({ text: "https://kappalol.com/abc", mode: "insert" });
+    await uploadIntoMessage(video, () => false);
+    expect(takeWaitingLinks()).toEqual(["https://kappalol.com/abc", "https://kappalol.com/def"]);
+    expect(takeWaitingLinks()).toEqual([]);
   });
 
   it("keeps a failed file with the reason until the next one", async () => {

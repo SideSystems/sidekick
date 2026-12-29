@@ -68,6 +68,7 @@ describe("moveCtrlvPictures", () => {
     });
     await moveCtrlvPictures();
     expect(urls()).toEqual(["https://i.imgur.com/b.png"]);
+    expect(useCtrlvMove.getState().result).toEqual({ moved: 0, left: 0 });
     expect(copyCtrlvPicture).toHaveBeenCalledTimes(1);
   });
 });

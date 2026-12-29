@@ -1,7 +1,6 @@
 import { CircleAlert, Film, Image as ImageIcon, Square, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
-import { useUploadHost } from "@/features/sidepicker/uploadHost";
 import { cancelUpload, dismissUpload, useMediaUploads, type MediaUpload } from "./mediaUploads";
 
 /** Above the message box while files upload: what goes where and how far it is, or why it failed. */
@@ -10,8 +9,7 @@ export function UploadCards() {
   return uploads.map((upload) => <UploadCard key={upload.id} upload={upload} />);
 }
 
-function UploadCard({ upload: { id, name, video, percent, error } }: { upload: MediaUpload }) {
-  const host = useUploadHost();
+function UploadCard({ upload: { id, name, video, host, percent, error } }: { upload: MediaUpload }) {
   const Icon = error !== null ? CircleAlert : video ? Film : ImageIcon;
   const label = percent < 100 ? t("Uploading to {host}…", { host }) : t("Almost done, waiting for the link…");
   return (
@@ -33,7 +31,9 @@ function UploadCard({ upload: { id, name, video, percent, error } }: { upload: M
         ) : (
           <>
             <div className="flex items-baseline justify-between gap-2 text-2xs text-fog">
-              <span className="truncate">{label}</span>
+              <span role="status" className="truncate">
+                {label}
+              </span>
               <span className="tabular">{percent} %</span>
             </div>
             <div

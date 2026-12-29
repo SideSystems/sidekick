@@ -55,7 +55,7 @@ import { ReplyBar } from "./ReplyBar";
 import { ComposerError } from "./ComposerError";
 import { MediaDropZone } from "./MediaDropZone";
 import { UploadCards } from "./UploadCards";
-import { uploadIntoMessage, useMediaUploads } from "./mediaUploads";
+import { takeWaitingLinks, uploadIntoMessage, useMediaUploads } from "./mediaUploads";
 import { postMessage } from "./postMessage";
 import { Suggestions, CommandUsage, CommandHelp, BotSuggestions } from "./suggestionLists";
 import { RateIndicator, Cooldown } from "./sendState";
@@ -435,6 +435,12 @@ export function Composer({
       insertLink(link);
       return true;
     });
+
+  const linksWait = useMediaUploads((s) => s.links.length > 0);
+  useEffect(() => {
+    if (linksWait && editorRef.current) insertLink(takeWaitingLinks().join(" "));
+    // Only new links should act; the closures are this render's.
+  }, [linksWait]);
 
   // Text from outside the composer: "Mention" on a user card, copypasta chips.
   const busRequest = useComposerBus((s) => s.request);

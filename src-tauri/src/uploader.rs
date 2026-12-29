@@ -24,6 +24,7 @@ const MAX_MEDIA_BYTES: usize = 50 * 1024 * 1024;
 /// Enough for the largest file on a slow line (50 MB at 1 Mb/s).
 const MEDIA_UPLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const UPLOAD_CHUNK_BYTES: usize = 64 * 1024;
+const MAX_REDIRECTS: usize = 5;
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Deserialize)]
@@ -197,8 +198,7 @@ fn extract_link(body_text: &str, json_path: &str) -> AppResult<String> {
 }
 
 /// The body in pieces, telling how many percent of it have been taken for sending whenever that changes.
-fn body_with_progress(body: Vec<u8>, mut on_progress: impl FnMut(usize) + Send + 'static) -> reqwest::Body {
-    let bytes = bytes::Bytes::from(body);
+fn body_with_progress(bytes: bytes::Bytes, on_progress: impl Fn(usize) + Send + 'static) -> reqwest::Body {
     let total = bytes.len();
     let mut last = 0;
     let pieces = (0..total).step_by(UPLOAD_CHUNK_BYTES).map(move |start| {
@@ -211,6 +211,15 @@ fn body_with_progress(body: Vec<u8>, mut on_progress: impl FnMut(usize) + Send +
         Ok::<_, std::convert::Infallible>(bytes.slice(start..end))
     });
     reqwest::Body::wrap_stream(futures_util::stream::iter(pieces))
+}
+
+/// Where a 307 or 308 answer wants the same upload sent again.
+fn resend_to(response: &reqwest::Response) -> Option<reqwest::Url> {
+    if !matches!(response.status().as_u16(), 307 | 308) {
+        return None;
+    }
+    let location = response.headers().get(reqwest::header::LOCATION)?.to_str().ok()?;
+    response.url().join(location).ok()
 }
 
 /// How many seconds a refused upload should wait: `Retry-After`, or kappalol's `x-rate-limit-reset` (a Unix time).
@@ -229,22 +238,38 @@ async fn upload_multipart(
     mime: &str,
     bytes: &[u8],
     read_delete_key: bool,
-    on_progress: impl FnMut(usize) + Send + 'static,
+    on_progress: impl Fn(usize) + Clone + Send + 'static,
 ) -> AppResult<UploadResult> {
     let boundary = format!("----SideKickUpload{:016x}", rand::random::<u64>());
-    let body = build_multipart_body(&boundary, field, filename, mime, bytes);
-    let mut req = http
-        .post(endpoint)
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
-        .header("Accept", "application/json, text/plain;q=0.9")
-        // A streamed body has no length of its own.
-        .header("Content-Length", body.len())
-        .body(body_with_progress(body, on_progress))
-        .timeout(MEDIA_UPLOAD_TIMEOUT);
-    if let Some((name, value)) = auth_header {
-        req = req.header(name, value);
-    }
-    let response = req.send().await?;
+    let body = bytes::Bytes::from(build_multipart_body(&boundary, field, filename, mime, bytes));
+    let mut url = reqwest::Url::parse(endpoint).map_err(|_| AppError::invalid_request("uploader URL is invalid"))?;
+    let mut auth_header = auth_header;
+    let mut redirects = 0;
+    let response = loop {
+        let mut req = http
+            .post(url.clone())
+            .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+            .header("Accept", "application/json, text/plain;q=0.9")
+            // A streamed body has no length of its own.
+            .header("Content-Length", body.len())
+            .body(body_with_progress(body.clone(), on_progress.clone()))
+            .timeout(MEDIA_UPLOAD_TIMEOUT);
+        if let Some((name, value)) = &auth_header {
+            req = req.header(name, value);
+        }
+        let response = req.send().await?;
+        // reqwest cannot send a streamed body again, so it leaves these two redirects to us.
+        let Some(next) = resend_to(&response).filter(|_| redirects < MAX_REDIRECTS) else { break response };
+        if next.origin() != url.origin() {
+            if !is_public_https_url(&next) {
+                return Err(AppError::invalid_request("uploader redirects to an address that is not public https://"));
+            }
+            // The key is for the server the user set up.
+            auth_header = None;
+        }
+        url = next;
+        redirects += 1;
+    };
     let status = response.status();
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -455,43 +480,72 @@ mod tests {
         assert_eq!(media_kind("text/plain"), None);
     }
 
-    #[tokio::test]
-    async fn sends_the_whole_file_with_its_length_and_tells_the_progress() {
-        use std::sync::{Arc, Mutex};
+    /// Uploads a file to a local server that gives these answers, one per request, and checks that each request brings the whole file.
+    async fn upload_answered_with(answers: Vec<String>) -> (AppResult<UploadResult>, Vec<usize>) {
+        use std::sync::Arc;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/upload", listener.local_addr().unwrap());
         let file: Vec<u8> = (0..300_000u32).map(|n| n as u8).collect();
         let sent = file.clone();
         let server = tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let (mut got, mut buffer) = (Vec::new(), [0; 16 * 1024]);
-            loop {
-                let n = socket.read(&mut buffer).await.unwrap();
-                got.extend_from_slice(&buffer[..n]);
-                let Some(head) = got.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
-                let headers = String::from_utf8_lossy(&got[..head]).to_ascii_lowercase();
-                assert!(!headers.contains("transfer-encoding"));
-                let length: usize = headers.split("content-length: ").nth(1).unwrap().lines().next().unwrap().parse().unwrap();
-                if got.len() - head - 4 == length {
-                    assert!(got.windows(sent.len()).any(|w| w == sent));
-                    break;
+            for answer in answers {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let (mut got, mut buffer) = (Vec::new(), [0; 16 * 1024]);
+                loop {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    assert!(n > 0, "the request ended early");
+                    got.extend_from_slice(&buffer[..n]);
+                    let Some(head) = got.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+                    let headers = String::from_utf8_lossy(&got[..head]).to_ascii_lowercase();
+                    assert!(!headers.contains("transfer-encoding"));
+                    assert!(headers.contains("x-key: secret"));
+                    let length: usize = headers.split("content-length: ").nth(1).unwrap().lines().next().unwrap().parse().unwrap();
+                    if got.len() - head - 4 == length {
+                        assert!(got.windows(sent.len()).any(|w| w == sent));
+                        break;
+                    }
                 }
+                socket.write_all(answer.as_bytes()).await.unwrap();
             }
-            let answer = r#"{"link":"https://kappalol.com/abc"}"#;
-            socket.write_all(format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{answer}", answer.len()).as_bytes()).await.unwrap();
         });
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
-        let result = upload_multipart(&reqwest::Client::new(), &endpoint, "file", None, "link", "a.mp4", "video/mp4", &file, true, move |p| {
+        let key = Some(("X-Key".to_owned(), "secret".to_owned()));
+        let http = reqwest::Client::new();
+        let result = upload_multipart(&http, &endpoint, "file", key, "link", "a.mp4", "video/mp4", &file, true, move |p| {
             log.lock().unwrap().push(p)
         })
-        .await
-        .unwrap();
+        .await;
         server.await.unwrap();
-        assert_eq!(result.link, "https://kappalol.com/abc");
-        let seen = seen.lock().unwrap();
+        let seen = seen.lock().unwrap().clone();
+        (result, seen)
+    }
+
+    fn link_answer() -> String {
+        let body = r#"{"link":"https://kappalol.com/abc"}"#;
+        format!("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}", body.len())
+    }
+
+    fn redirect_answer(status: u16, to: &str) -> String {
+        format!("HTTP/1.1 {status} Redirect\r\nlocation: {to}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n")
+    }
+
+    #[tokio::test]
+    async fn sends_the_whole_file_with_its_length_and_tells_the_progress() {
+        let (result, seen) = upload_answered_with(vec![link_answer()]).await;
+        assert_eq!(result.unwrap().link, "https://kappalol.com/abc");
         assert!(seen.len() > 2 && seen.is_sorted() && seen.last() == Some(&100), "{seen:?}");
+    }
+
+    #[tokio::test]
+    async fn sends_the_file_again_where_a_redirect_points() {
+        for status in [307, 308] {
+            let (result, _) = upload_answered_with(vec![redirect_answer(status, "/moved"), link_answer()]).await;
+            assert_eq!(result.unwrap().link, "https://kappalol.com/abc");
+        }
+        let (result, _) = upload_answered_with(vec![redirect_answer(307, "https://192.168.0.1/upload")]).await;
+        assert!(result.is_err());
     }
 
     #[tokio::test]

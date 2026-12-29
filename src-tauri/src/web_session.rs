@@ -465,16 +465,30 @@ pub fn kick_login_available() -> bool {
 /// bot protection turns the login away in WebKitGTK (see `external_login`).
 #[tauri::command]
 pub async fn auth_sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let before = secrets::web_session()?;
+    let result = sign_in(app, &state).await;
+    // The kick.com step stores its session before the authorization: an attempt that ends in between must not leave the
+    // website session of one account next to the sign-in of another.
+    if result.is_err() && secrets::web_session()? != before {
+        match before {
+            Some(token) => secrets::save_web_session(&token)?,
+            None => secrets::clear_web_session()?,
+        }
+    }
+    result
+}
+
+async fn sign_in(app: AppHandle, state: &AppState) -> AppResult<()> {
     #[cfg(target_os = "linux")]
     {
         use crate::external_login::{find_browser, in_snap_bin, path_lookup, sign_in_external};
         match find_browser(path_lookup, in_snap_bin) {
-            Some(browser) => sign_in_external(&app, &state, browser).await,
+            Some(browser) => sign_in_external(&app, state, browser).await,
             None => Err(AppError::invalid_request("no browser to sign in with")),
         }
     }
     #[cfg(not(target_os = "linux"))]
-    sign_in_in_app(app, &state).await
+    sign_in_in_app(app, state).await
 }
 
 /// The sign-in in an app window (any method, incl. Google).

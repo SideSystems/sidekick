@@ -55,6 +55,12 @@ async function enterSignedIn(): Promise<void> {
   useSession.setState({ phase: "signed_in", user, error: null });
 }
 
+/** Whether the backend has dropped the Kick sign-in. An `unauthorized` alone does not say so. */
+async function signInGone(): Promise<boolean> {
+  const status = await call<AuthStatus>("auth_status").catch(() => null);
+  return status !== null && !status.hasSession;
+}
+
 async function restore(): Promise<void> {
   clearTimeout(restoreTimer);
   try {
@@ -67,7 +73,7 @@ async function restore(): Promise<void> {
     }
   } catch (error) {
     const kickError = toKickError(error);
-    if (kickError.kind === "unauthorized") {
+    if (kickError.kind === "unauthorized" && (await signInGone())) {
       useSession.setState({ phase: "signed_out", user: null, error: null });
       noteSessionLost();
       return;
@@ -159,8 +165,7 @@ export async function clearAppCredentials(): Promise<void> {
  */
 export async function handleUnauthorized(): Promise<boolean> {
   if (useSession.getState().phase !== "signed_in") return false;
-  const status = await call<AuthStatus>("auth_status").catch(() => null);
-  if (!status || status.hasSession || useSession.getState().phase !== "signed_in") return false;
+  if (!(await signInGone()) || useSession.getState().phase !== "signed_in") return false;
   useSession.setState({ phase: "signed_out", user: null });
   noteSessionLost();
   return true;

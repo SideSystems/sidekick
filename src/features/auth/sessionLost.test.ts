@@ -3,7 +3,8 @@ import { KickError } from "@/kick/errors";
 
 const { call } = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ call }));
-vi.mock("@/kick/official/users", () => ({ getCurrentUser: async () => ({ id: 1, name: "someone" }) }));
+const { getCurrentUser } = vi.hoisted(() => ({ getCurrentUser: vi.fn() }));
+vi.mock("@/kick/official/users", () => ({ getCurrentUser }));
 
 const { bootSession, handleUnauthorized, signIn, signOut, useSession } = await import("./session");
 const { markKickSessionExpired, useKickSession } = await import("./kickSession");
@@ -13,6 +14,7 @@ const lost = () => useSessionLost.getState().lost;
 
 beforeEach(() => {
   call.mockReset();
+  getCurrentUser.mockReset().mockResolvedValue({ id: 1, name: "someone" });
   useSessionLost.setState({ lost: false });
   useSession.setState({ phase: "signed_in" });
   useKickSession.setState({ status: "connected" });
@@ -51,6 +53,20 @@ describe("the notice that Kick ended the session", () => {
     vi.useRealTimers();
     expect(useSession.getState().phase).toBe("signed_out");
     expect(lost()).toBe(true);
+  });
+
+  it("stays away while the sign-in is kept but the profile is refused, and tries again", async () => {
+    vi.useFakeTimers();
+    call.mockImplementation(async (command: string) =>
+      command === "auth_status" ? { credentialsConfigured: true, hasSession: true } : true,
+    );
+    getCurrentUser.mockRejectedValueOnce(new KickError("unauthorized", "unauthorized"));
+    await bootSession();
+    expect(useSession.getState().phase).toBe("restoring");
+    expect(lost()).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000);
+    vi.useRealTimers();
+    expect(useSession.getState().phase).toBe("signed_in");
   });
 
   it("stays away when there was no session to lose", async () => {

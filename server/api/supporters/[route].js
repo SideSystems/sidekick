@@ -3,6 +3,7 @@
 // session, which starts at `login`. See server/README.md.
 
 import { randomInt } from "node:crypto";
+import DESIGN from "../_design.json" with { type: "json" };
 import { isMediaId, loadMedia, mimeOf, readMedia } from "../_media.js";
 import { HttpError, parseAdminIds, readBody } from "../_partners.js";
 import { randomToken, readToken, sha256, shopUser, signToken } from "../_session.js";
@@ -33,6 +34,7 @@ import {
 
 const ROUTES = {
   list: { method: "GET", run: list },
+  design: { method: "GET", run: design },
   thanks: { method: "GET", run: thanks },
   me: { method: "GET", run: me },
   look: { method: "POST", run: look },
@@ -101,10 +103,25 @@ function allowShop(req, res) {
 
 const cachePublic = (res) => res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
 
-async function list(_req, res) {
+/** A stream overlay with a chat of its own: from a browser it may read `list` and `design`, and nothing else. */
+const OVERLAY_ORIGIN = "https://botti2k.com";
+
+function allowOverlay(req, res) {
+  if (req.headers.origin === OVERLAY_ORIGIN) res.setHeader("Access-Control-Allow-Origin", OVERLAY_ORIGIN);
+}
+
+async function list(req, res) {
+  allowOverlay(req, res);
   const rows = await publicList();
   cachePublic(res);
   return rows;
+}
+
+/** How the hearts and names of `list` are drawn, for other chats such as stream overlays. */
+function design(req, res) {
+  allowOverlay(req, res);
+  cachePublic(res);
+  return DESIGN;
 }
 
 /** For the website and the app's About page: the people who agreed to be named. */

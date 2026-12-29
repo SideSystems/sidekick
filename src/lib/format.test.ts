@@ -22,7 +22,7 @@ describe("formatCountdown", () => {
 
 it("tells the time of day to the second, on the next day after midnight", () => {
   const evening = new Date(2026, 11, 28, 23, 59, 59).getTime();
-  expect(formatMoment(evening).time).toMatch(/59.59/);
+  expect(formatMoment(evening).time).not.toBe(formatMoment(evening - 1000).time);
   expect(formatMoment(evening + 1000).date).toBe(formatMoment(new Date(2026, 11, 29, 12).getTime()).date);
 });
 

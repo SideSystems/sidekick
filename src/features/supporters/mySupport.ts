@@ -1,6 +1,6 @@
 /** The signed-in person's own support: how long it runs, what they own and wear. The server decides all of it. */
 import { useEffect } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/session";
 import { getLanguage, t } from "@/i18n";
 import { toKickError } from "@/kick/errors";
@@ -147,14 +147,22 @@ export async function saveSupport(changes: SupportChanges, me: MySupport): Promi
   );
 }
 
+/** Marks every change of the look. The server replaces the whole look, so one must be saved and read back before the next starts from it. */
+export const SAVING = ["save-support"];
+const SWITCHING = [...SAVING, "switch"];
+
+export const useSwitchesSaving = () => useIsMutating({ mutationKey: SWITCHING }) > 0;
+
 /** The switches: `now` moves at once and goes back if the server refuses. */
 export function useSaveSupport(me: MySupport) {
   const client = useQueryClient();
+  const saving = useIsMutating({ mutationKey: SAVING }) > 0;
   const save = useMutation({
+    mutationKey: SWITCHING,
     mutationFn: (changes: SupportChanges) => (changes.onTwitch ? linkTwitch() : saveSupport(changes, me)),
     onSettled: () => client.invalidateQueries({ queryKey: KEY }),
   });
-  return { save, now: save.isPending ? { ...me, ...save.variables } : me };
+  return { save, saving, now: save.isPending ? { ...me, ...save.variables } : me };
 }
 
 export const chooseStart = (id: string) => call("supporters_choose", { id });

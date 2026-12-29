@@ -21,7 +21,7 @@ import {
   type PaletteId,
   type Rarity,
 } from "./looks";
-import { chooseStart, saveSupport, supportError, type MySupport } from "./mySupport";
+import { chooseStart, SAVING, saveSupport, supportError, type MySupport } from "./mySupport";
 import { backgroundError, removeBackground, uploadBackground } from "./ownBackground";
 import { SimpleBackground, SimpleOrnament } from "./simpleArt";
 import { OwnBackground } from "./SupporterCard";
@@ -78,7 +78,7 @@ export function LookEditor(props: {
   const missing = missingPieces(look, me.owned);
   const dirty = JSON.stringify(look) !== JSON.stringify(saved);
   const refresh = () => client.invalidateQueries({ queryKey: ["my-support"] });
-  const save = useMutation({ mutationFn: () => saveSupport({ look }, me), onSettled: refresh });
+  const save = useMutation({ mutationKey: SAVING, mutationFn: () => saveSupport({ look }, me), onSettled: refresh });
   const change = (changes: Partial<Look>) => {
     save.reset();
     setLook((now) => ({ ...now, ...changes }));

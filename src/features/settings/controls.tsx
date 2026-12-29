@@ -60,12 +60,12 @@ export function Toggle({ setting, label, hint }: { setting: BooleanSetting; labe
 }
 
 /** A switch with its name, for a value kept anywhere. */
-export function SwitchRow(props: { label: string; hint?: string; checked: boolean; onChange(checked: boolean): void }) {
-  const { label, hint, checked, onChange } = props;
+export function SwitchRow(props: { label: string; hint?: string; checked: boolean; onChange(checked: boolean): void; disabled?: boolean }) {
+  const { label, hint, checked, onChange, disabled } = props;
   return (
     <label className="flex items-center @max-2xl:flex-wrap justify-between gap-x-4 gap-y-2 text-[0.8125rem] text-mist">
       <Label label={label} hint={hint} />
-      <Switch checked={checked} onChange={onChange} />
+      <Switch checked={checked} onChange={onChange} disabled={disabled} />
     </label>
   );
 }

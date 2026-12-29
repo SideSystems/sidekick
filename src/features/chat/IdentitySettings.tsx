@@ -361,7 +361,7 @@ function OwnHeart({ me }: { me: MySupport }) {
  * Support; turning one on while the whole support is hidden shows only that one.
  */
 function SupportToggles({ me, name }: { me: MySupport; name: string }) {
-  const { save, now } = useSaveSupport(me);
+  const { save, saving, now } = useSaveSupport(me);
   const look = startLook(now);
   const active = me.activeUntil !== null;
   // The look is no longer theirs to change once the support ended, so a heart turned off there stays off.
@@ -375,7 +375,7 @@ function SupportToggles({ me, name }: { me: MySupport; name: string }) {
       <li>
         <button
           type="button"
-          disabled={save.isPending}
+          disabled={saving}
           onClick={() => (active ? change({ heart: !heart }) : save.mutate({ badgeHidden: heart }))}
           aria-pressed={heart}
           title={heart ? t("Click to hide your heart") : t("Click to show your heart")}
@@ -391,7 +391,7 @@ function SupportToggles({ me, name }: { me: MySupport; name: string }) {
         <li>
           <button
             type="button"
-            disabled={save.isPending}
+            disabled={saving}
             onClick={() => change({ nameColor: !nameColor })}
             aria-pressed={nameColor}
             title={

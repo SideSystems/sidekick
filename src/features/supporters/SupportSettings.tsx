@@ -24,6 +24,7 @@ import {
   useBoxMinutes,
   useMySupport,
   useSaveSupport,
+  useSwitchesSaving,
   type MySupport,
 } from "./mySupport";
 import type { Supporter } from "./supporters";
@@ -35,6 +36,7 @@ export function SupportSettings(): ReactElement {
   const { data: me, error, isLoading, refetch } = useMySupport();
   const editing = useSettingsDialog((s) => s.look);
   const setEditing = (look: boolean) => useSettingsDialog.setState({ look });
+  const switching = useSwitchesSaving();
   const preview = ownPreview(me);
   const name = user?.name ?? "NightOwl";
   const avatarUrl = user?.avatarUrl ?? null;
@@ -54,7 +56,8 @@ export function SupportSettings(): ReactElement {
       </Section>
     );
   }
-  if (isLoading) return <Skeleton className="h-56 rounded-xl" />;
+  // The editor copies the look when it opens, so a switch flipped just before has to be in it.
+  if (isLoading || (editing && switching)) return <Skeleton className="h-56 rounded-xl" />;
   if (!me) {
     return (
       <Section>
@@ -178,7 +181,7 @@ function Standing({ me }: { me: MySupport }) {
 
 function Switches({ me, active }: { me: MySupport; active: boolean }) {
   const twitch = useTwitchSession((s) => s.phase);
-  const { save, now } = useSaveSupport(me);
+  const { save, saving, now } = useSaveSupport(me);
   return (
     <>
       <SwitchRow
@@ -193,12 +196,14 @@ function Switches({ me, active }: { me: MySupport; active: boolean }) {
             label={t("Heart by my name")}
             hint={t("In chat, on your card and as a badge on your channel")}
             checked={startLook(now).heart}
+            disabled={saving}
             onChange={(heart) => save.mutate({ look: { ...startLook(me), heart } })}
           />
           <SwitchRow
             label={t("Colour my name")}
             hint={t("Off, your name keeps its 7TV paint or chat colour")}
             checked={startLook(now).nameColor}
+            disabled={saving}
             onChange={(nameColor) => save.mutate({ look: { ...startLook(me), nameColor } })}
           />
         </>

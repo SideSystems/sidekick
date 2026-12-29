@@ -88,11 +88,28 @@ describe("the notice that Kick ended the session", () => {
     expect(lost()).toBe(false);
   });
 
-  it("goes away once Kick accepts the sign-in, even if the profile does not load at first", async () => {
-    call.mockResolvedValue(true);
-    getCurrentUser.mockRejectedValueOnce(new KickError("network", "offline"));
-    useSessionLost.setState({ lost: true });
+  it.each(["signed_in", "signed_out"] as const)(
+    "goes away once Kick accepts the sign-in from %s, even if the profile does not load at first",
+    async (phase) => {
+      call.mockResolvedValue(true);
+      useSession.setState({ phase });
+      getCurrentUser.mockRejectedValueOnce(new KickError("network", "offline"));
+      useSessionLost.setState({ lost: true });
+      await signIn("app");
+      expect(useSession.getState().phase).toBe("signed_in");
+      expect(lost()).toBe(false);
+    },
+  );
+
+  it("does not come from a check that a new sign-in has overtaken", async () => {
+    let answer = (_: unknown) => {};
+    call.mockImplementation((command: string) =>
+      command === "auth_status" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(true),
+    );
+    const check = handleUnauthorized();
     await signIn("app");
+    answer({ hasSession: false });
+    expect(await check).toBe(false);
     expect(useSession.getState().phase).toBe("signed_in");
     expect(lost()).toBe(false);
   });

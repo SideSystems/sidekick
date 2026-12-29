@@ -115,12 +115,14 @@ export async function bootSession(): Promise<void> {
 
 export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promise<void> {
   const before = useSession.getState().phase;
+  let accepted = false;
   endRestore();
   useSession.setState({ phase: "signing_in", error: null });
   try {
     // In-app kick.com window: one login gives both the OAuth token and the
     // website session (follows). The system browser is a fallback without follows.
     await call(via === "app" ? "auth_sign_in" : "auth_sign_in_browser");
+    accepted = true;
     clearSessionLost();
     await enterSignedIn();
     await loadKickSession();
@@ -129,10 +131,10 @@ export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promi
   } catch (error) {
     const kickError = toKickError(error);
     const shown = kickError.kind === "auth_cancelled" ? null : kickError;
-    // Signing in again did not work out: the sign-in from before still stands.
-    if (before === "signed_in" || before === "restoring") {
+    // A sign-in is saved: the new one, whose profile did not load, or the one from before, which still stands.
+    if (accepted || before === "signed_in" || before === "restoring") {
       await Promise.all([restore(), loadKickSession()]);
-      if (shown) useSession.setState({ error: shown });
+      if (shown && !accepted) useSession.setState({ error: shown });
       return;
     }
     useSession.setState({ phase: "signed_out", error: shown });
@@ -179,7 +181,9 @@ export async function clearAppCredentials(): Promise<void> {
  */
 export async function handleUnauthorized(): Promise<boolean> {
   if (useSession.getState().phase !== "signed_in") return false;
-  if (!(await signInGone()) || useSession.getState().phase !== "signed_in") return false;
+  const run = restoreRun;
+  // A sign-in or sign-out during the question makes its answer out of date.
+  if (!(await signInGone()) || run !== restoreRun || useSession.getState().phase !== "signed_in") return false;
   useSession.setState({ phase: "signed_out", user: null });
   noteSessionLost();
   return true;

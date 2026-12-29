@@ -99,6 +99,7 @@ pub(crate) async fn store_session(state: &AppState, token: &str) -> AppResult<bo
     if !session_works(&state.http, token).await? {
         return Ok(false);
     }
+    let _write = SESSION_WRITE.lock().expect("lock poisoned");
     let previous = secrets::web_session()?;
     secrets::save_web_session(token)?;
     *STORED_BY_SIGN_IN.lock().expect("lock poisoned") = Some(StoredSession { token: token.to_owned(), previous });
@@ -114,11 +115,23 @@ struct StoredSession {
 /// Set from the kick.com step until the sign-in ends: the authorization after it can still fail.
 static STORED_BY_SIGN_IN: std::sync::Mutex<Option<StoredSession>> = std::sync::Mutex::new(None);
 
-impl StoredSession {
-    /// Whether the session in the keyring is still the one the sign-in stored. If not, something else ended or replaced it since.
-    fn is_current(&self, current: Option<&str>) -> bool {
-        current == Some(self.token.as_str())
+/// One sign-in at a time: `STORED_BY_SIGN_IN` belongs to the one that runs.
+static SIGNING_IN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Held while the stored session is compared and written, so nothing changes it in between.
+static SESSION_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Puts `new` (`None`: no session) in place of the stored session if that still is `expected`; otherwise something else has
+/// ended or replaced it, and it stays.
+fn replace_session(expected: &str, new: Option<&str>) -> AppResult<bool> {
+    let _write = SESSION_WRITE.lock().expect("lock poisoned");
+    if secrets::web_session()?.as_deref() != Some(expected) {
+        return Ok(false);
     }
+    match new {
+        Some(token) => secrets::save_web_session(token)?,
+        None => secrets::clear_web_session()?,
+    }
+    Ok(true)
 }
 
 /// One 401 may be a hiccup on Kick's side: wait this long before asking again.
@@ -153,14 +166,12 @@ pub(crate) async fn unauthorized_error(http: &reqwest::Client, token: &str, requ
         *last_recheck = Some(std::time::Instant::now());
         return Ok(still_signed_in);
     }
-    // A sign-in or sign-out during the check has already replaced this token.
-    match secrets::web_session()? {
-        None => return Ok(AppError::WebSessionRequired),
-        Some(current) if current != token => return Ok(still_signed_in),
-        Some(_) => {}
+    if replace_session(token, None)? {
+        log::warn!("kick.com session ended: 401 to {request} and to the check");
+    } else if secrets::web_session()?.is_some() {
+        // Signed in again during the check.
+        return Ok(still_signed_in);
     }
-    log::warn!("kick.com session ended: 401 to {request} and to the check");
-    secrets::clear_web_session()?;
     Ok(AppError::WebSessionRequired)
 }
 
@@ -483,17 +494,15 @@ pub fn kick_login_available() -> bool {
 /// bot protection turns the login away in WebKitGTK (see `external_login`).
 #[tauri::command]
 pub async fn auth_sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    // Ends an attempt that still runs, and waits until it has put its session back.
+    crate::auth::auth_cancel_sign_in(app.clone(), state.clone());
+    let _turn = SIGNING_IN.lock().await;
     let result = sign_in(app, &state).await;
     let stored = STORED_BY_SIGN_IN.lock().expect("lock poisoned").take();
     // The kick.com step stores its session before the authorization: an attempt that ends in between must not leave the
     // website session of one account next to the sign-in of another.
     if let (Err(_), Some(stored)) = (&result, stored) {
-        if stored.is_current(secrets::web_session()?.as_deref()) {
-            match &stored.previous {
-                Some(token) => secrets::save_web_session(token)?,
-                None => secrets::clear_web_session()?,
-            }
-        }
+        replace_session(&stored.token, stored.previous.as_deref())?;
     }
     result
 }
@@ -679,14 +688,6 @@ mod tests {
         assert!(!allowed("https://kick.com.evil.net/"));
         assert!(!allowed("https://example.com/"));
         assert!(!allowed("http://localhost:1420/"));
-    }
-
-    #[test]
-    fn a_failed_sign_in_takes_back_only_its_own_session() {
-        let stored = StoredSession { token: "b".into(), previous: Some("a".into()) };
-        assert!(stored.is_current(Some("b")));
-        assert!(!stored.is_current(None), "ended by a check meanwhile");
-        assert!(!stored.is_current(Some("c")), "replaced meanwhile");
     }
 
     /// Answers one request with `status`.

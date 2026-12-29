@@ -560,7 +560,6 @@ export const texts: Readonly<Record<string, string>> = {
   "Media uploader": "Uploader médií",
   "kappalol.com uploads photos, animated GIFs and videos (up to 50 MB) when you paste or drop them into chat.":
     "kappalol.com nahrává fotky, animované GIFy i videa (až 50 MB) při vložení nebo přetažení do chatu.",
-  "ctrlv.cz uploads screenshots and static images as PNG.": "ctrlv.cz nahrává screenshoty a statické obrázky jako PNG.",
   "Multipart HTTPS endpoint (ShareX / Chatterino style) for pasted or dropped images and videos.":
     "Vlastní multipart HTTPS endpoint (styl ShareX / Chatterino) pro vložené nebo přetažené obrázky a videa.",
   "Upload URL (https://)": "URL pro nahrání (https://)",

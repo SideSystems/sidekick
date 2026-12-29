@@ -6,7 +6,7 @@ const invoke = vi.fn(async (_command: string, _bytes: Uint8Array, _options: { he
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@/lib/ipc", () => ({ call: async () => new Uint8Array([1, 2, 3]).buffer }));
-const { reuploadDiscordImage, uploadClipboardImage, uploadMediaFile } = await import("./upload");
+const { copyCtrlvPicture, reuploadDiscordImage, uploadClipboardImage, uploadMediaFile } = await import("./upload");
 const { useSettings } = await import("@/features/settings/settings");
 
 const file = (type: string) => new File([new Uint8Array([1, 2, 3])], "photo", { type });
@@ -62,7 +62,7 @@ describe("uploadMediaFile", () => {
   it("sends to the uploader the file was prepared for", async () => {
     useSettings.setState({ uploaderPreset: "kappalol" });
     const upload = uploadMediaFile(file("video/mp4"));
-    useSettings.setState({ uploaderPreset: "ctrlv" });
+    useSettings.setState({ uploaderPreset: "custom" });
     await upload;
     expect(sent().meta.preset).toBe("kappalol");
   });
@@ -76,9 +76,9 @@ describe("uploadMediaFile", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("refuses a video for ctrlv.cz", async () => {
-    useSettings.setState({ uploaderPreset: "ctrlv" });
-    await expect(uploadMediaFile(file("video/mp4"))).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
+  it("copies a ctrlv.cz picture to kappalol.com even with another uploader set", async () => {
+    useSettings.setState({ uploaderPreset: "custom", uploaderCustomUrl: "https://a.example/up" });
+    await expect(copyCtrlvPicture("https://ctrlv.cz/PL22")).resolves.toBe("https://kappalol.com/abc");
+    expect(sent()).toMatchObject({ bytes: [1, 2, 3], meta: { preset: "kappalol", mime: "image/png" } });
   });
 });

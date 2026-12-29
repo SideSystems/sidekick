@@ -125,7 +125,7 @@ export function MultiStreamPage() {
             <Grid order={order} state={state} />
             {chat === "overlay" &&
               (state.overlayStyle.input ? (
-                <div className="relative shrink-0 border-t border-seam bg-graphite">
+                <div data-chat-drop className="relative shrink-0 border-t border-seam bg-graphite">
                   <StowTab edge="top" label={t("Hide message box")} onClick={() => setOverlayStyle({ input: false })} />
                   <MultiChatInput slugs={slugs} />
                 </div>

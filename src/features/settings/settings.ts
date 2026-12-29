@@ -119,7 +119,7 @@ const SettingsSchema = z.object({
   /** Signed-in user's own SideKick chat badges they chose to hide from Chat Identity settings. */
   hiddenOwnSidekickBadges: z.array(z.enum(["dev", "staff", "cm", "partner"])),
   /** Where pasted/dropped images and videos from the chat box are uploaded. */
-  uploaderPreset: z.enum(["ctrlv", "kappalol", "custom"]),
+  uploaderPreset: z.enum(["kappalol", "custom"]),
   /** Endpoint URL when `uploaderPreset` is `custom` (https://). */
   uploaderCustomUrl: z.string(),
   /** Multipart form field name for custom uploader (default `file`). */
@@ -311,8 +311,17 @@ const SettingsSchema = z.object({
 
 export type Settings = z.infer<typeof SettingsSchema>;
 
-/** What is read from disk: the settings, and the old on/off switch for the tray, which only carries its "on" over to `closeAction`. */
-const StoredSchema = SettingsSchema.partial().extend({ closeToTray: z.boolean().optional() });
+/**
+ * What is read from disk: the settings, and the old on/off switch for the tray, which only carries its "on" over to `closeAction`.
+ * The removed ctrlv.cz uploader becomes kappalol.com: a value the schema does not know would reset every setting.
+ */
+const StoredSchema = SettingsSchema.partial().extend({
+  closeToTray: z.boolean().optional(),
+  uploaderPreset: z
+    .enum(["ctrlv", "kappalol", "custom"])
+    .transform((preset) => (preset === "ctrlv" ? "kappalol" : preset))
+    .optional(),
+});
 type Stored = z.infer<typeof StoredSchema>;
 
 export const DEFAULT_OVERLAY_LAYOUT: Settings["fullscreenChatLayout"] = { x: 1, y: 0.85, width: 340, lines: 12 };
@@ -389,7 +398,7 @@ const DEFAULT_SETTINGS: Settings = {
   countBoxTime: true,
   sidekickBadges: true,
   hiddenOwnSidekickBadges: [],
-  uploaderPreset: "ctrlv",
+  uploaderPreset: "kappalol",
   uploaderCustomUrl: "",
   uploaderCustomField: "file",
   uploaderCustomHeader: "",

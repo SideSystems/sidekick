@@ -297,6 +297,7 @@ function Pane({ slug, active }: { slug: string; active: boolean }) {
         <ChatLinkPrefsContext.Provider value={linkPrefs}>
           <ModPrefsContext.Provider value={modPrefs}>
             <section
+              data-chat-drop
               aria-label={t("{slug} chat", { slug: slug })}
               hidden={!active}
               className={cn("min-h-0 flex-1 flex-col", active ? "flex" : "hidden")}

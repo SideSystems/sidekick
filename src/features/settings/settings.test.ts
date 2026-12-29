@@ -28,6 +28,15 @@ describe("settings", () => {
     expect(useSettings.getState().theme).toBe("metro");
   });
 
+  it("moves the removed ctrlv.cz uploader to kappalol.com and keeps the other settings", async () => {
+    stored["settings"] = { uploaderPreset: "ctrlv", chatFontSize: "large" };
+    await loadSettings();
+    expect(useSettings.getState()).toMatchObject({ uploaderPreset: "kappalol", chatFontSize: "large" });
+    stored["settings"] = { uploaderPreset: "custom" };
+    await loadSettings();
+    expect(useSettings.getState().uploaderPreset).toBe("custom");
+  });
+
   it("loads settings saved with the removed 67TV keys", async () => {
     stored["settings"] = { emotes67tv: true, tv67Badges: true, chatFontSize: "large" };
     await loadSettings();

@@ -47,6 +47,8 @@ pub fn open_window(app: &AppHandle, on_top: bool) -> AppResult<()> {
         .background_color(tauri::webview::Color(10, 12, 11, 255))
         .theme(Some(tauri::Theme::Dark))
         .additional_browser_args(&crate::browser::browser_args())
+        // Files dropped on the chat go to the page, as in the main window.
+        .disable_drag_drop_handler()
         .build()
         .map_err(failed)?;
     crate::browser::configure_webview(&window);

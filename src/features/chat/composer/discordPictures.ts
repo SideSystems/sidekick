@@ -15,7 +15,7 @@ export interface CopiedMessage {
   saveFailed: boolean;
 }
 
-/** Discord's own picture links expire, so the message carries copies on ctrlv (`reupload` makes one; they are short, too). */
+/** Discord's own picture links expire, so the message carries copies on the set uploader (`reupload` makes one; they are short, too). */
 export async function copyDiscordPictures(
   draft: string,
   save: PendingSave | null,

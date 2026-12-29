@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
 import { ErrorScene } from "@/components/ErrorScene";
 import { TooltipLayer } from "./TooltipLayer";
@@ -93,16 +93,17 @@ const CLIP = clipWindowId();
 /** Any window but the main one. */
 const SIDE_WINDOW = Boolean(POPOUT_CHAT || SIDECHAT || PIP || CLIP);
 
+async function noticeLostSession(error: unknown): Promise<void> {
+  if (toKickError(error).kind === "web_session_required") markKickSessionExpired();
+  // Session ended server-side: fall back to public data (app token) once.
+  if (toKickError(error).kind === "unauthorized" && (await handleUnauthorized())) {
+    void queryClient.invalidateQueries({ type: "active" });
+  }
+}
+
 const queryClient: QueryClient = new QueryClient({
-  queryCache: new QueryCache({
-    onError: (error) => {
-      if (toKickError(error).kind === "web_session_required") markKickSessionExpired();
-      // Session ended server-side: fall back to public data (app token) once.
-      if (toKickError(error).kind === "unauthorized" && handleUnauthorized()) {
-        void queryClient.invalidateQueries({ type: "active" });
-      }
-    },
-  }),
+  queryCache: new QueryCache({ onError: (error) => void noticeLostSession(error) }),
+  mutationCache: new MutationCache({ onError: (error) => void noticeLostSession(error) }),
   defaultOptions: {
     queries: {
       // Refetching every stale query on Alt-Tab creates a burst of Kick requests at once; polls and sockets keep data fresh.

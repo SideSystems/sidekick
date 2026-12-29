@@ -48,6 +48,7 @@ import { closeMiniPlayer } from "@/features/player/miniPlayer";
 import { CloseDialog } from "@/features/window/CloseDialog";
 import { CopiedLinkBubble } from "@/components/CopiedBubble";
 import { RateLimitToast } from "@/features/status/RateLimitToast";
+import { SessionLostToast } from "@/features/auth/SessionLostToast";
 import { checkLanguageDialog, useLanguageDialog } from "@/features/settings/languageChoice";
 import { useWindowHidden, watchWindow } from "@/features/window/windowState";
 import { holeClip } from "@/features/player/videoHole";
@@ -280,6 +281,7 @@ function Frame() {
       <NotificationToasts />
       <ClipDownloadToast />
       <RateLimitToast />
+      <SessionLostToast />
       <CopiedLinkBubble />
     </div>
   );

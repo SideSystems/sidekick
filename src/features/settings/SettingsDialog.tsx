@@ -1234,7 +1234,12 @@ function AccountSection() {
           <Button onClick={cancelSignIn}>{t("Cancel")}</Button>
         </div>
       ) : phase === "restoring" ? (
-        <p className="text-xs text-fog">{t("Reconnecting to your Kick session…")}</p>
+        <div className="flex items-center gap-3">
+          <p className="flex-1 text-xs text-fog">{t("Reconnecting to your Kick session…")}</p>
+          <Button size="sm" onClick={() => void signIn()}>
+            {t("Sign in again")}
+          </Button>
+        </div>
       ) : (
         <>
           <div className="flex items-center gap-3">

@@ -18,6 +18,9 @@ export const texts: Readonly<Record<string, string>> = {
   "Paste this as the app's redirect URL:": "Vlož toto jako redirect URL aplikace:",
   "Paste your app's credentials": "Vlož údaje své aplikace",
   "Set the redirect URL and scopes": "Nastav redirect URL a oprávnění",
+  "Sign in again to chat, follow channels and see your Kick follows.":
+    "Přihlas se znovu, ať můžeš psát do chatu, sledovat kanály a vidíš své sledované z Kicku.",
+  "Your Kick session ended": "Tvá relace Kicku skončila",
   "Thanks for using SideKick.": "Díky, že používáš SideKick.",
   "Welcome,": "Vítej,",
   "You are all set": "Máš hotovo",

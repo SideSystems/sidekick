@@ -102,19 +102,26 @@ impl TokenResponse {
 // Token endpoint calls
 // ---------------------------------------------------------------------------
 
-/// Distinguishes "Kick rejected the grant" (session is dead) from transient failures.
+/// Distinguishes a refused request from transient failures.
 enum GrantError {
-    Rejected(String),
+    /// `invalid_grant`: Kick no longer accepts this code or refresh token. Any other refusal (a 403 from bot protection, a
+    /// wrong client) says nothing about it.
+    Rejected { status: u16, message: String, invalid_grant: bool },
     Other(AppError),
 }
 
 impl From<GrantError> for AppError {
     fn from(error: GrantError) -> Self {
         match error {
-            GrantError::Rejected(message) => AppError::AuthFailed { message },
+            GrantError::Rejected { message, .. } => AppError::AuthFailed { message },
             GrantError::Other(error) => error,
         }
     }
+}
+
+/// Whether an error body of the token endpoint is OAuth's `invalid_grant` (Kick sends it with HTTP 401).
+fn is_invalid_grant(body: &str) -> bool {
+    serde_json::from_str::<Value>(body).is_ok_and(|json| json["error"] == "invalid_grant")
 }
 
 /// Sends a grant to Kick directly (the app has a client secret) or through the proxy (it does not).
@@ -155,7 +162,7 @@ async fn token_grant(
         let body = response.text().await.unwrap_or_default();
         let detail: String = body.chars().filter(|c| !c.is_control()).take(200).collect();
         let message = if detail.is_empty() { format!("Kick returned HTTP {status}") } else { detail };
-        return Err(GrantError::Rejected(message));
+        return Err(GrantError::Rejected { status: status.as_u16(), message, invalid_grant: is_invalid_grant(&body) });
     }
     Err(GrantError::Other(AppError::Http { status: status.as_u16(), detail: None }))
 }
@@ -185,7 +192,7 @@ async fn fetch_app_token(http: &reqwest::Client, credentials: &AppCredentials) -
 
 impl AuthState {
     /// Returns a valid user access token, refreshing if needed.
-    /// `Ok(None)` means there is no session. A rejected refresh ends the session.
+    /// `Ok(None)` means there is no session. Only `invalid_grant` ends the session.
     pub async fn user_token(&self, http: &reqwest::Client) -> AppResult<Option<String>> {
         let mut tokens = self.tokens.lock().await;
         if let Some(token) = tokens.user.as_ref().filter(|t| t.is_fresh()) {
@@ -201,10 +208,15 @@ impl AuthState {
                 tokens.user = Some(access);
                 Ok(Some(value))
             }
-            Err(GrantError::Rejected(_)) => {
+            Err(GrantError::Rejected { invalid_grant: true, .. }) => {
+                log::warn!("Kick no longer accepts the saved sign-in: signed out");
                 tokens.user = None;
                 secrets::clear_refresh_token()?;
                 Err(AppError::Unauthorized)
+            }
+            Err(GrantError::Rejected { status, message, .. }) => {
+                log::warn!("Kick refused to renew the sign-in (HTTP {status}): keeping it");
+                Err(AppError::Http { status, detail: Some(message) })
             }
             Err(GrantError::Other(error)) => Err(error),
         }
@@ -571,6 +583,15 @@ mod tests {
         // RFC 7636, Appendix B.
         let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
         assert_eq!(code_challenge(verifier), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+    }
+
+    #[test]
+    fn only_invalid_grant_means_the_sign_in_is_gone() {
+        assert!(is_invalid_grant(r#"{"error":"invalid_grant","error_description":"The refresh token is invalid"}"#));
+        assert!(!is_invalid_grant(r#"{"error":"invalid_client"}"#));
+        assert!(!is_invalid_grant(r#"{"error":"invalid_request","error_description":"invalid_grant"}"#));
+        assert!(!is_invalid_grant("<html>Just a moment...</html>"));
+        assert!(!is_invalid_grant(""));
     }
 
     #[test]

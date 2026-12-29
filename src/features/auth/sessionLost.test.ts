@@ -135,6 +135,26 @@ describe("the notice that Kick ended the session", () => {
     expect(lost()).toBe(false);
   });
 
+  it("leaves the user signed out when a restore started during the sign-out answers after it", async () => {
+    let signedOut = (_: unknown) => {};
+    let profile = (_: unknown) => {};
+    call.mockImplementation((command: string) =>
+      command === "auth_sign_out" ? new Promise((resolve) => (signedOut = resolve)) : Promise.resolve(true),
+    );
+    getCurrentUser
+      .mockRejectedValueOnce(new KickError("network", "offline"))
+      .mockImplementationOnce(() => new Promise((resolve) => (profile = resolve)));
+    const out = signOut();
+    const again = signIn("app");
+    await vi.waitFor(() => expect(getCurrentUser).toHaveBeenCalledTimes(2));
+    signedOut(null);
+    await out;
+    profile({ id: 1, name: "someone" });
+    await again;
+    expect(useSession.getState().phase).toBe("signed_out");
+    expect(lost()).toBe(false);
+  });
+
   it("goes on restoring when the sign-out fails", async () => {
     useSession.setState({ phase: "restoring" });
     call.mockImplementation((command: string) =>

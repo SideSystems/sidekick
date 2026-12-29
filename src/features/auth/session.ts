@@ -150,6 +150,8 @@ async function callSigningOut(command: "auth_sign_out" | "app_credentials_clear"
   endRestore();
   try {
     await call(command);
+    // Also one that a sign-in started meanwhile.
+    endRestore();
   } catch (error) {
     // Still signed in: a restore that was ended above has to go on.
     if (useSession.getState().phase === "restoring") void restore();

@@ -127,7 +127,8 @@ function nameCssOf(look) {
 }
 
 function flagCss(code) {
-  const url = `https://cdn.jsdelivr.net/gh/lipis/flag-icons@7/flags/4x3/${code}.svg`;
+  // Vlajky ze SideKicku: na rozdíl od původních flag-icons se roztáhnou přes celé jméno.
+  const url = `https://cdn.jsdelivr.net/gh/SideSystems/sidekick@main/public/flags/${code}.svg`;
   return {
     backgroundClip: "text",
     WebkitBackgroundClip: "text",

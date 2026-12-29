@@ -56,7 +56,7 @@ export const ANNOUNCEMENTS: Readonly<Record<string, string | null>> = {
   "open-source-welcome": "0.9.0",
   // A theme with a version: whoever installed 0.9.0 had no SIDEKICK theme yet, so it is news to them too.
   "sidekick-theme-welcome": "0.9.1",
-  "supporters-welcome": "0.9.3",
+  "supporters-welcome": "0.9.21",
 };
 
 /**

@@ -52,16 +52,14 @@ let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 /** The restore that may still change the state; an older one still waiting for an answer may not. */
 let restoreRun = 0;
 
+/** Finished sign-outs: a sign-in that one has overtaken may not change the state either. */
+let signOuts = 0;
+
 /** Ends a restore that is waiting or running and returns the number of the next one. */
 function endRestore(): number {
   clearTimeout(restoreTimer);
   restoreRun += 1;
   return restoreRun;
-}
-
-async function enterSignedIn(): Promise<void> {
-  const user = await getCurrentUser();
-  useSession.setState({ phase: "signed_in", user, error: null });
 }
 
 /** Whether the backend has dropped the Kick sign-in. An `unauthorized` alone does not say so. */
@@ -116,6 +114,7 @@ export async function bootSession(): Promise<void> {
 export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promise<void> {
   const before = useSession.getState().phase;
   let accepted = false;
+  let outs = signOuts;
   endRestore();
   useSession.setState({ phase: "signing_in", error: null });
   try {
@@ -123,12 +122,16 @@ export async function signIn(via: "app" | "browser" = defaultSignInVia()): Promi
     // website session (follows). The system browser is a fallback without follows.
     await call(via === "app" ? "auth_sign_in" : "auth_sign_in_browser");
     accepted = true;
+    // A sign-out before this point is older than the new sign-in.
+    outs = signOuts;
     clearSessionLost();
-    await enterSignedIn();
+    const user = await getCurrentUser();
+    if (outs !== signOuts) return;
+    useSession.setState({ phase: "signed_in", user, error: null });
     await loadKickSession();
-    const name = useSession.getState().user?.name;
-    if (name) showSignInWelcome(name);
+    if (outs === signOuts) showSignInWelcome(user.name);
   } catch (error) {
+    if (outs !== signOuts) return;
     const kickError = toKickError(error);
     const shown = kickError.kind === "auth_cancelled" ? null : kickError;
     // A sign-in is saved: the new one, whose profile did not load, or the one from before, which still stands.
@@ -152,6 +155,7 @@ async function callSigningOut(command: "auth_sign_out" | "app_credentials_clear"
     await call(command);
     // Also one that a sign-in started meanwhile.
     endRestore();
+    signOuts += 1;
   } catch (error) {
     // Still signed in: a restore that was ended above has to go on.
     if (useSession.getState().phase === "restoring") void restore();

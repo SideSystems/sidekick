@@ -155,6 +155,31 @@ describe("the notice that Kick ended the session", () => {
     expect(lost()).toBe(false);
   });
 
+  it("leaves the user signed out when the profile of a sign-in arrives after the sign-out", async () => {
+    let profile = (_: unknown) => {};
+    call.mockResolvedValue(true);
+    getCurrentUser.mockImplementationOnce(() => new Promise((resolve) => (profile = resolve)));
+    const again = signIn("app");
+    await vi.waitFor(() => expect(getCurrentUser).toHaveBeenCalled());
+    await signOut();
+    profile({ id: 1, name: "someone" });
+    await again;
+    expect(useSession.getState()).toMatchObject({ phase: "signed_out", user: null });
+  });
+
+  it("does not come from a sign-in cancelled after a sign-out", async () => {
+    let cancel = (_: unknown) => {};
+    call.mockImplementation((command: string) =>
+      command === "auth_sign_in" ? new Promise((_, reject) => (cancel = reject)) : Promise.resolve(false),
+    );
+    const again = signIn("app");
+    await signOut();
+    cancel(new KickError("auth_cancelled", "cancelled"));
+    await again;
+    expect(useSession.getState().phase).toBe("signed_out");
+    expect(lost()).toBe(false);
+  });
+
   it("goes on restoring when the sign-out fails", async () => {
     useSession.setState({ phase: "restoring" });
     call.mockImplementation((command: string) =>

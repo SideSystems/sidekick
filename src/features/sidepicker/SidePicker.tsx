@@ -9,6 +9,7 @@ import { ImageLightbox, imageSourceFor, useMediaSource } from "@/features/chat/C
 import { KEY_BASE, KEY_NEUTRAL, KEY_ON, KEY_PRIMARY } from "@/components/buttonStyles";
 import { cn } from "@/lib/cn";
 import { gridPreview } from "@/lib/imageLinks";
+import { nativeClipboardImage, pastedMedia } from "@/lib/pastedMedia";
 import { useNow } from "@/components/useNow";
 import { t, tn } from "@/i18n";
 import { addPicture, removePicture, renamePicture, searchPictures, toggleFavorite, useSidePicker, type SavedPicture } from "./store";
@@ -487,8 +488,11 @@ function AddRow({ onDone }: { onDone(): void }) {
         onChange={(e) => setLink(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && void add()}
         onPaste={(e) => {
-          const media = [...e.clipboardData.files].find((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
-          if (!media) return;
+          const media = pastedMedia(e.clipboardData);
+          if (!media) {
+            if (!e.clipboardData.getData("text/plain")) void nativeClipboardImage().then((image) => image && uploadFromClipboard(image));
+            return;
+          }
           e.preventDefault();
           void uploadFromClipboard(media);
         }}

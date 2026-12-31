@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Emote } from "@/kick/emotes";
 import { cn } from "@/lib/cn";
+import { nativeClipboardImage, pastedMedia } from "@/lib/pastedMedia";
 import { useSettings } from "@/features/settings/settings";
 import { playKeystroke, typingKeyKind } from "./typingSounds";
 import { runsToText, sameRuns, textToRuns, type InputRun } from "./emoteInput";
@@ -228,13 +229,15 @@ export const EmoteEditor = forwardRef<EmoteEditorHandle, EmoteEditorProps>(funct
   // Plain text only, on one line: Kick shows line breaks as spaces anyway.
   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
-    const media = [...event.clipboardData.files].find((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
-    if (media && props.onPasteImage) {
-      props.onPasteImage(media);
+    const { onPasteImage } = props;
+    const media = pastedMedia(event.clipboardData);
+    if (media && onPasteImage) {
+      onPasteImage(media);
       return;
     }
     const text = event.clipboardData.getData("text/plain").replace(/[\r\n]+/g, " ");
     if (text) document.execCommand("insertText", false, text);
+    else if (onPasteImage) void nativeClipboardImage().then((image) => image && onPasteImage(image));
   };
 
   return (

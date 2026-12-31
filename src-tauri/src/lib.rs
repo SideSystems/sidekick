@@ -5,6 +5,7 @@ mod channel;
 mod browser;
 mod cache_reset;
 mod clip_download;
+mod clipboard_image;
 mod emote_cache;
 mod detailed_log;
 mod diagnostics;
@@ -546,6 +547,7 @@ pub fn run() {
             realtime_socket::realtime_send,
             realtime_socket::realtime_close,
             clip_download::download_clip,
+            clipboard_image::clipboard_image,
             images::resolve_ctrlv,
             images::resolve_tenor,
             images::gif_search,

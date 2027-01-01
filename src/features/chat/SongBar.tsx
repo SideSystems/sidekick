@@ -4,6 +4,8 @@ import { Popover } from "@/components/Popover";
 import { SocialIcon } from "@/components/SocialIcon";
 import { TitleMarquee } from "@/components/TitleMarquee";
 import { duckLiveAudio } from "@/features/player/playbackStats";
+import { WHEEL_STEP_DELTA } from "@/features/player/PlayerControls";
+import { steppedVolume } from "@/features/player/volumeStep";
 import { updateSettings, useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
@@ -300,21 +302,30 @@ function SongProgress() {
   );
 }
 
-/** The song's own volume; the wheel over it changes it too. */
+/** The song's own volume; the wheel over it and the arrow keys step it by 5 %, as in the other players. */
 function SongVolume() {
   const sound = useSongPlayer((s) => s.sound);
+  const wheel = useRef(0);
   if (!sound) return null;
   const level = sound.muted ? 0 : sound.volume;
   const Icon = level === 0 ? VolumeX : level < 0.5 ? Volume1 : Volume2;
   const label = sound.muted ? t("Unmute") : t("Mute");
   const percent = `${Math.round(level * 100)}%`;
   const set = (volume: number) => setSongSound(volume, volume === 0);
+  const step = (direction: 1 | -1) => {
+    // Read here: several wheel events can come before the next render.
+    const now = useSongPlayer.getState().sound;
+    if (now) set(steppedVolume(now.muted ? 0 : now.volume, direction));
+  };
+  // A touchpad sends many small deltas, which add up to a step.
+  const onWheel = (deltaY: number) => {
+    wheel.current += deltaY;
+    if (Math.abs(wheel.current) < WHEEL_STEP_DELTA) return;
+    step(wheel.current < 0 ? 1 : -1);
+    wheel.current = 0;
+  };
   return (
-    <div
-      data-lenis-prevent-wheel
-      onWheel={(e) => set(Math.min(1, Math.max(0, level - e.deltaY / 2000)))}
-      className="hidden items-center @min-[17rem]:flex"
-    >
+    <div data-lenis-prevent-wheel onWheel={(e) => onWheel(e.deltaY)} className="hidden items-center @min-[17rem]:flex">
       <button
         type="button"
         onClick={() => setSongSound(sound.volume || 0.5, !sound.muted && sound.volume > 0)}
@@ -335,6 +346,12 @@ function SongVolume() {
           aria-label={t("Volume")}
           aria-valuetext={percent}
           title={percent}
+          onKeyDown={(e) => {
+            const up = e.key === "ArrowUp" || e.key === "ArrowRight";
+            if (!up && e.key !== "ArrowDown" && e.key !== "ArrowLeft") return;
+            e.preventDefault();
+            step(up ? 1 : -1);
+          }}
           onChange={(e) => set(Number(e.target.value))}
           className={SLIDER_INPUT}
         />

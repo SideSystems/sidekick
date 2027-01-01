@@ -360,7 +360,7 @@ export function TheaterToggle() {
   );
 }
 
-const WHEEL_STEP_DELTA = 40;
+export const WHEEL_STEP_DELTA = 40;
 
 /** A player with a volume of its own (the multistream's), instead of the app's. */
 export interface OwnVolume {

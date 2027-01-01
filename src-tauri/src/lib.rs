@@ -270,10 +270,10 @@ fn is_app_url(url: &Url) -> bool {
 }
 
 /// What an app window may load in a frame, beyond `is_app_url`. WebKitGTK asks the guard about subframes too (WebView2's
-/// NavigationStarting is for the main frame only), so on Linux the `EmbedPlayer` iframe has to pass it: `https://player.kick.com`,
-/// the one origin the CSP's `frame-src` allows. Elsewhere nothing more is allowed.
+/// NavigationStarting is for the main frame only), so on Linux the iframes of `EmbedPlayer` and `SoundCloudPlayer` have to pass it:
+/// `https://player.kick.com` and `https://w.soundcloud.com`, the origins the CSP's `frame-src` allows. Elsewhere nothing more is allowed.
 fn is_app_frame_url(url: &Url) -> bool {
-    cfg!(target_os = "linux") && url.scheme() == "https" && url.host_str() == Some("player.kick.com") && url.port().is_none()
+    cfg!(target_os = "linux") && url.scheme() == "https" && matches!(url.host_str(), Some("player.kick.com" | "w.soundcloud.com")) && url.port().is_none()
 }
 
 /// Built here rather than from tauri.conf.json alone: the browser arguments depend on
@@ -716,8 +716,10 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn linux_app_windows_allow_the_kick_player_frame() {
+    fn linux_app_windows_allow_the_players_frames() {
         assert!(frame("https://player.kick.com/xqc"));
+        assert!(frame("https://w.soundcloud.com/player/?url=x"));
+        assert!(!frame("https://soundcloud.com/forss"));
         assert!(!frame("http://player.kick.com/xqc"));
         assert!(!frame("https://player.kick.com.evil.example/xqc"));
         assert!(!frame("https://evil.example"));

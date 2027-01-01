@@ -22,11 +22,14 @@ const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 200;
 
 /// What a link is called, and who made it.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq, Serialize)]
 pub struct LinkPreview {
     pub title: String,
     /// The channel, artist or other maker; a server's online count for Discord.
     pub by: Option<String>,
+    /// SoundCloud only: its picture, and the address of SoundCloud's player for it.
+    pub artwork: Option<String>,
+    pub player: Option<String>,
 }
 
 pub(crate) fn clean(text: &str) -> Option<String> {
@@ -50,6 +53,7 @@ fn is_id(text: &str) -> bool {
 enum Source {
     /// oEmbed endpoint that answers `{ title, author_name }`.
     OEmbed(&'static str),
+    SoundCloud,
     Spotify,
     Discord(String),
 }
@@ -65,6 +69,7 @@ fn source(url: &Url) -> Option<Source> {
     match host {
         "youtu.be" | "youtube.com" => Some(Source::OEmbed("https://www.youtube.com/oembed")),
         "tiktok.com" | "vm.tiktok.com" | "vt.tiktok.com" => Some(Source::OEmbed("https://www.tiktok.com/oembed")),
+        "soundcloud.com" | "on.soundcloud.com" => Some(Source::SoundCloud),
         "open.spotify.com" => Some(Source::Spotify),
         "discord.gg" => segments.first().filter(|c| segments.len() == 1 && is_id(c)).map(|c| Source::Discord((*c).to_string())),
         "discord.com" => match segments.as_slice() {
@@ -110,16 +115,37 @@ fn spotify_preview(html: &str, kind: &str) -> Option<LinkPreview> {
         .then(|| meta_content(html, "og:description"))
         .flatten()
         .and_then(|d| d.split(" · ").next().and_then(clean));
-    Some(LinkPreview { title: clean(title)?, by })
+    Some(LinkPreview { title: clean(title)?, by, ..Default::default() })
+}
+
+/// SoundCloud's oEmbed answer. The player's address is built here around the `api.soundcloud.com` one it names, which share links only
+/// lead to and which carries a private track's secret.
+fn soundcloud_preview(body: &Value) -> Option<LinkPreview> {
+    static SRC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"src="(https://w\.soundcloud\.com/player/[^"]*)""#).expect("valid regex"));
+    let by = json_text(body, "author_name");
+    let title = json_text(body, "title")?;
+    let title = by.as_ref().and_then(|by| title.strip_suffix(&format!(" by {by}"))).unwrap_or(&title).to_string();
+    let https = |text: &str| Url::parse(text).ok().filter(|u| u.scheme() == "https" && u.port().is_none());
+    let artwork = body["thumbnail_url"].as_str().and_then(https).filter(|u| u.host_str().is_some_and(|h| h.ends_with(".sndcdn.com")));
+    let player = SRC
+        .captures(body["html"].as_str().unwrap_or_default())
+        .and_then(|c| Url::parse(&decode_entities(&c[1])).ok())
+        .and_then(|u| u.query_pairs().find(|(key, _)| key == "url").and_then(|(_, sound)| https(&sound)))
+        .filter(|u| u.host_str() == Some("api.soundcloud.com"))
+        .and_then(|sound| {
+            let options = [("url", sound.as_str()), ("auto_play", "false"), ("visual", "false"), ("show_comments", "false"), ("color", "#ff5500")];
+            Url::parse_with_params("https://w.soundcloud.com/player/", options).ok()
+        });
+    Some(LinkPreview { title, by, artwork: artwork.map(String::from), player: player.map(String::from) })
 }
 
 fn discord_preview(invite: &Value) -> Option<LinkPreview> {
     let title = json_text(invite.get("guild")?, "name")?;
     let online = invite.get("approximate_presence_count").and_then(Value::as_u64).map(|n| format!("{n} online"));
-    Some(LinkPreview { title, by: online })
+    Some(LinkPreview { title, by: online, ..Default::default() })
 }
 
-/// The title of a YouTube, TikTok, Spotify or Discord-invite link, or `None` when the site has none to give.
+/// The title of a YouTube, TikTok, Spotify, SoundCloud or Discord-invite link, or `None` when the site has none to give.
 #[tauri::command]
 pub async fn link_preview(state: State<'_, AppState>, link: String) -> AppResult<Option<LinkPreview>> {
     let url = Url::parse(&link).map_err(|_| AppError::invalid_request("not a link"))?;
@@ -132,7 +158,15 @@ pub async fn link_preview(state: State<'_, AppState>, link: String) -> AppResult
                 return Ok(None);
             }
             let body: Value = response.json().await?;
-            json_text(&body, "title").map(|title| LinkPreview { title, by: json_text(&body, "author_name") })
+            json_text(&body, "title").map(|title| LinkPreview { title, by: json_text(&body, "author_name"), ..Default::default() })
+        }
+        Source::SoundCloud => {
+            let query = [("format", "json"), ("url", url.as_str())];
+            let response = state.http.get("https://soundcloud.com/oembed").query(&query).timeout(TIMEOUT).send().await?;
+            if !response.status().is_success() {
+                return Ok(None);
+            }
+            soundcloud_preview(&response.json().await?)
         }
         Source::Spotify => {
             let segments = path_segments(&url);
@@ -176,6 +210,7 @@ mod tests {
     fn kind(link: &str) -> Option<&'static str> {
         match source(&Url::parse(link).ok()?)? {
             Source::OEmbed(_) => Some("oembed"),
+            Source::SoundCloud => Some("soundcloud"),
             Source::Spotify => Some("spotify"),
             Source::Discord(_) => Some("discord"),
         }
@@ -186,6 +221,8 @@ mod tests {
         assert_eq!(kind("https://youtu.be/dQw4w9WgXcQ"), Some("oembed"));
         assert_eq!(kind("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), Some("oembed"));
         assert_eq!(kind("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"), Some("spotify"));
+        assert_eq!(kind("https://m.soundcloud.com/forss/flickermood"), Some("soundcloud"));
+        assert_eq!(kind("https://on.soundcloud.com/abcde"), Some("soundcloud"));
         assert_eq!(kind("https://discord.gg/minecraft"), Some("discord"));
         assert_eq!(kind("https://discord.com/invite/minecraft"), Some("discord"));
         assert_eq!(kind("http://youtu.be/dQw4w9WgXcQ"), None);
@@ -201,7 +238,7 @@ mod tests {
         let html = r#"<meta property="og:title" content="Never Gonna Give You Up"/><meta property="og:description" content="Rick Astley · Whenever You Need Somebody · Song · 1987"/>"#;
         assert_eq!(
             spotify_preview(html, "track"),
-            Some(LinkPreview { title: "Never Gonna Give You Up".into(), by: Some("Rick Astley".into()) })
+            Some(LinkPreview { title: "Never Gonna Give You Up".into(), by: Some("Rick Astley".into()), ..Default::default() })
         );
     }
 
@@ -210,15 +247,33 @@ mod tests {
         let album = r#"<meta property="og:title" content="The Dark Side of the Moon - Album by Pink Floyd | Spotify"><meta property="og:description" content="Pink Floyd · album · 1973 · 10 songs">"#;
         assert_eq!(
             spotify_preview(album, "album"),
-            Some(LinkPreview { title: "The Dark Side of the Moon".into(), by: Some("Pink Floyd".into()) })
+            Some(LinkPreview { title: "The Dark Side of the Moon".into(), by: Some("Pink Floyd".into()), ..Default::default() })
         );
         let playlist = r#"<meta property="og:title" content="Today&#x27;s Top Hits"><meta property="og:description" content="The hottest 50. Cover: ASHE">"#;
-        assert_eq!(spotify_preview(playlist, "playlist"), Some(LinkPreview { title: "Today's Top Hits".into(), by: None }));
+        assert_eq!(spotify_preview(playlist, "playlist"), Some(LinkPreview { title: "Today's Top Hits".into(), by: None, ..Default::default() }));
+    }
+
+    #[test]
+    fn reads_a_soundcloud_track_and_plays_only_soundcloud() {
+        let answer = |sound: &str, artwork: &str| {
+            serde_json::json!({
+                "title": "Flickermood by Forss", "author_name": "Forss", "thumbnail_url": artwork,
+                "html": format!(r#"<iframe src="https://w.soundcloud.com/player/?visual=true&url={sound}&show_artwork=true"></iframe>"#),
+            })
+        };
+        let found = soundcloud_preview(&answer("https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293%3Fsecret_token%3Ds-a", "https://i1.sndcdn.com/a.jpg")).unwrap();
+        assert_eq!((found.title.as_str(), found.by.as_deref()), ("Flickermood", Some("Forss")));
+        assert_eq!(found.artwork.as_deref(), Some("https://i1.sndcdn.com/a.jpg"));
+        let player = found.player.unwrap();
+        assert!(player.starts_with("https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293%3Fsecret_token%3Ds-a&auto_play=false"), "{player}");
+
+        let other = soundcloud_preview(&answer("https%3A%2F%2Fevil.example%2F1", "https://evil.example/a.jpg")).unwrap();
+        assert_eq!((other.artwork, other.player), (None, None));
     }
 
     #[test]
     fn reads_a_discord_invite() {
         let invite: Value = serde_json::json!({ "guild": { "name": "MINECRAFT" }, "approximate_presence_count": 576254 });
-        assert_eq!(discord_preview(&invite), Some(LinkPreview { title: "MINECRAFT".into(), by: Some("576254 online".into()) }));
+        assert_eq!(discord_preview(&invite), Some(LinkPreview { title: "MINECRAFT".into(), by: Some("576254 online".into()), ..Default::default() }));
     }
 }

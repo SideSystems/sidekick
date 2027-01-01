@@ -10,12 +10,12 @@ import { kickChannelSlug } from "@/kick/channelLink";
 import { clipQuery } from "@/features/channel/channelMediaQueries";
 import { kickClipId } from "@/kick/unofficial/channelMedia";
 import { hasPreview, knownLink, type KnownLink, type LinkPlatform } from "@/kick/knownLink";
-import { getLinkPreview } from "@/kick/linkPreview";
 import { cn } from "@/lib/cn";
 import { formatViewers } from "@/lib/format";
 import { getChannelBySlug } from "@/kick/official/channels";
 import { getUsers } from "@/kick/official/users";
 import { useSession } from "@/features/auth/session";
+import { linkPreviewQuery } from "./linkPreviewQuery";
 import { useChatLinkTitles } from "./chatLinkPrefs";
 import { call } from "@/lib/ipc";
 import { t } from "@/i18n";
@@ -324,23 +324,17 @@ const MARK: Record<LinkPlatform, string> = {
   tiktok: "bg-black text-white ring-1 ring-white/20",
   facebook: "bg-[#1877f2] text-white",
   spotify: "bg-[#1db954] text-black",
+  soundcloud: "bg-[#ff5500] text-white",
   twitch: "bg-[#9146ff] text-white",
 };
 
 /**
- * A link to YouTube, Discord, Twitch, Spotify, X, TikTok or Instagram, in the text where the URL was: the site's mark and what the link is
+ * A link to YouTube, Discord, Twitch, Spotify, SoundCloud, X, TikTok or Instagram, in the text where the URL was: the site's mark and what the link is
  * (a handle, "Video", "Server invite"). Where the site can tell, the title follows once it is known (the video, the track with its artist).
  * A click opens the link in the browser.
  */
 export function KnownLinkChip({ link, url }: { link: KnownLink; url: string }) {
-  const preview = useQuery({
-    queryKey: ["link-preview", url],
-    queryFn: () => getLinkPreview(url),
-    enabled: hasPreview(link),
-    staleTime: Infinity,
-    gcTime: 5 * 60_000,
-    retry: false,
-  });
+  const preview = useQuery({ ...linkPreviewQuery(url), enabled: hasPreview(link) });
   const info = preview.data;
   return (
     <ChipFrame url={url} hoverRing="hover:ring-white/20">
@@ -372,7 +366,7 @@ export function KnownLinkChip({ link, url }: { link: KnownLink; url: string }) {
   );
 }
 
-/** The chip a link turns into (a Kick channel, a Kick, Twitch or Medal clip, or a YouTube, Discord, Twitch, Spotify, X, TikTok or Instagram link), or a plain page chip for any other https link. `fallback` is the plain link, shown until a channel is known. */
+/** The chip a link turns into (a Kick channel, a Kick, Twitch or Medal clip, or a YouTube, Discord, Twitch, Spotify, SoundCloud, X, TikTok or Instagram link), or a plain page chip for any other https link. `fallback` is the plain link, shown until a channel is known. */
 export function linkChip(url: string, fallback: React.ReactNode, key: string | number): React.ReactNode {
   const channel = kickChannelSlug(url);
   if (channel) return <ChannelChip key={key} slug={channel} fallback={fallback} />;

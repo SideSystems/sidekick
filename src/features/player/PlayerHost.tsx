@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { setChannelSound, updateSettings, useChannelSound, useSettings, type Settings } from "@/features/settings/settings";
 import { closeMiniPlayer, frontPlayerNode, mountPlayerNode, playerNodeFor, prunePlayerNodes, usePlayerDock } from "./miniPlayer";
 import { syncVideoHole } from "./videoHole";
+import { SONG_BAR_HEIGHT, useSongPlayer } from "@/features/chat/songPlayer";
 import { useSidePanelWidth } from "@/app/side/SidePanel";
 import { MINI_ATTR } from "@/app/side/sideMotion";
 import { useSideTheme } from "@/app/side/sideTheme";
@@ -68,10 +69,10 @@ function clampWidth(width: number, viewportWidth: number): number {
   return Math.round(Math.min(MAX_WIDTH, viewportWidth * 0.6, Math.max(MIN_WIDTH, width)));
 }
 
-function cornerPosition(corner: Corner, width: number, height: number, vw: number, vh: number, left: number) {
+function cornerPosition(corner: Corner, width: number, height: number, vw: number, vh: number, left: number, bar: number) {
   return {
     x: corner.endsWith("left") ? left : vw - INSET.right - width,
-    y: corner.startsWith("top") ? INSET.top : vh - INSET.bottom - height,
+    y: corner.startsWith("top") ? INSET.top : vh - bar - INSET.bottom - height,
   };
 }
 
@@ -118,7 +119,8 @@ function MiniPlayer({ slug }: { slug: string }) {
   const side = useSideTheme();
   const panel = useSidePanelWidth();
   const left = side ? INSET.right + (panel > 0 ? panel + 12 : 0) : railExpanded ? RAIL_EXPANDED_INSET : INSET.left;
-  const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, left);
+  const bar = useSongPlayer((s) => (s.song ? SONG_BAR_HEIGHT : 0));
+  const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, left, bar);
   const pos = dragPos ?? rest;
   const name = identity?.name ?? slug;
 

@@ -10,6 +10,7 @@ import { useChannel } from "@/features/channel/useChannel";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { EmoteHighQualityContext } from "@/features/emotes/EmoteImage";
 import { EmoteCatalogContext, useEmoteCatalog } from "@/features/emotes/useEmoteCatalog";
+import { SongBar } from "@/features/chat/SongBar";
 import { ChatInput } from "@/features/chat/ChatInput";
 import { ChannelPointsBar } from "@/features/chat/ChannelPointsBar";
 import { ChatLinkPrefsContext } from "@/features/chat/chatLinkPrefs";
@@ -206,6 +207,7 @@ function SideChat({ own }: { own: string }) {
       {tabs.map((slug) => (
         <Pane key={slug} slug={slug} active={slug === active} />
       ))}
+      <SongBar />
       {panel === "settings" && <SideChatSettings anchor={gearRef} focus={focus} onClose={() => setPanel(null)} />}
       {panel === "add" && (
         <SideChatAdd

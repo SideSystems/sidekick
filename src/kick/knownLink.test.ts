@@ -36,6 +36,20 @@ describe("knownLink", () => {
     expect(knownLink("https://open.spotify.com/genre/pop")).toBeNull();
   });
 
+  it("names SoundCloud tracks, playlists, share links and profiles", () => {
+    const label = (path: string) => knownLink(`https://soundcloud.com/${path}`)?.label;
+    expect(knownLink("https://m.soundcloud.com/forss/flickermood?si=abc")).toEqual({ platform: "soundcloud", label: "Track" });
+    expect(knownLink("https://on.soundcloud.com/abcde")).toEqual({ platform: "soundcloud", label: "SoundCloud" });
+    expect(label("forss/flickermood/s-AbC12")).toBe("Track");
+    expect(label("forss/sets/soulhack")).toBe("Playlist");
+    expect(label("forss/sets/soulhack/s-AbC12")).toBe("Playlist");
+    expect(label("forss")).toBe("@forss");
+    expect(label("discover")).toBeUndefined();
+    expect(label("forss/likes")).toBeUndefined();
+    expect(label("forss/sets")).toBeUndefined();
+    expect(label("search/sounds")).toBeUndefined();
+  });
+
   it("names X profiles and posts", () => {
     expect(knownLink("https://x.com/jack")).toEqual({ platform: "x", label: "@jack" });
     expect(knownLink("https://twitter.com/jack/status/20")).toEqual({ platform: "x", label: "Post by @jack" });
@@ -68,6 +82,8 @@ describe("knownLink", () => {
     expect(preview("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")).toBe(true);
     expect(preview("https://discord.gg/abcDEF12")).toBe(true);
     expect(preview("https://www.tiktok.com/@someone/video/7123456789")).toBe(true);
+    expect(preview("https://soundcloud.com/forss/flickermood")).toBe(true);
+    expect(preview("https://soundcloud.com/forss")).toBe(false);
     expect(preview("https://www.youtube.com/@MrBeast")).toBe(false);
     expect(preview("https://www.tiktok.com/@someone")).toBe(false);
     expect(preview("https://x.com/jack")).toBe(false);

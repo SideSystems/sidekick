@@ -100,6 +100,11 @@ describe("mergeBet", () => {
       expect(mergeBet(locked, asked, updated, "o1", 50)).toMatchObject({ state: "LOCKED", userVote: { amount: 150 } });
   });
 
+  it("does not lower a bet that was read higher meanwhile", () => {
+    const higher = { ...asked, userVote: { outcomeId: "o1", amount: 200 } };
+    for (const updated of [null, answer]) expect(mergeBet(higher, asked, updated, "o1", 50).userVote?.amount).toBe(200);
+  });
+
   it("leaves a newer prediction alone", () => {
     expect(mergeBet(next, asked, answer, "o1", 50)).toBe(next);
   });

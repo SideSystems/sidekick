@@ -43,7 +43,15 @@ export function KickFollowSync() {
     wasSignedOut.current = status === "disconnected";
   }, [status, queryClient]);
 
-  useEffect(() => onKickFollowed((slug) => queryClient.invalidateQueries({ queryKey: ["channel-me", slug] })), [queryClient]);
+  useEffect(
+    () =>
+      onKickFollowed(async (slug) => {
+        // Invalidating alone would join a first read still on its way, which may have been answered before the follow.
+        await queryClient.cancelQueries({ queryKey: ["channel-me", slug] });
+        await queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
+      }),
+    [queryClient],
+  );
 
   return null;
 }

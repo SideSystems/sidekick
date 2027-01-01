@@ -315,7 +315,8 @@ export function mergePrediction(
 
 /**
  * The prediction after a bet went through. `asked` is the prediction the bet was made on, `updated` Kick's answer when it sends one.
- * What the buffer learnt meanwhile wins: betting that has closed stays closed, and a newer prediction is left alone.
+ * What the buffer learnt meanwhile wins: betting that has closed stays closed, a bet read
+ * since then that is already higher stays, and a newer prediction is left alone.
  */
 export function mergeBet(
   current: ChatPrediction | null,
@@ -326,7 +327,9 @@ export function mergeBet(
 ): ChatPrediction {
   const latest = current ?? asked;
   if (latest.id !== asked.id) return latest;
-  const userVote = updated?.userVote ?? addToBet(asked.userVote, outcomeId, amount);
+  const placed = updated?.userVote ?? addToBet(asked.userVote, outcomeId, amount);
+  const known = latest.userVote;
+  const userVote = known?.outcomeId === placed.outcomeId && known.amount > placed.amount ? known : placed;
   const base = updated?.id === latest.id && latest.state === "ACTIVE" ? mergePrediction(latest, updated, false) : latest;
   return { ...base, userVote };
 }

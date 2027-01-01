@@ -313,6 +313,11 @@ export function mergePrediction(
   };
 }
 
+/** A read of the prediction that began when the viewer's bet was `voteAtStart`: a bet placed since then is newer than the read. */
+export function mergeRead(current: ChatPrediction, read: ChatPrediction, voteAtStart: ChatPrediction["userVote"]): ChatPrediction {
+  return mergePrediction(current, current.userVote === voteAtStart ? read : { ...read, userVote: current.userVote }, false);
+}
+
 /**
  * The prediction after a bet went through. `asked` is the prediction the bet was made on, `updated` Kick's answer when it sends one.
  * What the buffer learnt meanwhile wins: betting that has closed stays closed, a bet read

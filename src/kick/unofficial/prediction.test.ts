@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeBet, mergePrediction, predictionPicks } from "@/features/chat/chatBuffer";
+import { mergeBet, mergePrediction, mergeRead, predictionPicks } from "@/features/chat/chatBuffer";
 import { toChatEvent } from "./chatPayloads";
 import { addToBet, parsePrediction } from "./prediction";
 
@@ -107,6 +107,18 @@ describe("mergeBet", () => {
 
   it("leaves a newer prediction alone", () => {
     expect(mergeBet(next, asked, answer, "o1", 50)).toBe(next);
+  });
+});
+
+describe("mergeRead", () => {
+  const before = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 100 });
+  const read = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 120 });
+  if (!before || !read) throw new Error("fixtures");
+
+  it("takes the bet it read, unless one was placed since the read began", () => {
+    expect(mergeRead(before, read, before.userVote).userVote?.amount).toBe(120);
+    const raised = mergeBet(before, before, null, "o1", 50);
+    expect(mergeRead(raised, read, before.userVote).userVote?.amount).toBe(150);
   });
 });
 

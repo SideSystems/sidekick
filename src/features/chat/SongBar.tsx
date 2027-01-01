@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
 import { openExternal } from "@/lib/open";
 import {
+  answerPlaying,
   cycleRepeat,
   closeSong,
   followWidget,
@@ -49,6 +50,7 @@ export function SongBar() {
     tellPlaying(playing);
     if (playing) return () => tellPlaying(false);
   }, [playing]);
+  useEffect(() => answerPlaying(), []);
   useEffect(() => (player && frame.current ? followWidget(frame.current) : undefined), [player]);
   // The mini player keeps above it: one row or two, as the window's width gives.
   const shown = song !== null;

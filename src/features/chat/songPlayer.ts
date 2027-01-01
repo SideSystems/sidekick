@@ -239,6 +239,8 @@ export function followWidget(frame: HTMLIFrameElement): () => void {
 
 /** Also sent by the native side when a chat window closes. */
 const PLAYING_EVENT = "song://playing";
+/** The main window, opened while a chat window may already play a song, asks for it. */
+const ASK_EVENT = "song://ask";
 
 interface PlayingElsewhere {
   window: string;
@@ -258,6 +260,14 @@ export function onPlayingElsewhere({ window, playing }: PlayingElsewhere): void 
 
 export function watchPlayingElsewhere(): () => void {
   const unlisten = listen<PlayingElsewhere>(PLAYING_EVENT, (event) => onPlayingElsewhere(event.payload));
+  // Asked only once the answers are listened for.
+  void unlisten.then(() => emit(ASK_EVENT)).catch(() => undefined);
+  return () => void unlisten.then((stop) => stop()).catch(() => undefined);
+}
+
+/** Answers a window that asks whether a song plays in this one. */
+export function answerPlaying(): () => void {
+  const unlisten = listen(ASK_EVENT, () => tellPlaying(useSongPlayer.getState().playing));
   unlisten.catch(() => undefined);
   return () => void unlisten.then((stop) => stop()).catch(() => undefined);
 }

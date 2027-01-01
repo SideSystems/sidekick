@@ -58,7 +58,6 @@ export function ChannelHeader({
   const onKick = useLibrary((s) => s.source === "kick");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const queryClient = useQueryClient();
   const live = channel.live;
   const me = useSession((s) => s.user);
   /** Your own channel: no following or subbing yourself. */
@@ -69,8 +68,6 @@ export function ChannelHeader({
     setError(null);
     try {
       await (following ? unfollow(slug) : follow(identity));
-      // Kick sets the bell when it takes the follow: read it again before the button is free.
-      await queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -196,7 +193,7 @@ function KickNotificationsButton({
   slug: string;
   /** While a follow is on its way: Kick has no bell for it yet. */
   disabled: boolean;
-  onError?: (message: string | null) => void;
+  onError: (message: string | null) => void;
 }) {
   const queryClient = useQueryClient();
   const followingOnKick = useLibrary((s) => s.source === "kick" && s.follows.some((f) => f.slug.toLowerCase() === slug));
@@ -206,14 +203,14 @@ function KickNotificationsButton({
 
   const toggle = async () => {
     setBusy(true);
-    onError?.(null);
+    onError(null);
     try {
       await setKickNotifications(slug, !on);
-      // A read that began before the change would bring the old state back.
-      await queryClient.cancelQueries({ queryKey: ["channel-me", slug] });
       queryClient.setQueryData<ChannelMe>(["channel-me", slug], (me) => (me ? { ...me, notifications: !on } : me));
+      // A read that began before the change would bring the old state back, and may carry a new ban: start it over.
+      void queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
     } catch (e) {
-      onError?.(describeError(e));
+      onError(describeError(e));
     } finally {
       setBusy(false);
     }
@@ -243,14 +240,13 @@ export function ChannelActions({ slug, identity }: { slug: string; identity: Cha
   const lower = slug.toLowerCase();
   const following = useLibrary((s) => s.follows.some((f) => f.slug.toLowerCase() === lower));
   const me = useSession((s) => s.user);
-  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [bellError, setBellError] = useState<string | null>(null);
   if (me !== null && me.id === identity.userId) return null;
   const toggle = async () => {
     setBusy(true);
     try {
       await (following ? unfollow(lower) : follow(identity));
-      await queryClient.invalidateQueries({ queryKey: ["channel-me", lower] });
     } catch {
       // The channel header shows the reason; here the button simply stays as it was.
     } finally {
@@ -259,8 +255,13 @@ export function ChannelActions({ slug, identity }: { slug: string; identity: Cha
   };
   return (
     <div data-bp-actions className="pointer-events-auto flex items-center gap-2.5">
+      {bellError && (
+        <p role="alert" className="max-w-80 text-base text-alert">
+          {bellError}
+        </p>
+      )}
       <SubscribeButtons slug={slug} />
-      <KickNotificationsButton slug={lower} disabled={busy} />
+      <KickNotificationsButton slug={lower} disabled={busy} onError={setBellError} />
       <button
         type="button"
         onClick={() => void toggle()}

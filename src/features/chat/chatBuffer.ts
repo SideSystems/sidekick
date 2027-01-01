@@ -1,5 +1,6 @@
 import type { ChatEvent, ChatMessage, ChatPoll, ChatPrediction, ChatStatus, ModAction, PinnedMessage } from "@/kick/types";
 import { partsToText } from "@/kick/unofficial/chatPayloads";
+import { addToBet } from "@/kick/unofficial/prediction";
 
 /** Ids of our own messages while they wait for Kick to echo them back. */
 const OPTIMISTIC_PREFIX = "pending:";
@@ -310,6 +311,24 @@ export function mergePrediction(
     userVote: incoming.userVote ?? (same ? current.userVote : null),
     settledAt: settled ? (same && current.settledAt !== null ? current.settledAt : now) : null,
   };
+}
+
+/**
+ * The prediction after a bet went through. `asked` is the prediction the bet was made on, `updated` Kick's answer when it sends one.
+ * What the buffer learnt meanwhile wins: betting that has closed stays closed, and a newer prediction is left alone.
+ */
+export function mergeBet(
+  current: ChatPrediction | null,
+  asked: ChatPrediction,
+  updated: ChatPrediction | null,
+  outcomeId: string,
+  amount: number,
+): ChatPrediction {
+  const latest = current ?? asked;
+  if (latest.id !== asked.id) return latest;
+  const userVote = updated?.userVote ?? addToBet(asked.userVote, outcomeId, amount);
+  const base = updated?.id === latest.id && latest.state === "ACTIVE" ? mergePrediction(latest, updated, false) : latest;
+  return { ...base, userVote };
 }
 
 /** Who bet on which side, by user id, while betting is open or locked: Kick's biggest bets on each outcome, and the viewer's own. */

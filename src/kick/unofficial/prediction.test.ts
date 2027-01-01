@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergePrediction, predictionPicks } from "@/features/chat/chatBuffer";
+import { mergeBet, mergePrediction, predictionPicks } from "@/features/chat/chatBuffer";
 import { toChatEvent } from "./chatPayloads";
 import { addToBet, parsePrediction } from "./prediction";
 
@@ -80,6 +80,28 @@ describe("mergePrediction", () => {
     const next = parsePrediction({ ...raw, id: "01NEXT" });
     if (!next) throw new Error("fixtures");
     expect(mergePrediction(mine, next, true).userVote).toBeNull();
+  });
+});
+
+describe("mergeBet", () => {
+  const asked = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 100 });
+  const locked = parsePrediction({ ...raw, state: "LOCKED" }, { outcome_id: "o1", total_vote_amount: 100 });
+  const answer = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 150 });
+  const next = parsePrediction({ ...raw, id: "01NEXT" });
+  if (!asked || !locked || !answer || !next) throw new Error("fixtures");
+
+  it("takes Kick's total, or adds the points itself when Kick sends none", () => {
+    expect(mergeBet(asked, asked, answer, "o1", 50).userVote).toEqual({ outcomeId: "o1", amount: 150 });
+    expect(mergeBet(asked, asked, null, "o1", 50).userVote).toEqual({ outcomeId: "o1", amount: 150 });
+  });
+
+  it("keeps betting closed when it closed while the bet was on its way", () => {
+    for (const updated of [null, answer])
+      expect(mergeBet(locked, asked, updated, "o1", 50)).toMatchObject({ state: "LOCKED", userVote: { amount: 150 } });
+  });
+
+  it("leaves a newer prediction alone", () => {
+    expect(mergeBet(next, asked, answer, "o1", 50)).toBe(next);
   });
 });
 

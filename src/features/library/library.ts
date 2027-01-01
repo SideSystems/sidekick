@@ -128,6 +128,13 @@ function reportKickError(error: unknown): void {
   if (toKickError(error).kind === "web_session_required") markKickSessionExpired();
 }
 
+let kickFollowed: (slug: string) => Promise<void> = async () => undefined;
+
+/** Called after Kick took a follow, from wherever it was made: Kick sets the channel's bell with it. `follow` waits for it. */
+export function onKickFollowed(listener: (slug: string) => Promise<void>): void {
+  kickFollowed = listener;
+}
+
 /** Follows the channel — on the Kick account when Kick is the source (optimistic, reverted on failure). */
 export async function follow(identity: ChannelIdentity): Promise<void> {
   if (identity.platform === "twitch") return followTwitch(identity);
@@ -145,6 +152,7 @@ export async function follow(identity: ChannelIdentity): Promise<void> {
     reportKickError(error);
     throw error;
   }
+  await kickFollowed(entry.slug);
 }
 
 function followTwitch(identity: ChannelIdentity): void {

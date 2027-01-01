@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Coins, ShieldCheck, Target, Volume2, VolumeX } from "lucide-react";
 import { Check } from "@/components/animate-ui/icons/check";
 import { ChevronUp } from "@/components/animate-ui/icons/chevron-up";
@@ -9,12 +9,12 @@ import { formatCountdown, formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
 import type { ChatPrediction } from "@/kick/types";
 import { getChannelPoints } from "@/kick/unofficial/channelPoints";
-import { addToBet, betOnPrediction, MIN_BET } from "@/kick/unofficial/prediction";
+import { betOnPrediction, MIN_BET } from "@/kick/unofficial/prediction";
 import { useKickSessionPossible, noKickSessionOnLinuxHint, useKickSession } from "@/features/auth/kickSession";
 import { BallPit } from "./BallPit";
 import { ballSoundsMuted, setBallSoundsMuted } from "./ballSounds";
 import { setBannerCollapsed, useBannerCollapse } from "./bannerCollapse";
-import type { ChatBuffer } from "./chatBuffer";
+import { mergeBet, type ChatBuffer } from "./chatBuffer";
 import { openPointsPanel } from "./pointsPanel";
 import { ballsFor } from "./predictionBalls";
 import { useModeration } from "./useModeration";
@@ -203,7 +203,19 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
     }).data ?? 0;
   const [choice, setChoice] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Kept by the query client, not here: closing and opening the panel must not allow a second bet while one is on its way.
+  const betKey = ["prediction-bet", slug];
+  const busy = useIsMutating({ mutationKey: betKey }) > 0;
+  const placeBet = useMutation({
+    mutationKey: betKey,
+    // Offline it fails now; the default would hold the bet and send it once back online.
+    networkMode: "always",
+    mutationFn: (bet: { on: ChatPrediction; outcomeId: string; amount: number }) => betOnPrediction(slug, bet.outcomeId, bet.amount),
+    onSuccess: (updated, { on, outcomeId, amount }) => {
+      buffer.setPrediction(mergeBet(buffer.getSnapshot().prediction, on, updated, outcomeId, amount));
+      void queryClient.invalidateQueries({ queryKey: ["channel-points", slug] });
+    },
+  });
   const [error, setError] = useState<string | null>(null);
   const moderation = useModeration(slug);
   const [confirmWinner, setConfirmWinner] = useState<string | null>(null);
@@ -231,24 +243,14 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
   const manage = moderation.can && (prediction.state === "ACTIVE" || prediction.state === "LOCKED");
 
   const bet = () => {
-    if (!valid || pick === null || busy) return;
-    setBusy(true);
+    if (!valid || pick === null || queryClient.isMutating({ mutationKey: betKey }) > 0) return;
     setError(null);
-    betOnPrediction(slug, pick, value).then(
-      (updated) => {
-        // Kick's answer when it sends one, otherwise what we know.
-        const mine = addToBet(vote, pick, value);
-        buffer.setPrediction(updated ? { ...updated, userVote: updated.userVote ?? mine } : { ...prediction, userVote: mine });
-        void queryClient.invalidateQueries({
-          queryKey: ["channel-points", slug],
-        });
+    placeBet.mutate(
+      { on: prediction, outcomeId: pick, amount: value },
+      {
         // The form stays for adding more: a second Enter must not bet the same points again.
-        setAmount("");
-        setBusy(false);
-      },
-      (e: unknown) => {
-        setError(describeError(e));
-        setBusy(false);
+        onSuccess: () => setAmount(""),
+        onError: (e) => setError(describeError(e)),
       },
     );
   };

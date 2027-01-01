@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Coins, ShieldCheck, Target, Volume2, VolumeX } from "lucide-react";
 import { Check } from "@/components/animate-ui/icons/check";
 import { ChevronUp } from "@/components/animate-ui/icons/chevron-up";
@@ -9,12 +9,12 @@ import { formatCountdown, formatViewers } from "@/lib/format";
 import { describeError } from "@/kick/errors";
 import type { ChatPrediction } from "@/kick/types";
 import { getChannelPoints } from "@/kick/unofficial/channelPoints";
-import { betOnPrediction } from "@/kick/unofficial/prediction";
+import { betOnPrediction, MIN_BET } from "@/kick/unofficial/prediction";
 import { useKickSessionPossible, noKickSessionOnLinuxHint, useKickSession } from "@/features/auth/kickSession";
 import { BallPit } from "./BallPit";
 import { ballSoundsMuted, setBallSoundsMuted } from "./ballSounds";
 import { setBannerCollapsed, useBannerCollapse } from "./bannerCollapse";
-import type { ChatBuffer } from "./chatBuffer";
+import { mergeBet, type ChatBuffer } from "./chatBuffer";
 import { openPointsPanel } from "./pointsPanel";
 import { ballsFor } from "./predictionBalls";
 import { useModeration } from "./useModeration";
@@ -203,7 +203,19 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
     }).data ?? 0;
   const [choice, setChoice] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Kept by the query client, not here: closing and opening the panel must not allow a second bet while one is on its way.
+  const betKey = ["prediction-bet", slug];
+  const busy = useIsMutating({ mutationKey: betKey }) > 0;
+  const placeBet = useMutation({
+    mutationKey: betKey,
+    // Offline it fails now; the default would hold the bet and send it once back online.
+    networkMode: "always",
+    mutationFn: (bet: { on: ChatPrediction; outcomeId: string; amount: number }) => betOnPrediction(slug, bet.outcomeId, bet.amount),
+    onSuccess: (updated, { on, outcomeId, amount }) => {
+      buffer.setPrediction(mergeBet(buffer.getSnapshot().prediction, on, updated, outcomeId, amount));
+      void queryClient.invalidateQueries({ queryKey: ["channel-points", slug] });
+    },
+  });
   const [error, setError] = useState<string | null>(null);
   const moderation = useModeration(slug);
   const [confirmWinner, setConfirmWinner] = useState<string | null>(null);
@@ -217,33 +229,28 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
   const status = statusOf(prediction, secondsLeft);
   const open = status.open;
   const vote = prediction.userVote;
-  const canBet = open && vote === null && session === "connected";
+  const canBet = open && session === "connected";
+  // Like on kick.com: a bet can grow, but it stays on its side.
+  const canPick = canBet && vote === null;
+  const pick = vote?.outcomeId ?? choice;
   const value = Number(amount);
-  const valid = choice !== null && Number.isInteger(value) && value >= 1 && value <= balance;
+  const valid = pick !== null && Number.isInteger(value) && value >= MIN_BET && value <= balance;
   const settled = prediction.state === "RESOLVED" || prediction.state === "CANCELLED";
   const winnerIndex = prediction.state === "RESOLVED" ? prediction.outcomes.findIndex((o) => o.id === prediction.winningOutcomeId) : -1;
   const winnerOutcome = prediction.outcomes[winnerIndex];
-  const chosen = prediction.outcomes.findIndex((o) => o.id === choice);
+  const chosen = prediction.outcomes.findIndex((o) => o.id === pick);
   const chosenColor = OUTCOME_COLORS[chosen] ?? OUTCOME_COLORS[0];
   const manage = moderation.can && (prediction.state === "ACTIVE" || prediction.state === "LOCKED");
 
   const bet = () => {
-    if (!valid || choice === null || busy) return;
-    setBusy(true);
+    if (!valid || pick === null || queryClient.isMutating({ mutationKey: betKey }) > 0) return;
     setError(null);
-    betOnPrediction(slug, choice, value).then(
-      (updated) => {
-        // Kick's answer when it sends one, otherwise what we know.
-        const mine = { outcomeId: choice, amount: value };
-        buffer.setPrediction(updated ? { ...updated, userVote: updated.userVote ?? mine } : { ...prediction, userVote: mine });
-        void queryClient.invalidateQueries({
-          queryKey: ["channel-points", slug],
-        });
-        setBusy(false);
-      },
-      (e: unknown) => {
-        setError(describeError(e));
-        setBusy(false);
+    placeBet.mutate(
+      { on: prediction, outcomeId: pick, amount: value },
+      {
+        // The form stays for adding more: a second Enter must not bet the same points again.
+        onSuccess: () => setAmount(""),
+        onError: (e) => setError(describeError(e)),
       },
     );
   };
@@ -303,10 +310,10 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2" role={canBet ? "radiogroup" : undefined} aria-label={prediction.title}>
+      <div className="grid grid-cols-2 gap-2" role={canPick ? "radiogroup" : undefined} aria-label={prediction.title}>
         {[first, second].map((outcome, i) => {
           const color = OUTCOME_COLORS[i] ?? OUTCOME_COLORS[0];
-          const selected = choice === outcome.id && canBet;
+          const selected = pick === outcome.id && canBet;
           const winner = prediction.winningOutcomeId === outcome.id && prediction.state === "RESOLVED";
           const lost = prediction.state === "RESOLVED" && !winner;
           const mine = vote?.outcomeId === outcome.id;
@@ -315,9 +322,9 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
             <button
               key={outcome.id}
               type="button"
-              role={canBet ? "radio" : undefined}
-              aria-checked={canBet ? selected : undefined}
-              disabled={!canBet}
+              role={canPick ? "radio" : undefined}
+              aria-checked={canPick ? selected : undefined}
+              disabled={!canPick}
               onClick={() => setChoice(outcome.id)}
               style={{
                 background: selected || winner ? tint(color, 14) : undefined,
@@ -325,7 +332,7 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
               }}
               className={cn(
                 "flex min-w-0 flex-col items-start gap-1 rounded-lg bg-ink/60 px-2.5 py-2 text-left transition-[background-color,box-shadow,opacity,transform] duration-150",
-                canBet ? "cursor-pointer hover:bg-hover active:scale-[0.98]" : "cursor-default",
+                canPick ? "cursor-pointer hover:bg-hover active:scale-[0.98]" : "cursor-default",
                 lost && "opacity-45",
               )}
             >
@@ -370,8 +377,8 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
               <button
                 key={preset.label}
                 type="button"
-                onClick={() => setAmount(String(Math.max(1, Math.floor(balance * preset.of))))}
-                disabled={balance < 1}
+                onClick={() => setAmount(String(Math.max(MIN_BET, Math.floor(balance * preset.of))))}
+                disabled={balance < MIN_BET}
                 className="h-9 shrink-0 rounded-lg bg-ink/60 px-2 text-2xs font-medium text-mist transition-colors hover:bg-hover hover:text-paper disabled:opacity-40"
               >
                 {t(preset.label)}
@@ -387,9 +394,11 @@ export function PredictionView({ buffer, slug, history = null }: { buffer: ChatB
           >
             {busy
               ? t("Placing…")
-              : choice === null
+              : pick === null
                 ? t("Pick an outcome")
-                : t("Predict {v1}", { v1: prediction.outcomes[chosen]?.title ?? "" })}
+                : value > 0 && value < MIN_BET
+                  ? t("At least {v1} points", { v1: MIN_BET })
+                  : t(vote ? "Add to {v1}" : "Predict {v1}", { v1: prediction.outcomes[chosen]?.title ?? "" })}
           </button>
         </div>
       )}

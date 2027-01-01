@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mergePrediction, predictionPicks } from "@/features/chat/chatBuffer";
+import { mergeBet, mergePrediction, mergeRead, predictionPicks } from "@/features/chat/chatBuffer";
 import { toChatEvent } from "./chatPayloads";
-import { parsePrediction } from "./prediction";
+import { addToBet, parsePrediction } from "./prediction";
 
 const raw = {
   id: "01PRED",
@@ -46,6 +46,13 @@ describe("parsePrediction", () => {
   });
 });
 
+describe("addToBet", () => {
+  it("starts a bet, and adds to one instead of replacing it", () => {
+    expect(addToBet(null, "o1", 100)).toEqual({ outcomeId: "o1", amount: 100 });
+    expect(addToBet({ outcomeId: "o1", amount: 100 }, "o1", 50)).toEqual({ outcomeId: "o1", amount: 150 });
+  });
+});
+
 describe("prediction events", () => {
   it("turns created and updated into a prediction event", () => {
     const created = toChatEvent("PredictionCreated", { prediction: raw });
@@ -73,6 +80,51 @@ describe("mergePrediction", () => {
     const next = parsePrediction({ ...raw, id: "01NEXT" });
     if (!next) throw new Error("fixtures");
     expect(mergePrediction(mine, next, true).userVote).toBeNull();
+  });
+});
+
+describe("mergeBet", () => {
+  const asked = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 100 });
+  const locked = parsePrediction({ ...raw, state: "LOCKED" }, { outcome_id: "o1", total_vote_amount: 100 });
+  const answer = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 150 });
+  const next = parsePrediction({ ...raw, id: "01NEXT" });
+  if (!asked || !locked || !answer || !next) throw new Error("fixtures");
+
+  it("takes Kick's total, or adds the points itself when Kick sends none", () => {
+    expect(mergeBet(asked, asked, answer, "o1", 50).userVote).toEqual({ outcomeId: "o1", amount: 150 });
+    expect(mergeBet(asked, asked, null, "o1", 50).userVote).toEqual({ outcomeId: "o1", amount: 150 });
+  });
+
+  it("keeps betting closed when it closed while the bet was on its way", () => {
+    for (const updated of [null, answer])
+      expect(mergeBet(locked, asked, updated, "o1", 50)).toMatchObject({ state: "LOCKED", userVote: { amount: 150 } });
+  });
+
+  it("does not lower a bet that was read higher meanwhile", () => {
+    const higher = { ...asked, userVote: { outcomeId: "o1", amount: 200 } };
+    for (const updated of [null, answer]) expect(mergeBet(higher, asked, updated, "o1", 50).userVote?.amount).toBe(200);
+  });
+
+  it("leaves a newer prediction alone", () => {
+    expect(mergeBet(next, asked, answer, "o1", 50)).toBe(next);
+  });
+});
+
+describe("mergeRead", () => {
+  const before = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 100 });
+  const read = parsePrediction(raw, { outcome_id: "o1", total_vote_amount: 120 });
+  if (!before || !read) throw new Error("fixtures");
+
+  it("takes the bet it read, unless one was placed since the read began", () => {
+    expect(mergeRead(before, read, before.userVote).userVote?.amount).toBe(120);
+    const raised = mergeBet(before, before, null, "o1", 50);
+    expect(mergeRead(raised, read, before.userVote).userVote?.amount).toBe(150);
+  });
+
+  it("takes a higher bet even when another read replaced ours meanwhile", () => {
+    const reread = mergeRead(before, { ...before, userVote: { outcomeId: "o1", amount: 100 } }, before.userVote);
+    expect(reread.userVote).not.toBe(before.userVote);
+    expect(mergeRead(reread, read, before.userVote).userVote?.amount).toBe(120);
   });
 });
 

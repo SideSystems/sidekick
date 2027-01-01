@@ -9,7 +9,7 @@ import { applyGoalEvent, type ChannelGoal } from "@/kick/unofficial/goals";
 import { logToFile } from "@/lib/logger";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { offerRaid } from "@/features/channel/RaidPrompt";
-import { ChatBuffer, mergePrediction } from "./chatBuffer";
+import { ChatBuffer, mergeRead } from "./chatBuffer";
 import { mutedIdsKey, useMutedUsers } from "./mutedUsers";
 import { waitOutRateLimit } from "@/features/status/rateLimitWaits";
 
@@ -186,7 +186,7 @@ export function useChat(slug: string, enabled = true) {
       if (current.state === "LOCKED") lockedRead = current.id;
       void getPrediction(slug).then((fresh) => {
         const now = buffer.getSnapshot().prediction;
-        if (!disposed && fresh && now?.id === fresh.id) buffer.setPrediction(mergePrediction(now, fresh, false));
+        if (!disposed && fresh && now?.id === fresh.id) buffer.setPrediction(mergeRead(now, fresh, current.userVote));
       });
     }, PREDICTION_POLL_MS);
     // Kick took our message but the socket never echoed it: read it from the history instead of losing it until a refresh.

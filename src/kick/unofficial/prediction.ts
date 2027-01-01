@@ -87,7 +87,15 @@ export async function getPrediction(slug: string): Promise<ChatPrediction | null
   }
 }
 
-/** Bets `amount` points on an outcome; resolves with the prediction as Kick now has it, when it sends that. */
+/** The smallest bet kick.com takes. */
+export const MIN_BET = 10;
+
+/** The viewer's bet after `amount` more points: Kick adds them to what is already on that outcome. */
+export function addToBet(vote: ChatPrediction["userVote"], outcomeId: string, amount: number): NonNullable<ChatPrediction["userVote"]> {
+  return { outcomeId, amount: (vote?.amount ?? 0) + amount };
+}
+
+/** Bets `amount` points on an outcome, on top of an earlier bet on it (the side can't change); resolves with the prediction as Kick now has it, when it sends that. */
 export async function betOnPrediction(slug: string, outcomeId: string, amount: number): Promise<ChatPrediction | null> {
   const raw = await call<unknown>("kick_request", {
     request: {

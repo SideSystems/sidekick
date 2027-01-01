@@ -13,6 +13,7 @@ export function useChannelMe(slug: string) {
     enabled: signedIn && isKickKey(lower),
     staleTime: 10 * 60_000,
     // While banned, check now and then: an unban has to show without a reload.
-    refetchInterval: (query) => (query.state.data?.ban ? 30_000 : false),
+    // After a failed read, try again too: the bell stays hidden until one succeeds.
+    refetchInterval: (query) => (query.state.data?.ban ? 30_000 : query.state.status === "error" ? 60_000 : false),
   });
 }

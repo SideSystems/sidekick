@@ -4,6 +4,8 @@ import { getChannelEvent } from "@/kick/unofficial/events";
 import { getHourlyGiftedTop, utcHourStart } from "@/kick/unofficial/leaderboards";
 import { useSettled } from "@/hooks/useSettled";
 import { ChannelGoals } from "@/features/chat/ChatTopBars";
+import { Bell } from "@/components/animate-ui/icons/bell";
+import { BellOff } from "@/components/animate-ui/icons/bell-off";
 import { ExternalLink } from "@/components/animate-ui/icons/external-link";
 import { Heart } from "@/components/animate-ui/icons/heart";
 import { User } from "@/components/animate-ui/icons/user";
@@ -17,13 +19,15 @@ import { useIsPartner } from "@/features/partners/partners";
 import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
 import type { Channel } from "@/kick/types";
-import { follow, unfollow, useLibrary } from "@/features/library/library";
+import { follow, reportKickError, unfollow, useLibrary } from "@/features/library/library";
 import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { NowPlaying } from "@/features/integrations/NowPlaying";
 import { useWebChannel } from "./useWebChannel";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getDropCampaigns, isActiveCampaign } from "@/kick/unofficial/drops";
 import { useChannelMe } from "@/features/emotes/useChannelMe";
+import { setKickNotifications } from "@/kick/unofficial/follows";
+import type { ChannelMe } from "@/kick/unofficial/kickEmotes";
 import { call } from "@/lib/ipc";
 import { cn } from "@/lib/cn";
 import { KEY_BASE, KEY_GHOST, KEY_NEUTRAL, KEY_ON, KEY_PRIMARY } from "@/components/buttonStyles";
@@ -128,6 +132,7 @@ export function ChannelHeader({
         <div className="flex shrink-0 flex-col items-end gap-2 @max-[760px]/channel:w-full @max-[760px]/channel:flex-row-reverse @max-[760px]/channel:flex-wrap @max-[760px]/channel:items-center @max-[760px]/channel:justify-between">
           <div data-bp-actions className="flex items-center gap-2">
             {!own && <SubscribeButtons slug={channel.slug} />}
+            {!own && <KickNotificationsButton slug={slug} disabled={busy} onError={setError} />}
             {own ? null : following ? (
               <button
                 type="button"
@@ -177,6 +182,60 @@ export function ChannelHeader({
 }
 
 /**
+ * kick.com's bell of a followed channel: whether Kick notifies the account (its phone app too). SideKick's own notifications have
+ * their settings. Only with the follows on Kick, and once Kick has said how the bell is set.
+ */
+function KickNotificationsButton({
+  slug,
+  disabled,
+  onError,
+}: {
+  slug: string;
+  /** While a follow is on its way: Kick has no bell for it yet. */
+  disabled: boolean;
+  onError: (message: string | null) => void;
+}) {
+  const queryClient = useQueryClient();
+  const followingOnKick = useLibrary((s) => s.source === "kick" && s.follows.some((f) => f.slug.toLowerCase() === slug));
+  const me = useChannelMe(slug);
+  // After a failed read the last state may be from before the follow: no bell until Kick answers.
+  const on = me.isError ? null : (me.data?.notifications ?? null);
+  const [busy, setBusy] = useState(false);
+  if (!followingOnKick || on === null) return null;
+
+  const toggle = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      await setKickNotifications(slug, !on);
+      queryClient.setQueryData<ChannelMe>(["channel-me", slug], (me) => (me ? { ...me, notifications: !on } : me));
+      // A read that began before the change would bring the old state back, and may carry a new ban: start it over.
+      void queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
+    } catch (e) {
+      reportKickError(e);
+      onError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const Icon = on ? Bell : BellOff;
+  return (
+    <button
+      type="button"
+      onClick={() => void toggle()}
+      disabled={disabled || busy}
+      aria-pressed={on}
+      aria-label={t("Kick notifications")}
+      title={on ? t("Kick notifies you about this channel · click to turn off") : t("Kick notifications are off · click to turn on")}
+      className={cn(ACTION, on ? KEY_ON : KEY_NEUTRAL, "w-9 justify-center")}
+    >
+      <Icon animateOnHover animateOnTap className={cn("size-4", on ? "text-signal" : "text-fog")} />
+    </button>
+  );
+}
+
+/**
  * Subscribe, Gift subs and Follow on their own, for the player's top bar in Big Picture. The same buttons and the same rules as in the
  * channel header: none on your own channel, and following is saved in the app when there is no Kick sign-in.
  */
@@ -185,6 +244,7 @@ export function ChannelActions({ slug, identity }: { slug: string; identity: Cha
   const following = useLibrary((s) => s.follows.some((f) => f.slug.toLowerCase() === lower));
   const me = useSession((s) => s.user);
   const [busy, setBusy] = useState(false);
+  const [bellError, setBellError] = useState<string | null>(null);
   if (me !== null && me.id === identity.userId) return null;
   const toggle = async () => {
     setBusy(true);
@@ -198,7 +258,13 @@ export function ChannelActions({ slug, identity }: { slug: string; identity: Cha
   };
   return (
     <div data-bp-actions className="pointer-events-auto flex items-center gap-2.5">
+      {bellError && (
+        <p role="alert" className="max-w-80 text-base text-alert">
+          {bellError}
+        </p>
+      )}
       <SubscribeButtons slug={slug} />
+      <KickNotificationsButton slug={lower} disabled={busy} onError={setBellError} />
       <button
         type="button"
         onClick={() => void toggle()}

@@ -1,5 +1,6 @@
 import type { ChatEvent, ChatMessage, ChatPoll, ChatPrediction, ChatStatus, ModAction, PinnedMessage } from "@/kick/types";
 import { partsToText } from "@/kick/unofficial/chatPayloads";
+import { addToBet } from "@/kick/unofficial/prediction";
 
 /** Ids of our own messages while they wait for Kick to echo them back. */
 const OPTIMISTIC_PREFIX = "pending:";
@@ -310,6 +311,45 @@ export function mergePrediction(
     userVote: incoming.userVote ?? (same ? current.userVote : null),
     settledAt: settled ? (same && current.settledAt !== null ? current.settledAt : now) : null,
   };
+}
+
+type Vote = ChatPrediction["userVote"];
+
+/** `known` when it is the higher bet on the same outcome, else `vote`: a bet only grows, so the lower one is older. */
+function higherVote(known: Vote, vote: Vote): Vote {
+  return known && (!vote || (known.outcomeId === vote.outcomeId && known.amount > vote.amount)) ? known : vote;
+}
+
+/**
+ * A read of the prediction that began when the viewer's bet was `voteAtStart`. If the bet changed since then, by placing one or by
+ * another read, the two may have been answered in either order: the higher one counts.
+ */
+export function mergeRead(current: ChatPrediction, read: ChatPrediction, voteAtStart: Vote): ChatPrediction {
+  return mergePrediction(
+    current,
+    current.userVote === voteAtStart ? read : { ...read, userVote: higherVote(current.userVote, read.userVote) },
+    false,
+  );
+}
+
+/**
+ * The prediction after a bet went through. `asked` is the prediction the bet was made on, `updated` Kick's answer when it sends one.
+ * What the buffer learnt meanwhile wins: betting that has closed stays closed, a bet read
+ * since then that is already higher stays, and a newer prediction is left alone.
+ */
+export function mergeBet(
+  current: ChatPrediction | null,
+  asked: ChatPrediction,
+  updated: ChatPrediction | null,
+  outcomeId: string,
+  amount: number,
+): ChatPrediction {
+  const latest = current ?? asked;
+  if (latest.id !== asked.id) return latest;
+  const placed = updated?.userVote ?? addToBet(asked.userVote, outcomeId, amount);
+  const userVote = higherVote(latest.userVote, placed);
+  const base = updated?.id === latest.id && latest.state === "ACTIVE" ? mergePrediction(latest, updated, false) : latest;
+  return { ...base, userVote };
 }
 
 /** Who bet on which side, by user id, while betting is open or locked: Kick's biggest bets on each outcome, and the viewer's own. */

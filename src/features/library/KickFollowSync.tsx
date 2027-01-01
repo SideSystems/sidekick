@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useKickSession } from "@/features/auth/kickSession";
-import { restoreLocalFollows, syncKickFollows } from "./library";
+import { onKickFollowed, restoreLocalFollows, syncKickFollows } from "./library";
 
 const SYNC_INTERVAL_MS = 5 * 60_000;
 const SYNC_KEY = ["kick-follows-sync"];
@@ -35,6 +35,23 @@ export function KickFollowSync() {
     // reuse it instead of loading the follows of the new session.
     queryClient.removeQueries({ queryKey: SYNC_KEY });
   }, [status, queryClient]);
+
+  // The next sign-in may be another account: its standing in a channel (the bell, roles, a ban) is not the last one's.
+  const wasSignedOut = useRef(false);
+  useEffect(() => {
+    if (status === "connected" && wasSignedOut.current) void queryClient.resetQueries({ queryKey: ["channel-me"] });
+    wasSignedOut.current = status === "disconnected";
+  }, [status, queryClient]);
+
+  useEffect(
+    () =>
+      onKickFollowed(async (slug) => {
+        // Invalidating alone would join a first read still on its way, which may have been answered before the follow.
+        await queryClient.cancelQueries({ queryKey: ["channel-me", slug] });
+        await queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
+      }),
+    [queryClient],
+  );
 
   return null;
 }

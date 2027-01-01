@@ -4,6 +4,7 @@
  *   GET    /api/v2/channels/followed?cursor=N   → { channels: [...], nextCursor }
  *   POST   /api/v2/channels/{slug}/follow     (behind Kasada: see setKickFollow)
  *   DELETE /api/v2/channels/{slug}/follow
+ *   PUT    /api/v2/user/channels/{slug}/notifications  {"enabled"}  (the bell of a followed channel)
  */
 import { z } from "zod";
 import { call } from "@/lib/ipc";
@@ -97,4 +98,11 @@ export async function setKickFollow(slug: string, following: boolean): Promise<v
     if (toKickError(error).kind !== "rate_limited") throw error;
     throw new KickError("unknown", t("Kick's bot check refused it. Try again in a moment, or do it on kick.com."));
   }
+}
+
+/** The bell next to a followed channel: whether Kick notifies the account (its phone app too) when the channel goes live. */
+export async function setKickNotifications(slug: string, enabled: boolean): Promise<void> {
+  await call<unknown>("kick_request", {
+    request: { api: "web", method: "PUT", path: `/api/v2/user/channels/${slug}/notifications`, query: [], body: { enabled }, auth: "user" },
+  });
 }

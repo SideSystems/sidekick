@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBan, parseSubMonths } from "./kickEmotes";
+import { parseBan, parseNotifications, parseSubMonths } from "./kickEmotes";
 
 const NOW = Date.parse("2026-10-07T12:00:00Z");
 
@@ -19,6 +19,15 @@ describe("parseBan", () => {
     expect(parseBan({ banned: { expires_at: "2026-10-07T11:00:00Z", permanent: false } }, NOW)).toBeNull();
     expect(parseBan({ subscription: null }, NOW)).toBeNull();
     expect(parseBan(null, NOW)).toBeNull();
+  });
+});
+
+describe("parseNotifications", () => {
+  it("reads the bell, and takes a missing value for off", () => {
+    expect(parseNotifications({ has_notifications: true })).toBe(true);
+    expect(parseNotifications({ has_notifications: false })).toBe(false);
+    expect(parseNotifications({ has_notifications: 1 })).toBe(true);
+    expect(parseNotifications({ subscription: null })).toBe(false);
   });
 });
 

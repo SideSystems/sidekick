@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { openExternal } from "@/lib/open";
-import { Check, Copy, Globe } from "lucide-react";
+import { Check, Copy, Globe, Medal } from "lucide-react";
 import { navigate } from "wouter/use-hash-location";
 import { Avatar } from "@/components/Avatar";
 import { TitleMarquee } from "@/components/TitleMarquee";
@@ -24,6 +24,7 @@ import { requestRewind } from "@/features/player/playbackStats";
 import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
 import { KickMark } from "@/components/PlatformMark";
 import { twitchKeyFromUrl, useTwitchChannel } from "@/platforms/twitch/channel";
+import { isMedalClipId, medalClipIdFromUrl } from "@/platforms/medal/media";
 import { getTwitchVideo, isTwitchClipId, twitchClipIdFromUrl, twitchVideoIdFromUrl } from "@/platforms/twitch/media";
 
 /** Opens a channel (by channel key; a bare slug is Kick) inside the app, leaving the video's fullscreen, which would hide the page; from another window, in the main one. */
@@ -148,16 +149,17 @@ export function ChannelChip({ slug, fallback }: { slug: string; fallback: React.
 }
 
 /**
- * A link to a Kick clip, in the text where the URL was: Kick's mark and "Clip", then its title and channel once known. The clip itself
- * shows as a card under the message (ChatClips), which plays it here; a click on this chip opens the clip on kick.com.
+ * A link to a clip, in the text where the URL was: the site's mark and "Clip", then its title and channel once known. The clip itself
+ * shows as a card under the message (ChatClips), which plays it here; a click on this chip opens the clip on its site.
  */
 export function ClipChip({ id, url }: { id: string; url: string }) {
   // The same query as the card under the message, so the clip is fetched once.
   const clip = useQuery(clipQuery(id));
   const data = clip.data;
   const twitch = isTwitchClipId(id);
+  const medal = isMedalClipId(id);
   return (
-    <ChipFrame url={url} hoverRing={twitch ? "hover:ring-white/20" : "hover:ring-signal-line"}>
+    <ChipFrame url={url} hoverRing={twitch || medal ? "hover:ring-white/20" : "hover:ring-signal-line"}>
       <button
         type="button"
         onClick={(e) => {
@@ -171,13 +173,17 @@ export function ClipChip({ id, url }: { id: string; url: string }) {
             ? data
               ? t("Open clip on Twitch: {title}", { title: data.title })
               : t("Open clip on Twitch")
-            : data
-              ? t("Open clip on kick.com: {title}", { title: data.title })
-              : t("Open clip on kick.com")
+            : medal
+              ? data
+                ? t("Open clip on Medal: {title}", { title: data.title })
+                : t("Open clip on Medal")
+              : data
+                ? t("Open clip on kick.com: {title}", { title: data.title })
+                : t("Open clip on kick.com")
         }
-        className={cn("inline-flex min-w-0 items-center gap-1.5 py-0.5 pr-1.5 text-left", twitch ? "pl-0.5" : "pl-1.5")}
+        className={cn("inline-flex min-w-0 items-center gap-1.5 py-0.5 pr-1.5 text-left", twitch || medal ? "pl-0.5" : "pl-1.5")}
       >
-        {twitch ? <TwitchMark /> : <KickMark className="h-3.5 w-auto shrink-0" />}
+        {twitch ? <TwitchMark /> : medal ? <MedalMark /> : <KickMark className="h-3.5 w-auto shrink-0" />}
         <span className="min-w-0 text-xs font-semibold text-paper">
           <TitleMarquee>
             {data?.title ?? t("Clip")}
@@ -186,6 +192,15 @@ export function ClipChip({ id, url }: { id: string; url: string }) {
         </span>
       </button>
     </ChipFrame>
+  );
+}
+
+/** A medal for Medal.tv, the size of the other sites' marks in chips. */
+function MedalMark() {
+  return (
+    <span className="flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#ffb800] text-black">
+      <Medal className="size-3" />
+    </span>
   );
 }
 
@@ -357,11 +372,11 @@ export function KnownLinkChip({ link, url }: { link: KnownLink; url: string }) {
   );
 }
 
-/** The chip a link turns into (a Kick channel or clip, or a YouTube, Discord, Twitch, Spotify, X, TikTok or Instagram link), or a plain page chip for any other https link. `fallback` is the plain link, shown until a channel is known. */
+/** The chip a link turns into (a Kick channel, a Kick, Twitch or Medal clip, or a YouTube, Discord, Twitch, Spotify, X, TikTok or Instagram link), or a plain page chip for any other https link. `fallback` is the plain link, shown until a channel is known. */
 export function linkChip(url: string, fallback: React.ReactNode, key: string | number): React.ReactNode {
   const channel = kickChannelSlug(url);
   if (channel) return <ChannelChip key={key} slug={channel} fallback={fallback} />;
-  const clip = kickClipId(url) ?? twitchClipIdFromUrl(url);
+  const clip = kickClipId(url) ?? twitchClipIdFromUrl(url) ?? medalClipIdFromUrl(url);
   if (clip) return <ClipChip key={key} id={clip} url={url} />;
   const twitchChannel = twitchKeyFromUrl(url);
   if (twitchChannel) return <TwitchChannelChip key={key} channel={twitchChannel} url={url} fallback={fallback} />;

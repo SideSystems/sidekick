@@ -25,6 +25,7 @@ import { VodPlayer } from "@/features/player/VodPlayer";
 import { t } from "@/i18n";
 import { countClip } from "@/features/wrapped/activity";
 import { channelHref, channelKey, parseChannelKey } from "@/lib/channelKey";
+import { isMedalClipId, medalClipUrl } from "@/platforms/medal/media";
 import { isTwitchClipId, twitchClipUrl } from "@/platforms/twitch/media";
 import { useLiveNow } from "@/features/channel/useLiveNow";
 
@@ -39,14 +40,15 @@ export function clipChannelKey(clip: ChannelClip, slug?: string): string | null 
   return slug ?? clip.channelKey ?? (clip.channel ? toSlug(clip.channel) : null);
 }
 
-/** The key of whoever clipped it, on the clip's platform. */
+/** The key of whoever clipped it, on the clip's platform; Medal's users have no channel here. */
 export function clipCreatorKey(clip: ChannelClip): string | null {
-  if (!clip.creator) return null;
+  if (!clip.creator || isMedalClipId(clip.id)) return null;
   return isTwitchClipId(clip.id) ? channelKey("twitch", clip.creator) : toSlug(clip.creator);
 }
 
 /** The clip's own link on its site. */
 export function clipLink(clip: ChannelClip, channelSlug: string | null): string {
+  if (isMedalClipId(clip.id)) return medalClipUrl(clip.id);
   return isTwitchClipId(clip.id) ? twitchClipUrl(clip.id) : `https://kick.com/${channelSlug}/clips/${clip.id}`;
 }
 
@@ -295,8 +297,10 @@ export function ClipModal({
   const streamer = useIdentity(channelSlug);
   const creator = useIdentity(clipCreatorKey(clip));
   const { src: source, refresh } = useClipSource(clip);
-  const twitch = isTwitchClipId(clip.id);
-  const streamerName = streamer?.name ?? name ?? channelSlug ?? "Clip";
+  const medal = isMedalClipId(clip.id);
+  // A Medal clip is its poster's own: they stand where the streamer does.
+  const streamerName = streamer?.name ?? name ?? channelSlug ?? (medal ? clip.creator : null) ?? "Clip";
+  const streamerAvatar = streamer?.avatarUrl ?? clip.creatorAvatarUrl ?? null;
 
   // Counted for SideKick Wrapped, once per clip opened.
   useEffect(() => {
@@ -338,7 +342,7 @@ export function ClipModal({
     clip.category,
     clip.createdAt ? formatAgo(clip.createdAt, now) : null,
   ].filter(Boolean);
-  const streamerFace = <Avatar src={streamer?.avatarUrl ?? null} name={streamerName} size={48} />;
+  const streamerFace = <Avatar src={streamerAvatar} name={streamerName} size={48} />;
 
   return createPortal(
     <div
@@ -394,7 +398,7 @@ export function ClipModal({
                 <PlayerTopBar
                   slug={channelSlug ?? undefined}
                   name={streamerName}
-                  avatarUrl={streamer?.avatarUrl ?? null}
+                  avatarUrl={streamerAvatar}
                   title={clip.title}
                   onOpen={onClose}
                 />
@@ -430,14 +434,14 @@ export function ClipModal({
             </p>
           </div>
           <StreamSoundButton setting="clipWatchStreamSound" />
-          {channelSlug && (
+          {(channelSlug || medal) && (
             <Button variant="secondary" onClick={copyLink}>
               {copied ? <Check animateOnHover animateOnTap className="size-4" /> : <Copy animateOnHover animateOnTap className="size-4" />}
               {copied ? t("Copied") : t("Copy link")}
             </Button>
           )}
-          {/* shortcut: the downloader takes Kick's HLS clips only; Twitch's mp4 would need its own path. */}
-          {!twitch && (
+          {/* shortcut: the downloader takes Kick's HLS clips only; Twitch's and Medal's mp4 would need its own path. */}
+          {!isTwitchClipId(clip.id) && !medal && (
             <div ref={menuRef} className="relative shrink-0">
               <Button variant="secondary" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((open) => !open)}>
                 <Download animateOnHover animateOnTap className="size-4" />
@@ -463,7 +467,7 @@ export function ClipModal({
               )}
             </div>
           )}
-          {clip.creator && (
+          {clip.creator && !medal && (
             <div
               className="flex shrink-0 items-center gap-2.5 rounded-full bg-raised py-1.5 pr-4 pl-1.5 ring-1 ring-white/[0.06]"
               title={t("Clipped by")}

@@ -549,6 +549,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Sub goal": "Cíl subů",
   "KICKs goal": "Cíl KICKs",
   "Bet {v1} on {v2}": "Sázka {v1} na {v2}",
+  "Open clip on Medal": "Otevřít klip na Medalu",
+  "Open clip on Medal: {title}": "Otevřít klip na Medalu: {title}",
   "Open clip on Twitch": "Otevřít klip na Twitchi",
   "Open clip on Twitch: {title}": "Otevřít klip na Twitchi: {title}",
   "Your unban request is waiting for the moderators.": "Tvoje žádost o unban čeká na moderátory.",

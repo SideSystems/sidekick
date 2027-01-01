@@ -42,7 +42,7 @@ pub fn allowed_file_url(raw: &str) -> Option<Url> {
 fn is_clip(url: &Url) -> bool {
     url.scheme() == "https"
         && match url.host_str() {
-            Some(KICK_CLIP_HOST | TWITCH_CLIP_HOST) => true,
+            Some(KICK_CLIP_HOST | TWITCH_CLIP_HOST | crate::medal::CDN_HOST) => true,
             // What the clip editor shows before the clip is made.
             Some(crate::kick::RECORDING_HOST) => url.path().contains("/clip_"),
             _ => false,
@@ -246,6 +246,7 @@ mod tests {
             // The clip editor's preview.
             "https://stream.kick.com/x/clip_1_intermediate-playlist.m3u8",
             "https://d1ndex63qxojbr.cloudfront.net/nauth/x/landscape/h264/1080/index.mp4?sig=a&token=b",
+            "https://cdn.medal.tv/source/1/a.mp4?auth=exp=1~hmac=b&t=social",
         ] {
             assert!(allowed_file_url(ok).is_some(), "{ok}");
         }

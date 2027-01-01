@@ -1,5 +1,6 @@
 import { KEY_BASE, KEY_NEUTRAL } from "@/components/buttonStyles";
 import { twitchKeyFromUrl } from "@/platforms/twitch/channel";
+import { medalClipIdFromUrl } from "@/platforms/medal/media";
 import { twitchClipIdFromUrl } from "@/platforms/twitch/media";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -202,13 +203,13 @@ export function messageImages(parts: readonly MessagePart[]): string[] {
 
 const MAX_CLIPS = 2;
 
-/** Ids of the Kick and Twitch clips a message links (at most two). */
+/** Ids of the Kick, Twitch and Medal clips a message links (at most two). */
 export function messageClips(parts: readonly MessagePart[]): string[] {
   const found: string[] = [];
   for (const part of parts) {
     if (part.type !== "text") continue;
     for (const piece of linkify(part.text)) {
-      const id = piece.kind === "link" ? (kickClipId(piece.url) ?? twitchClipIdFromUrl(piece.url)) : null;
+      const id = piece.kind === "link" ? (kickClipId(piece.url) ?? twitchClipIdFromUrl(piece.url) ?? medalClipIdFromUrl(piece.url)) : null;
       if (id && !found.includes(id)) found.push(id);
       if (found.length === MAX_CLIPS) return found;
     }
@@ -216,7 +217,7 @@ export function messageClips(parts: readonly MessagePart[]): string[] {
   return found;
 }
 
-/** Kick clips linked in a message, as cards under its text. A click plays the clip here, in the app. */
+/** Clips linked in a message, as cards under its text. A click plays the clip here, in the app. */
 export const ChatClips = memo(function ChatClips({ ids }: { ids: readonly string[] }) {
   const [open, setOpen] = useState<ChannelClip | null>(null);
   const openClip = (clip: ChannelClip) => {

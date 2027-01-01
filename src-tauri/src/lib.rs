@@ -20,6 +20,7 @@ mod images;
 mod kick;
 mod kick_follow;
 mod link_preview;
+mod medal;
 mod native_player;
 mod jump_list;
 mod open_in_app;
@@ -562,6 +563,7 @@ pub fn run() {
             uploader::cancel_upload,
             uploader::resolve_kappalol,
             link_preview::link_preview,
+            medal::medal_clip,
             bot_commands::botrix_commands,
             bot_commands::streamelements_commands,
             bot_commands::botti2k_commands,

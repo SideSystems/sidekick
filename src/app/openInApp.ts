@@ -8,8 +8,8 @@ import { logInfo } from "@/lib/logger";
  * built again) for it, and a clip plays in a window of its own instead of an overlay squeezed into a chat.
  */
 
-/** A Kick clip id, or a Twitch one (`twitch:<slug>`). */
-const CLIP_ID = /^(clip_[A-Za-z0-9]{10,40}|twitch:[A-Za-z0-9_-]{5,100})$/;
+/** A Kick clip id, a Twitch one (`twitch:<slug>`) or a Medal one (`medal:<id>`). */
+const CLIP_ID = /^(clip_[A-Za-z0-9]{10,40}|twitch:[A-Za-z0-9_-]{5,100}|medal:[A-Za-z0-9_-]{5,40})$/;
 
 /** This window's label in the backend; outside Tauri (tests) it counts as the main one. */
 export function windowLabel(): string {

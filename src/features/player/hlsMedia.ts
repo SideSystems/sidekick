@@ -1,7 +1,7 @@
 import Hls, { ErrorTypes, Events } from "hls.js";
 import { useSettings } from "@/features/settings/settings";
 import { pickLevel, type Quality, type QualityPreference } from "./hlsEngine";
-import { isPlainFile, vodLoaderConfig } from "./vodSource";
+import { allowsAnyOrigin, isPlainFile, vodLoaderConfig } from "./vodSource";
 
 export interface HlsMediaOptions {
   src: string;
@@ -27,10 +27,10 @@ export function loadHlsMedia(
   const play = () => {
     if (autoplay) void video.play().catch(() => undefined);
   };
-  // A Twitch clip or a kappalol video. shortcut: one quality (the best), add a quality menu if anyone asks.
+  // A Twitch or Medal clip, or a kappalol video. shortcut: one quality (the best), add a quality menu if anyone asks.
   if (isPlainFile(src)) {
-    // Both hosts allow any origin: with CORS on, the audio enhancer can still hear it.
-    video.crossOrigin = "anonymous";
+    // With CORS on, the audio enhancer can still hear it.
+    video.crossOrigin = allowsAnyOrigin(src) ? "anonymous" : null;
     video.src = src;
     if (startAt > 0) video.currentTime = startAt;
     video.addEventListener("error", onFailed);

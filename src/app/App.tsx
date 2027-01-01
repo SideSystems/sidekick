@@ -31,7 +31,7 @@ import { useAppearance } from "./appearance";
 import { Shell } from "./Shell";
 import { clipWindowId, watchOpenChannel } from "./openInApp";
 import { startJumpList } from "./jumpList";
-import { openInTab, switchTab, useTabs } from "@/features/tabs/tabs";
+import { openInTab, restoreTabs, switchTab, useTabs } from "@/features/tabs/tabs";
 import { channelHref } from "@/lib/channelKey";
 import { openChannelInApp } from "@/features/chat/ChannelLinkCard";
 import { logToFile } from "@/lib/logger";
@@ -67,13 +67,22 @@ function SplashRelease() {
   return null;
 }
 
-/** A channel from another window, or from the taskbar's jump list: that one in a new panel in front, when SideKick was running. */
-function openChannel(key: string, tab: boolean): void {
-  if (!tab) return openChannelInApp(key);
-  const path = channelHref(key);
+/**
+ * A channel from another window, or from the taskbar's jump list: that one in a new panel in front, when SideKick was running or
+ * came back with its panels, so none of those is replaced.
+ */
+function openChannel(key: string, tab: boolean, atStart: boolean): void {
+  const restored = atStart && useTabs.getState().tabs.length > 1;
+  if (!tab && !restored) return openChannelInApp(key);
+  // `<key>`, `<key>/videos/<id>?t=<s>` or `<key>?rewind=<ms>`: a panel's page has no query.
+  const page = key.split("?")[0]!;
+  const [channel, ...rest] = page.split("/");
+  const path = [channelHref(channel!), ...rest].join("/");
   openInTab(path);
   const opened = useTabs.getState().tabs.find((t) => t.path === path);
   if (opened) switchTab(opened.id);
+  // The moment in the recording or the live stream, in the panel now in front.
+  if (page !== key) openChannelInApp(key);
 }
 
 const MAX_RETRY_DELAY_MS = 30_000;
@@ -134,7 +143,8 @@ async function boot(): Promise<void> {
     loadKickLoginAvailable(),
     loadKickSession(),
     loadNotifications(),
-    SIDE_WINDOW ? Promise.resolve() : resumeAfterUpdate(),
+    // One after the other: both set the first page, and the front panel is that same page.
+    SIDE_WINDOW ? Promise.resolve() : resumeAfterUpdate().then(restoreTabs),
     sessionBoot,
     rootChunk,
   ]);

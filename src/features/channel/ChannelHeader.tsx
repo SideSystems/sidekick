@@ -19,7 +19,7 @@ import { useIsPartner } from "@/features/partners/partners";
 import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
 import type { Channel } from "@/kick/types";
-import { follow, unfollow, useLibrary } from "@/features/library/library";
+import { follow, reportKickError, unfollow, useLibrary } from "@/features/library/library";
 import type { ChannelIdentity } from "@/lib/channelIdentity";
 import { NowPlaying } from "@/features/integrations/NowPlaying";
 import { useWebChannel } from "./useWebChannel";
@@ -212,6 +212,7 @@ function KickNotificationsButton({
       // A read that began before the change would bring the old state back, and may carry a new ban: start it over.
       void queryClient.invalidateQueries({ queryKey: ["channel-me", slug] });
     } catch (e) {
+      reportKickError(e);
       onError(describeError(e));
     } finally {
       setBusy(false);

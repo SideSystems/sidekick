@@ -124,7 +124,7 @@ export function isFollowing(slug: string): boolean {
 }
 
 /** An expired kick.com session flips the app back to local follows. */
-function reportKickError(error: unknown): void {
+export function reportKickError(error: unknown): void {
   if (toKickError(error).kind === "web_session_required") markKickSessionExpired();
 }
 

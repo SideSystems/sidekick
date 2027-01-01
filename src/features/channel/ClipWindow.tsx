@@ -19,6 +19,7 @@ import { cn } from "@/lib/cn";
 import { formatAgo, formatDuration, formatViewers } from "@/lib/format";
 import { useChannelClips } from "./channelMediaQueries";
 import { ClipEnd, clipChannelKey, clipCreatorKey, clipLink } from "./ClipModal";
+import { isMedalClipId } from "@/platforms/medal/media";
 import { isTwitchClipId } from "@/platforms/twitch/media";
 import { t } from "@/i18n";
 import { countClip } from "@/features/wrapped/activity";
@@ -52,6 +53,8 @@ export function ClipWindow({ id: first }: { id: string }) {
   const clip = useQuery(clipQuery(id));
   const data = clip.data ?? null;
   const channelSlug = data ? clipChannelKey(data) : null;
+  // A Medal clip has no channel here whose clips could be listed.
+  const panelOpen = panel && !(data && !channelSlug);
   // Counted for SideKick Wrapped once the clip says whose it is: once per clip opened.
   useEffect(() => {
     if (channelSlug) countClip(channelSlug);
@@ -66,14 +69,14 @@ export function ClipWindow({ id: first }: { id: string }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || document.fullscreenElement) return;
-      if (panel) setPanel(false);
+      if (panelOpen) setPanel(false);
       else closeWindow();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [panel]);
+  }, [panelOpen]);
 
-  const bar = <ClipBar clip={data} channelSlug={channelSlug} panel={panel} onPanel={() => setPanel((open) => !open)} />;
+  const bar = <ClipBar clip={data} channelSlug={channelSlug} panel={panelOpen} onPanel={() => setPanel((open) => !open)} />;
 
   return (
     <div data-hole-path className="flex h-screen overflow-hidden bg-black text-paper">
@@ -96,7 +99,9 @@ export function ClipWindow({ id: first }: { id: string }) {
             native
             ownSound
             overlay={bar}
-            aboveSeek={data.creator ? <CreatorPill name={data.creator} creatorKey={clipCreatorKey(data)} /> : undefined}
+            aboveSeek={
+              data.creator && !isMedalClipId(data.id) ? <CreatorPill name={data.creator} creatorKey={clipCreatorKey(data)} /> : undefined
+            }
           />
         ) : (
           <>
@@ -114,10 +119,10 @@ export function ClipWindow({ id: first }: { id: string }) {
         )}
       </div>
       <div
-        aria-hidden={!panel}
-        inert={!panel}
+        aria-hidden={!panelOpen}
+        inert={!panelOpen}
         className="shrink-0 overflow-hidden transition-[width] duration-[260ms] ease-out-quick motion-reduce:transition-none"
-        style={{ width: panel ? PANEL_WIDTH : 0 }}
+        style={{ width: panelOpen ? PANEL_WIDTH : 0 }}
       >
         {channelSlug && <MoreClips slug={channelSlug} name={data?.channel ?? channelSlug} current={id} onPick={setId} />}
       </div>
@@ -139,7 +144,7 @@ function ClipBar({
 }) {
   const [now] = useState(Date.now);
   const streamer = useIdentity(channelSlug);
-  const name = streamer?.name ?? clip?.channel ?? channelSlug;
+  const name = streamer?.name ?? clip?.channel ?? channelSlug ?? clip?.creator;
   const facts = clip
     ? [
         t("{count} views", { count: formatViewers(clip.views) }),
@@ -163,7 +168,7 @@ function ClipBar({
             title={t("Open {streamerName}", { streamerName: name ?? "" })}
             className="mt-0.5 shrink-0 rounded-full transition-[filter,scale] duration-150 hover:brightness-110 active:scale-[0.95]"
           >
-            <Avatar src={streamer?.avatarUrl ?? null} name={name ?? "?"} size={38} />
+            <Avatar src={streamer?.avatarUrl ?? clip.creatorAvatarUrl ?? null} name={name ?? "?"} size={38} />
           </button>
           <div data-tauri-drag-region className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p
@@ -188,17 +193,22 @@ function ClipBar({
       )}
       {!clip && <span data-tauri-drag-region className="h-9 flex-1" />}
       <div className="flex h-9 items-center gap-1.5 pt-0.5">
-        <Button
-          variant={panel ? "primary" : "secondary"}
-          onClick={onPanel}
-          aria-pressed={panel}
-          aria-label={t("More clips")}
-          title={t("More clips")}
-          className="w-9 px-0"
-        >
-          <PanelRight className="size-4" />
-        </Button>
-        <span aria-hidden className="mx-1 h-5 w-px bg-white/15" />
+        {!(clip && !channelSlug) && (
+          <>
+            <Button
+              variant={panel ? "primary" : "secondary"}
+              onClick={onPanel}
+              disabled={!channelSlug && !panel}
+              aria-pressed={panel}
+              aria-label={t("More clips")}
+              title={t("More clips")}
+              className="w-9 px-0"
+            >
+              <PanelRight className="size-4" />
+            </Button>
+            <span aria-hidden className="mx-1 h-5 w-px bg-white/15" />
+          </>
+        )}
         <GlassWindowControls />
       </div>
     </div>
@@ -280,14 +290,14 @@ function ClipActions({ clip, channelSlug }: { clip: ChannelClip; channelSlug: st
   };
   return (
     <div className="flex shrink-0 items-center gap-2 pt-0.5 [text-shadow:none]">
-      {channelSlug && (
+      {(channelSlug || isMedalClipId(clip.id)) && (
         <Button onClick={copyLink}>
           {copied ? <Check animateOnHover animateOnTap className="size-4" /> : <Copy animateOnHover animateOnTap className="size-4" />}
           {copied ? t("Copied") : t("Copy link")}
         </Button>
       )}
-      {/* shortcut: the downloader takes Kick's HLS clips only; Twitch's mp4 would need its own path. */}
-      {!isTwitchClipId(clip.id) && (
+      {/* shortcut: the downloader takes Kick's HLS clips only; Twitch's and Medal's mp4 would need its own path. */}
+      {!isTwitchClipId(clip.id) && !isMedalClipId(clip.id) && (
         <div ref={menuRef} className="relative">
           <Button aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((open) => !open)}>
             <Download animateOnHover animateOnTap className="size-4" />

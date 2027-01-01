@@ -38,6 +38,7 @@ import { ChatHeart } from "@/features/supporters/SupporterHeart";
 import { useSupporter } from "@/features/supporters/supporters";
 import type { SideKickBadgePlatform } from "@/features/badges/sidekickBadges";
 import { useSession } from "@/features/auth/session";
+import { ChatSongs, messageSongs } from "./SoundCloud";
 import { ChatClips, ChatImages, ChatText, messageClips, messageImages } from "./ChatLinks";
 import { t, tn } from "@/i18n";
 
@@ -183,6 +184,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
   }, [parts, words, personal]);
   const images = useMemo(() => messageImages(parts), [parts]);
   const clips = useMemo(() => messageClips(parts), [parts]);
+  const songs = useMemo(() => messageSongs(parts), [parts]);
 
   const { mentionName, friends } = highlights;
   const own = mentionName !== null && sender.username.toLowerCase() === mentionName.toLowerCase();
@@ -422,6 +424,7 @@ const ChatMessageRowInner = memo(function ChatMessageRowInner({
       )}
       {!deleted && images.length > 0 && <ChatImages urls={images} />}
       {!deleted && clips.length > 0 && <ChatClips ids={clips} />}
+      {!deleted && songs.length > 0 && <ChatSongs urls={songs} />}
       {/* Big Picture, captions style: what the keys do on the message the keyboard is on (shown by the stylesheet only). */}
       {bp && (
         <div className="bp-acts" aria-hidden>

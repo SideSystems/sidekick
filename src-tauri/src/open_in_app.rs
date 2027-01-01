@@ -23,8 +23,11 @@ pub struct Pending {
     tab: bool,
 }
 
-/// Kick clip ids: `clip_` and 10 to 40 letters and digits. Twitch clips: `twitch:` and a slug of 5 to 100 letters, digits, `-` and `_`.
+/// Kick clip ids: `clip_` and 10 to 40 letters and digits. Twitch clips: `twitch:` and a slug of 5 to 100 letters, digits, `-` and `_`. Medal clips: `medal:` and Medal's id.
 fn is_clip_id(id: &str) -> bool {
+    if let Some(medal) = id.strip_prefix("medal:") {
+        return crate::medal::is_id(medal);
+    }
     if let Some(slug) = id.strip_prefix("twitch:") {
         return (5..=100).contains(&slug.len()) && slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     }
@@ -144,6 +147,8 @@ mod tests {
         assert!(!is_clip_id("twitch:abc"));
         assert!(!is_clip_id("twitch:Slug/../x"));
         assert!(!is_clip_id("twitch:Slug&x=1"));
+        assert!(is_clip_id("medal:2WRj40tpY_EU9"));
+        assert!(!is_clip_id("medal:2WRj40tpY&x=1"));
     }
 
     #[test]

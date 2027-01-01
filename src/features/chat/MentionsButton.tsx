@@ -10,6 +10,7 @@ import { EmoteStack } from "@/features/emotes/EmoteImage";
 import { t } from "@/i18n";
 import type { ChatBuffer } from "./chatBuffer";
 import { startReply } from "./composerBus";
+import { ChatSongs, messageSongs } from "./SoundCloud";
 import { ChatClips, ChatImages, ChatText, messageClips, messageImages } from "./ChatLinks";
 import { useLiveChat } from "./liveChat";
 
@@ -160,6 +161,7 @@ export function MentionsButton({ me }: { me: string | null }) {
             content: renderMessage(message.parts, words),
             images: messageImages(message.parts),
             clips: messageClips(message.parts),
+            songs: messageSongs(message.parts),
           }))
         : [],
     [mentions, words],
@@ -207,7 +209,7 @@ export function MentionsButton({ me }: { me: string | null }) {
               </p>
             ) : (
               <ul className="divide-y divide-seam">
-                {rows.map(({ message, content, images, clips }) => (
+                {rows.map(({ message, content, images, clips, songs }) => (
                   <li
                     key={message.id}
                     className={cn(
@@ -227,6 +229,7 @@ export function MentionsButton({ me }: { me: string | null }) {
                       )}
                       {images.length > 0 && <ChatImages urls={images} />}
                       {clips.length > 0 && <ChatClips ids={clips} />}
+                      {songs.length > 0 && <ChatSongs urls={songs} />}
                     </div>
                     <button
                       type="button"

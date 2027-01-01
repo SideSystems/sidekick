@@ -12,6 +12,7 @@ import { MpvMedia, type VideoFit } from "./mpvMedia";
 import type { Quality, QualityPreference } from "./playbackEngine";
 import { VIDEO_FIT_CLASS } from "./PlayerControls";
 import { useVideoHole, type HoleLevel } from "./videoHole";
+import { allowsAnyOrigin } from "./vodSource";
 
 export interface MediaViewProps {
   src: string;
@@ -144,7 +145,8 @@ export function MediaView({ ref, ...props }: MediaViewProps & { ref?: Ref<MediaV
     };
   }, [kind, src, hlsVideo]);
 
-  useAudioEnhancer(hlsVideo);
+  // Without CORS a wired video would fall silent.
+  useAudioEnhancer(allowsAnyOrigin(src) ? hlsVideo : null);
   useNativeAudioEnhancer(mpv);
   const videoFit = useSettings((s) => s.videoFit);
   const fit = props.fit ?? videoFit;

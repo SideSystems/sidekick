@@ -11,6 +11,7 @@ import { KickError, toKickError } from "@/kick/errors";
 import { t } from "@/i18n";
 import { ulid } from "@/lib/ulid";
 import { parseChannelKey } from "@/lib/channelKey";
+import { getMedalClip, isMedalClipId } from "@/platforms/medal/media";
 import { getTwitchChannelClips, getTwitchClip, getTwitchVideos, isTwitchClipId } from "@/platforms/twitch/media";
 
 export interface ChannelVideo {
@@ -42,6 +43,8 @@ export interface ChannelClip {
   views: number;
   createdAt: number | null;
   creator: string | null;
+  /** The creator's picture, when the site says and they have no channel here to look it up by (Medal). */
+  creatorAvatarUrl?: string | null;
   category: string | null;
   sourceUrl: string;
   /** The clipped channel's name, when Kick says (single-clip lookups do). */
@@ -384,11 +387,12 @@ export function parseSingleClipV1(raw: unknown): ChannelClip | null {
 
 /**
  * UNDOCUMENTED: kick.com/api/v2/clips/{id} — one clip, public (it also says which broadcast and moment it is from). A Twitch clip's id
- * (`twitch:<slug>`) is looked up on Twitch. A clip made a moment ago makes the v2 lookup answer 500 (or 404) for a while, so then
+ * (`twitch:<slug>`) is looked up on Twitch, a Medal one's (`medal:<id>`) on Medal. A clip made a moment ago makes the v2 lookup answer 500 (or 404) for a while, so then
  * web.kick.com/api/v1/clips/{id} answers, the one kick.com's own clip page asks.
  */
 export async function getClip(id: string): Promise<ChannelClip | null> {
   if (isTwitchClipId(id)) return getTwitchClip(id);
+  if (isMedalClipId(id)) return getMedalClip(id);
   try {
     const raw = await call<unknown>("kick_request", {
       request: { api: "web", method: "GET", path: `/api/v2/clips/${id}`, query: [], body: null, auth: "auto" },

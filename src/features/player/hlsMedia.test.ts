@@ -75,6 +75,10 @@ describe("loadHlsMedia", () => {
     expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
+  it("plays a Medal clip without CORS, which its host does not do", () => {
+    expect(load({ src: "https://cdn.medal.tv/a.mp4?auth=x" }).video).toMatchObject({ crossOrigin: null });
+  });
+
   it("plays an mp4 as a file", () => {
     const { video, onFailed, loaded } = load({ src: "https://example.invalid/clip.mp4", startAt: 3 });
     expect(video).toMatchObject({ src: "https://example.invalid/clip.mp4", currentTime: 3, crossOrigin: "anonymous" });

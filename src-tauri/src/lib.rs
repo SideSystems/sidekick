@@ -20,6 +20,7 @@ mod images;
 mod kick;
 mod kick_follow;
 mod link_preview;
+mod medal;
 mod native_player;
 mod jump_list;
 mod open_in_app;
@@ -66,6 +67,12 @@ const CLOSE_REQUESTED_EVENT: &str = "window://close-requested";
 /// is doing while it is hidden: a hidden window must not keep a stream playing.
 const HIDDEN_EVENT: &str = "window://hidden";
 const SHOWN_EVENT: &str = "window://shown";
+/// Whether a song plays in a window. The windows tell each other (songPlayer.ts); one that closes while it plays cannot.
+const SONG_PLAYING_EVENT: &str = "song://playing";
+
+fn song_stopped<R: Runtime>(app: &AppHandle<R>, window: &str) {
+    let _ = app.emit(SONG_PLAYING_EVENT, serde_json::json!({ "window": window, "playing": false }));
+}
 
 pub struct AppState {
     http: reqwest::Client,
@@ -269,10 +276,10 @@ fn is_app_url(url: &Url) -> bool {
 }
 
 /// What an app window may load in a frame, beyond `is_app_url`. WebKitGTK asks the guard about subframes too (WebView2's
-/// NavigationStarting is for the main frame only), so on Linux the `EmbedPlayer` iframe has to pass it: `https://player.kick.com`,
-/// the one origin the CSP's `frame-src` allows. Elsewhere nothing more is allowed.
+/// NavigationStarting is for the main frame only), so on Linux the iframes of `EmbedPlayer` and `SongBar` have to pass it:
+/// `https://player.kick.com` and `https://w.soundcloud.com`, the origins the CSP's `frame-src` allows. Elsewhere nothing more is allowed.
 fn is_app_frame_url(url: &Url) -> bool {
-    cfg!(target_os = "linux") && url.scheme() == "https" && url.host_str() == Some("player.kick.com") && url.port().is_none()
+    cfg!(target_os = "linux") && url.scheme() == "https" && matches!(url.host_str(), Some("player.kick.com" | "w.soundcloud.com")) && url.port().is_none()
 }
 
 /// Built here rather than from tauri.conf.json alone: the browser arguments depend on
@@ -496,7 +503,11 @@ pub fn run() {
                 }
             }
             WindowEvent::Destroyed => match window.label() {
-                popout::CHAT_POPOUT_WINDOW => popout::on_closed(window.app_handle()),
+                popout::CHAT_POPOUT_WINDOW => {
+                    popout::on_closed(window.app_handle());
+                    song_stopped(window.app_handle(), window.label());
+                }
+                sidechat::SIDECHAT_WINDOW => song_stopped(window.app_handle(), window.label()),
                 // The chat window alone would keep the app running with no way back to it.
                 // The chat window alone would keep the app running with no way back to it. SideChat is its own window and stays.
                 "main" => {
@@ -562,6 +573,7 @@ pub fn run() {
             uploader::cancel_upload,
             uploader::resolve_kappalol,
             link_preview::link_preview,
+            medal::medal_clip,
             bot_commands::botrix_commands,
             bot_commands::streamelements_commands,
             bot_commands::botti2k_commands,
@@ -714,8 +726,10 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn linux_app_windows_allow_the_kick_player_frame() {
+    fn linux_app_windows_allow_the_players_frames() {
         assert!(frame("https://player.kick.com/xqc"));
+        assert!(frame("https://w.soundcloud.com/player/?url=x"));
+        assert!(!frame("https://soundcloud.com/forss"));
         assert!(!frame("http://player.kick.com/xqc"));
         assert!(!frame("https://player.kick.com.evil.example/xqc"));
         assert!(!frame("https://evil.example"));

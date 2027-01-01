@@ -2,7 +2,7 @@ import type { HlsConfig, Loader, LoaderCallbacks, LoaderConfiguration, LoaderCon
 import { call } from "@/lib/ipc";
 import { MasterViaIpcLoader } from "./manifestLoader";
 
-/** A source that plays as a plain file (a Twitch clip's mp4, a kappalol video, whose address has no extension) rather than through hls.js. */
+/** A source that plays as a plain file (a Twitch or Medal clip's mp4, a kappalol video, whose address has no extension) rather than through hls.js. */
 export function isPlainFile(src: string): boolean {
   try {
     const url = new URL(src);
@@ -10,6 +10,11 @@ export function isPlainFile(src: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether the page may hear what it plays (audio enhancer, song recognition). Medal's CDN sends no CORS headers: with CORS on, its clips would not load at all. */
+export function allowsAnyOrigin(src: string): boolean {
+  return !src.startsWith("https://cdn.medal.tv/");
 }
 
 /** A Twitch past broadcast's master (Usher). Its playlists and segments send CORS headers for twitch.tv only. */

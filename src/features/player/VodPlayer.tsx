@@ -34,6 +34,7 @@ import { ShazamMenu } from "./ShazamMenu";
 import { songSource } from "./songSource";
 import type { HoleLevel } from "./videoHole";
 import { steppedVolume } from "./volumeStep";
+import { allowsAnyOrigin } from "./vodSource";
 import {
   AudioEnhancerToggle,
   ICON_BUTTON,
@@ -119,7 +120,7 @@ export function VodPlayer({
   /** `media` when it is a `<video>`, for the browser's picture in picture; null with mpv. */
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const inMpv = media !== null && video === null;
-  const song = songSource(media, video);
+  const song = songSource(media, allowsAnyOrigin(src) ? video : null);
   useEffect(() => onMedia?.(media), [media, onMedia]);
   const view = useRef<MediaViewHandle>(null);
   const [qualities, setQualities] = useState<Quality[]>([]);

@@ -11,8 +11,17 @@ import { X } from "@/components/animate-ui/icons/x";
 import { useLocation } from "wouter";
 import { cn } from "@/lib/cn";
 import { setChannelSound, updateSettings, useChannelSound, useSettings, type Settings } from "@/features/settings/settings";
-import { closeMiniPlayer, frontPlayerNode, mountPlayerNode, playerNodeFor, prunePlayerNodes, usePlayerDock } from "./miniPlayer";
+import {
+  clampMiniWidth,
+  closeMiniPlayer,
+  frontPlayerNode,
+  mountPlayerNode,
+  playerNodeFor,
+  prunePlayerNodes,
+  usePlayerDock,
+} from "./miniPlayer";
 import { syncVideoHole } from "./videoHole";
+import { useSongPlayer } from "@/features/chat/songPlayer";
 import { useSidePanelWidth } from "@/app/side/SidePanel";
 import { MINI_ATTR } from "@/app/side/sideMotion";
 import { useSideTheme } from "@/app/side/sideTheme";
@@ -59,19 +68,13 @@ type Corner = Settings["miniPlayerLayout"]["corner"];
 const INSET = { top: 64, right: 16, bottom: 16, left: 72 };
 /** Left inset while the sidebar shows names. */
 const RAIL_EXPANDED_INSET = 248;
-const MIN_WIDTH = 240;
-const MAX_WIDTH = 960;
 /** Pointer travel before a press on the player counts as a drag. */
 const DRAG_SLOP = 4;
 
-function clampWidth(width: number, viewportWidth: number): number {
-  return Math.round(Math.min(MAX_WIDTH, viewportWidth * 0.6, Math.max(MIN_WIDTH, width)));
-}
-
-function cornerPosition(corner: Corner, width: number, height: number, vw: number, vh: number, left: number) {
+function cornerPosition(corner: Corner, width: number, height: number, vw: number, vh: number, left: number, bar: number) {
   return {
     x: corner.endsWith("left") ? left : vw - INSET.right - width,
-    y: corner.startsWith("top") ? INSET.top : vh - INSET.bottom - height,
+    y: corner.startsWith("top") ? INSET.top : vh - bar - INSET.bottom - height,
   };
 }
 
@@ -111,14 +114,17 @@ function MiniPlayer({ slug }: { slug: string }) {
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
 
-  const width = clampWidth(dragWidth ?? layout.width, viewport.w);
+  const bar = useSongPlayer((s) => s.barHeight);
+  // Over the song bar the player must fit whole, or its buttons end up outside the window or under the bar.
+  const room = bar > 0 ? viewport.h - INSET.top - INSET.bottom - bar : Infinity;
+  const width = clampMiniWidth(dragWidth ?? layout.width, viewport.w, room);
   const height = Math.round((width * 9) / 16);
   const railExpanded = useSettings((s) => s.sidebarExpanded);
   // The SIDEKICK theme has its own list of channels on the left (src/app/side).
   const side = useSideTheme();
   const panel = useSidePanelWidth();
   const left = side ? INSET.right + (panel > 0 ? panel + 12 : 0) : railExpanded ? RAIL_EXPANDED_INSET : INSET.left;
-  const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, left);
+  const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, left, bar);
   const pos = dragPos ?? rest;
   const name = identity?.name ?? slug;
 
@@ -174,7 +180,7 @@ function MiniPlayer({ slug }: { slug: string }) {
       // The handle sits on the inner corner, so growing means moving away from the anchored one.
       const growX = layout.corner.endsWith("right") ? -dx : dx;
       const growY = (layout.corner.startsWith("bottom") ? -dy : dy) * (16 / 9);
-      setDragWidth(clampWidth(g.startWidth + Math.max(growX, growY), viewport.w));
+      setDragWidth(clampMiniWidth(g.startWidth + Math.max(growX, growY), viewport.w, room));
       return;
     }
     if (g.kind === "press" && Math.hypot(dx, dy) < DRAG_SLOP) return;

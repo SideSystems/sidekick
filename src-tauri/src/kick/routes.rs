@@ -25,6 +25,8 @@ pub(super) enum WebRoute {
     Followed,
     /// POST/DELETE /api/v2/channels/{slug}/follow — follow or unfollow.
     Follow,
+    /// PUT /api/v2/user/channels/{slug}/notifications — the bell of a followed channel: {"enabled": bool}.
+    ChannelNotifications,
     /// GET /api/v2/channels/{slug}/links — the channel's panels (About section).
     Links,
     /// GET /api/v2/channels/{slug}/videos — recent past broadcasts (VODs).
@@ -256,6 +258,14 @@ pub(super) fn web_route(request: &KickRequest) -> Option<WebRoute> {
     if let Some(id) = request.path.strip_prefix(WEB_CLIP_PREFIX) {
         let ok = matches!(request.method, HttpMethod::Get) && is_slug(id) && !user && no_body && request.query.is_empty();
         return ok.then_some(WebRoute::Clip);
+    }
+    if let Some(slug) = request.path.strip_prefix("/api/v2/user/channels/").and_then(|r| r.strip_suffix("/notifications")) {
+        let ok = matches!(request.method, HttpMethod::Put)
+            && user
+            && request.query.is_empty()
+            && is_slug(slug)
+            && notifications_body_ok(request.body.as_ref());
+        return ok.then_some(WebRoute::ChannelNotifications);
     }
     let user_get = matches!(request.method, HttpMethod::Get) && user && no_body && request.query.is_empty();
     match request.path.as_str() {
@@ -791,6 +801,20 @@ mod tests {
 
     fn user_request(method: HttpMethod, path: &str, body: Option<Value>) -> KickRequest {
         KickRequest { api: Api::Web, method, path: path.into(), query: vec![], body, auth: AuthMode::User }
+    }
+
+    #[test]
+    fn the_bell_of_a_channel_takes_only_on_or_off() {
+        let path = "/api/v2/user/channels/xqc/notifications";
+        let put = |path: &str, body: Value| web_route(&user_request(HttpMethod::Put, path, Some(body)));
+        assert_eq!(put(path, serde_json::json!({ "enabled": false })), Some(WebRoute::ChannelNotifications));
+        assert_eq!(put(path, serde_json::json!({ "enabled": "no" })), None);
+        assert_eq!(put(path, serde_json::json!({ "enabled": true, "extra": 1 })), None);
+        assert_eq!(put("/api/v2/user/channels/a/b/notifications", serde_json::json!({ "enabled": true })), None);
+        assert_eq!(web_route(&user_request(HttpMethod::Put, path, None)), None);
+        let mut anonymous = user_request(HttpMethod::Put, path, Some(serde_json::json!({ "enabled": true })));
+        anonymous.auth = AuthMode::Auto;
+        assert_eq!(web_route(&anonymous), None);
     }
 
     #[test]

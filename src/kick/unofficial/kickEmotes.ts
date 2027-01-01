@@ -28,6 +28,7 @@ const ChannelMeSchema = z.object({
   subscription: z.unknown().nullish(),
   is_broadcaster: z.boolean().nullish(),
   is_moderator: z.boolean().nullish(),
+  has_notifications: z.unknown().nullish(),
   channel_roles: z
     .object({ is_broadcaster: z.boolean().nullish(), is_moderator: z.boolean().nullish(), is_staff_member: z.boolean().nullish() })
     .nullish(),
@@ -138,6 +139,13 @@ export interface ChannelMe {
   ban: ChatBan | null;
   /** The viewer's own sub anniversary that Kick offers to share in chat, if one is waiting. */
   celebration: SubCelebration | null;
+  /** Kick notifies the account (phone, e-mail) about this channel. */
+  notifications: boolean;
+}
+
+/** Like kick.com: a missing value is off, so the bell stays and can be turned on again. */
+export function parseNotifications(raw: unknown): boolean {
+  return Boolean(ChannelMeSchema.safeParse(raw).data?.has_notifications);
 }
 
 export function parseSubMonths(raw: unknown): number {
@@ -185,6 +193,7 @@ export async function getChannelMe(slug: string): Promise<ChannelMe> {
       moderator: parseModerator(raw),
       ban: parseBan(raw),
       celebration: parseCelebration(raw),
+      notifications: parseNotifications(raw),
     };
     logInfo(
       `me: ${slug} moderator=${me.moderator} subAccess=${me.subAccess} ban=${me.ban ? (me.ban.permanent ? "permanent" : `timeout until ${new Date(me.ban.expiresAt ?? 0).toISOString()}`) : "none"}`,
@@ -196,7 +205,7 @@ export async function getChannelMe(slug: string): Promise<ChannelMe> {
     // pass for "not a moderator": it throws, so the query keeps what it knew and tries again.
     const kind = toKickError(e).kind;
     if (kind === "web_session_required" || kind === "unauthorized")
-      return { subAccess: false, subMonths: 0, moderator: false, ban: null, celebration: null };
+      return { subAccess: false, subMonths: 0, moderator: false, ban: null, celebration: null, notifications: false };
     throw e;
   }
 }

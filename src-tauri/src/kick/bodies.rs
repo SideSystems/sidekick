@@ -176,6 +176,12 @@ pub(super) fn prediction_bet_body_ok(body: Option<&Value>) -> bool {
     map.len() == 2 && outcome_ok && amount_ok
 }
 
+/// `{"enabled": bool}` and nothing else.
+pub(super) fn notifications_body_ok(body: Option<&Value>) -> bool {
+    let Some(Value::Object(map)) = body else { return false };
+    map.len() == 1 && map.get("enabled").is_some_and(Value::is_boolean)
+}
+
 /// `{"id": <option id>}` and nothing else.
 pub(super) fn poll_vote_body_ok(body: Option<&Value>) -> bool {
     let Some(Value::Object(map)) = body else { return false };

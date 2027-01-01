@@ -38,7 +38,7 @@ export const ChatSongs = memo(function ChatSongs({ urls }: { urls: readonly stri
 
 function SongCard({ url }: { url: string }) {
   const preview = useQuery(linkPreviewQuery(url));
-  const playing = useSongPlayer((s) => s.playing && s.song?.url === url);
+  const playing = useSongPlayer((s) => s.playing && s.song?.player === preview.data?.player);
   const [artworkFailed, setArtworkFailed] = useState(false);
   if (preview.isPending) return <span className="block h-[3.75rem] w-full max-w-80 animate-pulse rounded-lg bg-raised" aria-hidden />;
   const song = preview.data;

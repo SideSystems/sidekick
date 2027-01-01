@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import {
   cycleRepeat,
   followWidget,
+  onPlayingElsewhere,
   onWidgetMessage,
   playQueued,
   playSong,
@@ -124,6 +125,20 @@ it("repeats a playlist after its last track, or one track of it", () => {
   cycleRepeat();
   says("finish");
   expect(sent()).toEqual([{ method: "skip", value: 1 }, { method: "seekTo", value: 0 }, { method: "play" }]);
+});
+
+it("resumes the same song from another link to it", () => {
+  playSong({ ...song, url: `${song.url}?utm_source=clipboard` });
+  expect(sent()).toEqual([{ method: "toggle" }]);
+});
+
+it("knows which other windows play a song", () => {
+  onPlayingElsewhere({ window: "sidechat", playing: true });
+  onPlayingElsewhere({ window: "sidechat", playing: true });
+  onPlayingElsewhere({ window: "chat-popout", playing: true });
+  expect(useSongPlayer.getState().elsewhere).toEqual(["sidechat", "chat-popout"]);
+  onPlayingElsewhere({ window: "sidechat", playing: false });
+  expect(useSongPlayer.getState().elsewhere).toEqual(["chat-popout"]);
 });
 
 it("survives what is not a message of the player", () => {

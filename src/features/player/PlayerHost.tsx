@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { setChannelSound, updateSettings, useChannelSound, useSettings, type Settings } from "@/features/settings/settings";
 import { closeMiniPlayer, frontPlayerNode, mountPlayerNode, playerNodeFor, prunePlayerNodes, usePlayerDock } from "./miniPlayer";
 import { syncVideoHole } from "./videoHole";
-import { SONG_BAR_HEIGHT, useSongPlayer } from "@/features/chat/songPlayer";
+import { useSongPlayer } from "@/features/chat/songPlayer";
 import { useSidePanelWidth } from "@/app/side/SidePanel";
 import { MINI_ATTR } from "@/app/side/sideMotion";
 import { useSideTheme } from "@/app/side/sideTheme";
@@ -119,7 +119,7 @@ function MiniPlayer({ slug }: { slug: string }) {
   const side = useSideTheme();
   const panel = useSidePanelWidth();
   const left = side ? INSET.right + (panel > 0 ? panel + 12 : 0) : railExpanded ? RAIL_EXPANDED_INSET : INSET.left;
-  const bar = useSongPlayer((s) => (s.song ? SONG_BAR_HEIGHT : 0));
+  const bar = useSongPlayer((s) => s.barHeight);
   const rest = cornerPosition(layout.corner, width, height, viewport.w, viewport.h, left, bar);
   const pos = dragPos ?? rest;
   const name = identity?.name ?? slug;

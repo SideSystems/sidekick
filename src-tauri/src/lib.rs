@@ -67,6 +67,12 @@ const CLOSE_REQUESTED_EVENT: &str = "window://close-requested";
 /// is doing while it is hidden: a hidden window must not keep a stream playing.
 const HIDDEN_EVENT: &str = "window://hidden";
 const SHOWN_EVENT: &str = "window://shown";
+/// Whether a song plays in a window. The windows tell each other (songPlayer.ts); one that closes while it plays cannot.
+const SONG_PLAYING_EVENT: &str = "song://playing";
+
+fn song_stopped<R: Runtime>(app: &AppHandle<R>, window: &str) {
+    let _ = app.emit(SONG_PLAYING_EVENT, serde_json::json!({ "window": window, "playing": false }));
+}
 
 pub struct AppState {
     http: reqwest::Client,
@@ -270,7 +276,7 @@ fn is_app_url(url: &Url) -> bool {
 }
 
 /// What an app window may load in a frame, beyond `is_app_url`. WebKitGTK asks the guard about subframes too (WebView2's
-/// NavigationStarting is for the main frame only), so on Linux the iframes of `EmbedPlayer` and `SoundCloudPlayer` have to pass it:
+/// NavigationStarting is for the main frame only), so on Linux the iframes of `EmbedPlayer` and `SongBar` have to pass it:
 /// `https://player.kick.com` and `https://w.soundcloud.com`, the origins the CSP's `frame-src` allows. Elsewhere nothing more is allowed.
 fn is_app_frame_url(url: &Url) -> bool {
     cfg!(target_os = "linux") && url.scheme() == "https" && matches!(url.host_str(), Some("player.kick.com" | "w.soundcloud.com")) && url.port().is_none()
@@ -497,7 +503,11 @@ pub fn run() {
                 }
             }
             WindowEvent::Destroyed => match window.label() {
-                popout::CHAT_POPOUT_WINDOW => popout::on_closed(window.app_handle()),
+                popout::CHAT_POPOUT_WINDOW => {
+                    popout::on_closed(window.app_handle());
+                    song_stopped(window.app_handle(), window.label());
+                }
+                sidechat::SIDECHAT_WINDOW => song_stopped(window.app_handle(), window.label()),
                 // The chat window alone would keep the app running with no way back to it.
                 // The chat window alone would keep the app running with no way back to it. SideChat is its own window and stays.
                 "main" => {

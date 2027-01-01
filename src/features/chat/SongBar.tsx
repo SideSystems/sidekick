@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ListMusic, Pause, Play, Radio, Repeat, Repeat1, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from "lucide-react";
-import { isMainWindow } from "@/app/openInApp";
 import { Popover } from "@/components/Popover";
 import { SocialIcon } from "@/components/SocialIcon";
 import { TitleMarquee } from "@/components/TitleMarquee";
@@ -17,8 +16,10 @@ import {
   seekSong,
   setSongSound,
   skipSong,
+  tellPlaying,
   toggleSong,
   useSongPlayer,
+  watchPlayingElsewhere,
 } from "./songPlayer";
 import { t } from "@/i18n";
 
@@ -41,11 +42,33 @@ export function SongBar() {
   const list = useSongPlayer((s) => s.queue.length > 1);
   const player = song?.player;
   const frame = useRef<HTMLIFrameElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const [brokenArtwork, setBrokenArtwork] = useState<string | null>(null);
+  const playing = useSongPlayer((s) => s.playing);
+  useEffect(() => {
+    tellPlaying(playing);
+    if (playing) return () => tellPlaying(false);
+  }, [playing]);
   useEffect(() => (player && frame.current ? followWidget(frame.current) : undefined), [player]);
+  // The mini player keeps above it: one row or two, as the window's width gives.
+  const shown = song !== null;
+  useLayoutEffect(() => {
+    const element = bar.current;
+    if (!shown || !element) return;
+    const measure = () => useSongPlayer.setState({ barHeight: element.offsetHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      useSongPlayer.setState({ barHeight: 0 });
+    };
+  }, [shown]);
   if (!song) return null;
 
   return (
     <section
+      ref={bar}
       aria-label={t("Song player")}
       className="@container relative z-[45] shrink-0 border-t border-seam bg-graphite transition-[opacity,translate] duration-300 ease-[var(--ease-out-quick)] motion-safe:starting:translate-y-3 starting:opacity-0"
     >
@@ -87,14 +110,14 @@ export function SongBar() {
         >
           <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#ff5500] text-white shadow-[0_4px_12px_rgb(0_0_0/0.45)] @min-[44rem]:size-[52px]">
             <SocialIcon platform="soundcloud" className="size-6" />
-            {song.artwork && (
+            {song.artwork && song.artwork !== brokenArtwork && (
               <img
                 key={song.artwork}
                 src={sharp(song.artwork)}
                 alt=""
                 draggable={false}
                 referrerPolicy="no-referrer"
-                onError={(e) => e.currentTarget.remove()}
+                onError={() => setBrokenArtwork(song.artwork)}
                 className="absolute inset-0 size-full object-cover transition-opacity duration-300 starting:opacity-0"
               />
             )}
@@ -128,7 +151,7 @@ export function SongBar() {
           <SongProgress key={song.title} />
         </div>
         <div className="col-start-2 row-start-1 flex items-center justify-end gap-0.5 @min-[44rem]:col-start-3">
-          {isMainWindow() && <StreamSound />}
+          <StreamSound />
           <SongVolume />
           {list && (
             <Popover
@@ -318,16 +341,22 @@ function SongVolume() {
   );
 }
 
-/** Whether the stream is heard under the song: the same choice as with a clip. Off, the stream is muted for as long as the song plays. */
-function StreamSound() {
+/** In the main window: mutes its stream while a song plays in any window, unless the user keeps its sound. */
+export function useSongOverStream(): void {
   const on = useSettings((s) => s.clipWatchStreamSound);
-  const playing = useSongPlayer((s) => s.playing);
+  const playing = useSongPlayer((s) => s.playing || s.elsewhere.length > 0);
+  useEffect(() => watchPlayingElsewhere(), []);
   useEffect(() => {
     if (!playing || on) return;
     const release = duckLiveAudio();
     // Not at once: between two tracks the stream would be heard for a moment.
     return () => void setTimeout(release, 500);
   }, [playing, on]);
+}
+
+/** Whether the stream is heard under the song: the same choice as with a clip. */
+function StreamSound() {
+  const on = useSettings((s) => s.clipWatchStreamSound);
   return (
     <button
       type="button"

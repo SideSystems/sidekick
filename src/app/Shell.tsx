@@ -33,7 +33,7 @@ import { PlayerHost } from "@/features/player/PlayerHost";
 import { TwitchDropCollector } from "@/features/rewards/TwitchDropCollector";
 import { ChatKeeper } from "@/features/chat/ChatKeeper";
 import { RaidPrompt } from "@/features/channel/RaidPrompt";
-import { SongBar } from "@/features/chat/SongBar";
+import { SongBar, useSongOverStream } from "@/features/chat/SongBar";
 import { closeSong } from "@/features/chat/songPlayer";
 import { OverlayMediaLightbox } from "@/features/chat/ChatLinks";
 import { NotificationToasts } from "@/features/notifications/TopBarExtras";
@@ -107,6 +107,7 @@ export function Shell() {
   useEffect(() => watchWindow(), []);
   useEffect(() => void restoreTwitchSession().then((r) => r === "none" && clearTwitchSynced()), []);
   useTwitchFollowSync();
+  useSongOverStream();
   // In the tray nothing plays and nothing draws: the whole window is taken down (the stream, the chat connection, every timer
   // and animation in it) and put back at the same address when it is shown. The go-live alerts and the follow sync stay.
   useEffect(() => {

@@ -143,8 +143,10 @@ function soundcloud(host: string, segments: string[]): string | null {
   // A share link: what it leads to only SoundCloud knows.
   if (host === "on.soundcloud.com") return segments.length === 1 ? "SoundCloud" : null;
   if (host !== "soundcloud.com") return null;
-  // A private track or playlist has its secret at the end.
-  const [user, ...rest] = segments.length > 2 && segments.at(-1)?.startsWith("s-") ? segments.slice(0, -1) : segments;
+  // A private track or playlist has its secret after its name (which may start with `s-` too).
+  const secretAt = segments[1] === "sets" ? 3 : 2;
+  const secret = segments.length === secretAt + 1 && segments[secretAt]?.startsWith("s-");
+  const [user, ...rest] = secret ? segments.slice(0, secretAt) : segments;
   if (!user || !/^[\w-]+$/.test(user) || SOUNDCLOUD_RESERVED.has(user)) return null;
   if (rest.length === 0) return `@${user}`;
   if (rest.length === 2 && rest[0] === "sets") return "Playlist";

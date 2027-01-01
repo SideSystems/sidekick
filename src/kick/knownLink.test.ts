@@ -43,6 +43,8 @@ describe("knownLink", () => {
     expect(label("forss/flickermood/s-AbC12")).toBe("Track");
     expect(label("forss/sets/soulhack")).toBe("Playlist");
     expect(label("forss/sets/soulhack/s-AbC12")).toBe("Playlist");
+    expect(label("forss/sets/s-jazz")).toBe("Playlist");
+    expect(label("forss/sets/s-jazz/s-AbC12")).toBe("Playlist");
     expect(label("forss")).toBe("@forss");
     expect(label("discover")).toBeUndefined();
     expect(label("forss/likes")).toBeUndefined();

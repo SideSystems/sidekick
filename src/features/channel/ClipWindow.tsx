@@ -53,6 +53,8 @@ export function ClipWindow({ id: first }: { id: string }) {
   const clip = useQuery(clipQuery(id));
   const data = clip.data ?? null;
   const channelSlug = data ? clipChannelKey(data) : null;
+  // A Medal clip has no channel here whose clips could be listed.
+  const panelOpen = panel && !(data && !channelSlug);
   // Counted for SideKick Wrapped once the clip says whose it is: once per clip opened.
   useEffect(() => {
     if (channelSlug) countClip(channelSlug);
@@ -67,14 +69,14 @@ export function ClipWindow({ id: first }: { id: string }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || document.fullscreenElement) return;
-      if (panel) setPanel(false);
+      if (panelOpen) setPanel(false);
       else closeWindow();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [panel]);
+  }, [panelOpen]);
 
-  const bar = <ClipBar clip={data} channelSlug={channelSlug} panel={panel} onPanel={() => setPanel((open) => !open)} />;
+  const bar = <ClipBar clip={data} channelSlug={channelSlug} panel={panelOpen} onPanel={() => setPanel((open) => !open)} />;
 
   return (
     <div data-hole-path className="flex h-screen overflow-hidden bg-black text-paper">
@@ -117,10 +119,10 @@ export function ClipWindow({ id: first }: { id: string }) {
         )}
       </div>
       <div
-        aria-hidden={!panel}
-        inert={!panel}
+        aria-hidden={!panelOpen}
+        inert={!panelOpen}
         className="shrink-0 overflow-hidden transition-[width] duration-[260ms] ease-out-quick motion-reduce:transition-none"
-        style={{ width: panel ? PANEL_WIDTH : 0 }}
+        style={{ width: panelOpen ? PANEL_WIDTH : 0 }}
       >
         {channelSlug && <MoreClips slug={channelSlug} name={data?.channel ?? channelSlug} current={id} onPick={setId} />}
       </div>
@@ -191,12 +193,12 @@ function ClipBar({
       )}
       {!clip && <span data-tauri-drag-region className="h-9 flex-1" />}
       <div className="flex h-9 items-center gap-1.5 pt-0.5">
-        {/* A Medal clip has no channel here whose clips could be listed. */}
-        {!(clip && isMedalClipId(clip.id)) && (
+        {!(clip && !channelSlug) && (
           <>
             <Button
               variant={panel ? "primary" : "secondary"}
               onClick={onPanel}
+              disabled={!channelSlug && !panel}
               aria-pressed={panel}
               aria-label={t("More clips")}
               title={t("More clips")}

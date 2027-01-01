@@ -1,4 +1,6 @@
+import { emit, listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { windowLabel } from "@/app/openInApp";
 import { useSettings } from "@/features/settings/settings";
 
 const WIDGET_ORIGIN = "https://w.soundcloud.com";
@@ -40,6 +42,10 @@ interface SongPlayer {
   repeat: "off" | "all" | "one";
   /** Its own, started from the app's; null until a song is first played. */
   sound: { volume: number; muted: boolean } | null;
+  /** The bar's height in this window (px). */
+  barHeight: number;
+  /** The other windows (chats) a song plays in now. */
+  elsewhere: string[];
 }
 
 const IDLE = { loading: false, playing: false, failed: false, position: 0, duration: 0, queue: [] as QueuedSong[], index: 0 };
@@ -48,10 +54,15 @@ const IDLE = { loading: false, playing: false, failed: false, position: 0, durat
 const QUEUE_RETRIES = 15;
 
 /** The bar's song, one per window. Kept apart from the messages: a busy chat drops old ones, which would cut the song off. */
-export const useSongPlayer = create<SongPlayer>(() => ({ song: null, name: "", repeat: "off", sound: null, ...IDLE }));
-
-/** How much of the main window's bottom the bar takes (px); in step with its class in SongBar.tsx. */
-export const SONG_BAR_HEIGHT = 72;
+export const useSongPlayer = create<SongPlayer>(() => ({
+  song: null,
+  name: "",
+  repeat: "off",
+  sound: null,
+  barHeight: 0,
+  elsewhere: [],
+  ...IDLE,
+}));
 
 /** For this long after a seek (ms) the player may still tell the old position. */
 const SEEK_SETTLE = 400;
@@ -69,7 +80,8 @@ function send(method: string, value?: unknown): void {
 /** Plays the song, or pauses and resumes it when it is the one in the bar. */
 export function playSong(song: Song): void {
   const { song: current, sound } = useSongPlayer.getState();
-  if (current?.url === song.url) return toggleSong();
+  // The same song can be linked in several ways.
+  if (current?.player === song.player) return toggleSong();
   const { volume, muted } = useSettings.getState();
   useSongPlayer.setState({ song, name: song.title, sound: sound ?? { volume, muted }, ...IDLE, loading: true });
 }
@@ -223,4 +235,29 @@ export function followWidget(frame: HTMLIFrameElement): () => void {
     clearTimeout(queueTimer);
     widget = null;
   };
+}
+
+/** Also sent by the native side when a chat window closes. */
+const PLAYING_EVENT = "song://playing";
+
+interface PlayingElsewhere {
+  window: string;
+  playing: boolean;
+}
+
+/** Tells the other windows whether a song plays in this one: the main window mutes its stream for it. */
+export function tellPlaying(playing: boolean): void {
+  void emit(PLAYING_EVENT, { window: windowLabel(), playing } satisfies PlayingElsewhere).catch(() => undefined);
+}
+
+export function onPlayingElsewhere({ window, playing }: PlayingElsewhere): void {
+  if (window === windowLabel()) return;
+  const others = useSongPlayer.getState().elsewhere.filter((label) => label !== window);
+  useSongPlayer.setState({ elsewhere: playing ? [...others, window] : others });
+}
+
+export function watchPlayingElsewhere(): () => void {
+  const unlisten = listen<PlayingElsewhere>(PLAYING_EVENT, (event) => onPlayingElsewhere(event.payload));
+  unlisten.catch(() => undefined);
+  return () => void unlisten.then((stop) => stop()).catch(() => undefined);
 }

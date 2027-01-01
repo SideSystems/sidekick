@@ -313,9 +313,23 @@ export function mergePrediction(
   };
 }
 
-/** A read of the prediction that began when the viewer's bet was `voteAtStart`: a bet placed since then is newer than the read. */
-export function mergeRead(current: ChatPrediction, read: ChatPrediction, voteAtStart: ChatPrediction["userVote"]): ChatPrediction {
-  return mergePrediction(current, current.userVote === voteAtStart ? read : { ...read, userVote: current.userVote }, false);
+type Vote = ChatPrediction["userVote"];
+
+/** `known` when it is the higher bet on the same outcome, else `vote`: a bet only grows, so the lower one is older. */
+function higherVote(known: Vote, vote: Vote): Vote {
+  return known && (!vote || (known.outcomeId === vote.outcomeId && known.amount > vote.amount)) ? known : vote;
+}
+
+/**
+ * A read of the prediction that began when the viewer's bet was `voteAtStart`. If the bet changed since then, by placing one or by
+ * another read, the two may have been answered in either order: the higher one counts.
+ */
+export function mergeRead(current: ChatPrediction, read: ChatPrediction, voteAtStart: Vote): ChatPrediction {
+  return mergePrediction(
+    current,
+    current.userVote === voteAtStart ? read : { ...read, userVote: higherVote(current.userVote, read.userVote) },
+    false,
+  );
 }
 
 /**
@@ -333,8 +347,7 @@ export function mergeBet(
   const latest = current ?? asked;
   if (latest.id !== asked.id) return latest;
   const placed = updated?.userVote ?? addToBet(asked.userVote, outcomeId, amount);
-  const known = latest.userVote;
-  const userVote = known?.outcomeId === placed.outcomeId && known.amount > placed.amount ? known : placed;
+  const userVote = higherVote(latest.userVote, placed);
   const base = updated?.id === latest.id && latest.state === "ACTIVE" ? mergePrediction(latest, updated, false) : latest;
   return { ...base, userVote };
 }

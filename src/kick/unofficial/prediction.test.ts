@@ -120,6 +120,12 @@ describe("mergeRead", () => {
     const raised = mergeBet(before, before, null, "o1", 50);
     expect(mergeRead(raised, read, before.userVote).userVote?.amount).toBe(150);
   });
+
+  it("takes a higher bet even when another read replaced ours meanwhile", () => {
+    const reread = mergeRead(before, { ...before, userVote: { outcomeId: "o1", amount: 100 } }, before.userVote);
+    expect(reread.userVote).not.toBe(before.userVote);
+    expect(mergeRead(reread, read, before.userVote).userVote?.amount).toBe(120);
+  });
 });
 
 describe("top bets", () => {

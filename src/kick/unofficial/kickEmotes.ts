@@ -139,8 +139,8 @@ export interface ChannelMe {
   ban: ChatBan | null;
   /** The viewer's own sub anniversary that Kick offers to share in chat, if one is waiting. */
   celebration: SubCelebration | null;
-  /** Kick notifies the account (phone, e-mail) about this channel. */
-  notifications: boolean;
+  /** Kick notifies the account (phone, e-mail) about this channel; null when signed out of kick.com. */
+  notifications: boolean | null;
 }
 
 /** Like kick.com: a missing value is off, so the bell stays and can be turned on again. */
@@ -205,7 +205,7 @@ export async function getChannelMe(slug: string): Promise<ChannelMe> {
     // pass for "not a moderator": it throws, so the query keeps what it knew and tries again.
     const kind = toKickError(e).kind;
     if (kind === "web_session_required" || kind === "unauthorized")
-      return { subAccess: false, subMonths: 0, moderator: false, ban: null, celebration: null, notifications: false };
+      return { subAccess: false, subMonths: 0, moderator: false, ban: null, celebration: null, notifications: null };
     throw e;
   }
 }

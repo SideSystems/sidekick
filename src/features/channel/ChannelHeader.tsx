@@ -199,9 +199,9 @@ function KickNotificationsButton({
   const followingOnKick = useLibrary((s) => s.source === "kick" && s.follows.some((f) => f.slug.toLowerCase() === slug));
   const me = useChannelMe(slug);
   // After a failed read the last state may be from before the follow: no bell until Kick answers.
-  const on = me.isError ? undefined : me.data?.notifications;
+  const on = me.isError ? null : (me.data?.notifications ?? null);
   const [busy, setBusy] = useState(false);
-  if (!followingOnKick || on === undefined) return null;
+  if (!followingOnKick || on === null) return null;
 
   const toggle = async () => {
     setBusy(true);

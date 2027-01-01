@@ -24,6 +24,10 @@ export interface QueuedSong {
 
 interface SongPlayer {
   song: Song | null;
+  /** What the link was called; a playlist's `song` changes with its track. */
+  name: string;
+  /** Asked to play, not heard yet. */
+  loading: boolean;
   playing: boolean;
   failed: boolean;
   /** ms */
@@ -32,22 +36,28 @@ interface SongPlayer {
   /** The playlist's tracks (one for a single track), and which of them is on. */
   queue: QueuedSong[];
   index: number;
+  /** The playlist again after its last track, or the same track again. Stays for the next song too. */
+  repeat: "off" | "all" | "one";
   /** Its own, started from the app's; null until a song is first played. */
   sound: { volume: number; muted: boolean } | null;
 }
 
-const IDLE = { playing: false, failed: false, position: 0, duration: 0, queue: [] as QueuedSong[], index: 0 };
+const IDLE = { loading: false, playing: false, failed: false, position: 0, duration: 0, queue: [] as QueuedSong[], index: 0 };
 
 /** How many times the player is asked again for names it did not have yet, a second apart. */
 const QUEUE_RETRIES = 15;
 
 /** The bar's song, one per window. Kept apart from the messages: a busy chat drops old ones, which would cut the song off. */
-export const useSongPlayer = create<SongPlayer>(() => ({ song: null, sound: null, ...IDLE }));
+export const useSongPlayer = create<SongPlayer>(() => ({ song: null, name: "", repeat: "off", sound: null, ...IDLE }));
 
-/** How much of the window's bottom the bar takes (px). */
-export const SONG_BAR_HEIGHT = 64;
+/** How much of the main window's bottom the bar takes (px); in step with its class in SongBar.tsx. */
+export const SONG_BAR_HEIGHT = 72;
+
+/** For this long after a seek (ms) the player may still tell the old position. */
+const SEEK_SETTLE = 400;
 
 let widget: Window | null = null;
+let seekedAt = 0;
 let queueRetries = 0;
 let queueTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -61,20 +71,46 @@ export function playSong(song: Song): void {
   const { song: current, sound } = useSongPlayer.getState();
   if (current?.url === song.url) return toggleSong();
   const { volume, muted } = useSettings.getState();
-  useSongPlayer.setState({ song, sound: sound ?? { volume, muted }, ...IDLE });
+  useSongPlayer.setState({ song, name: song.title, sound: sound ?? { volume, muted }, ...IDLE, loading: true });
 }
 
 export const closeSong = () => useSongPlayer.setState({ song: null, ...IDLE });
 export const toggleSong = () => send("toggle");
-export const skipSong = (direction: 1 | -1) => send(direction === 1 ? "next" : "prev");
+
+export function skipSong(direction: 1 | -1): void {
+  const { repeat, index, queue } = useSongPlayer.getState();
+  if (direction === 1 && repeat === "all" && index === queue.length - 1) playQueued(0);
+  else send(direction === 1 ? "next" : "prev");
+}
+
+/** Off, the playlist, this track; for a single track only off and on. */
+export function cycleRepeat(): void {
+  const { repeat, queue } = useSongPlayer.getState();
+  const list = queue.length > 1;
+  useSongPlayer.setState({ repeat: repeat === "off" ? (list ? "all" : "one") : repeat === "all" && list ? "one" : "off" });
+}
+
+/** A track ended. The player goes on to a playlist's next one by itself. */
+function onFinish(): void {
+  const { repeat, index, queue } = useSongPlayer.getState();
+  const last = index >= queue.length - 1;
+  useSongPlayer.setState({ playing: false, loading: repeat !== "off" || !last });
+  if (repeat === "one" || (repeat === "all" && queue.length <= 1)) {
+    if (queue.length > 1) send("skip", index);
+    seekSong(0);
+    send("play");
+  } else if (repeat === "all" && last) playQueued(0);
+}
 
 /** Plays the queue's track at `index`. */
 export function playQueued(index: number): void {
+  useSongPlayer.setState({ loading: true, failed: false });
   send("skip", index);
   send("play");
 }
 
 export function seekSong(position: number): void {
+  seekedAt = Date.now();
   useSongPlayer.setState({ position });
   send("seekTo", position);
 }
@@ -127,22 +163,24 @@ export function onWidgetMessage(raw: string): void {
       send("getSounds");
       break;
     case "play":
-      useSongPlayer.setState({ playing: true, failed: false });
+      useSongPlayer.setState({ loading: false, playing: true, failed: false });
       // A playlist goes on to another track.
       send("getDuration");
       send("getCurrentSound");
       send("getCurrentSoundIndex");
       break;
     case "pause":
-    case "finish":
       useSongPlayer.setState({ playing: false });
       break;
+    case "finish":
+      onFinish();
+      break;
     case "error":
-      useSongPlayer.setState({ playing: false, failed: true });
+      useSongPlayer.setState({ loading: false, playing: false, failed: true });
       break;
     case "playProgress": {
       const position = (value as { currentPosition?: unknown } | null)?.currentPosition;
-      if (typeof position === "number") useSongPlayer.setState({ position });
+      if (typeof position === "number" && Date.now() - seekedAt > SEEK_SETTLE) useSongPlayer.setState({ position });
       break;
     }
     case "getDuration":

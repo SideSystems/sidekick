@@ -1,5 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { followWidget, onWidgetMessage, playQueued, playSong, setSongSound, useSongPlayer, type Song } from "./songPlayer";
+import {
+  cycleRepeat,
+  followWidget,
+  onWidgetMessage,
+  playQueued,
+  playSong,
+  seekSong,
+  setSongSound,
+  skipSong,
+  useSongPlayer,
+  type Song,
+} from "./songPlayer";
 
 const song: Song = {
   url: "https://soundcloud.com/a/b",
@@ -15,7 +26,7 @@ const sent = () => posted.mock.calls.map(([text]) => JSON.parse(text as string) 
 beforeEach(() => {
   vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined });
   posted.mockReset();
-  useSongPlayer.setState({ song: null, sound: { volume: 0.3, muted: false } });
+  useSongPlayer.setState({ song: null, repeat: "off", sound: { volume: 0.3, muted: false } });
   playSong(song);
   followWidget({ contentWindow: { postMessage: posted } } as unknown as HTMLIFrameElement);
 });
@@ -70,6 +81,49 @@ it("pauses the song in the bar instead of starting it again", () => {
   playSong(song);
   expect(sent().at(-1)).toEqual({ method: "toggle" });
   expect(useSongPlayer.getState().position).toBe(4200);
+});
+
+it("shows it is loading until the song is heard, and keeps the place sought", () => {
+  vi.useFakeTimers({ now: Date.now() + 10_000 });
+  expect(useSongPlayer.getState().loading).toBe(true);
+  says("play");
+  expect(useSongPlayer.getState().loading).toBe(false);
+  seekSong(90_000);
+  says("playProgress", { currentPosition: 4200 });
+  expect(useSongPlayer.getState().position).toBe(90_000);
+  vi.advanceTimersByTime(1000);
+  says("playProgress", { currentPosition: 91_000 });
+  expect(useSongPlayer.getState().position).toBe(91_000);
+  vi.useRealTimers();
+});
+
+it("repeats a single track, and only when asked to", () => {
+  says("getSounds", [{ title: "B" }]);
+  says("finish");
+  expect(sent()).toEqual([]);
+  expect(useSongPlayer.getState().loading).toBe(false);
+  cycleRepeat();
+  says("finish");
+  expect(sent()).toEqual([{ method: "seekTo", value: 0 }, { method: "play" }]);
+  cycleRepeat();
+  expect(useSongPlayer.getState().repeat).toBe("off");
+});
+
+it("repeats a playlist after its last track, or one track of it", () => {
+  says("getSounds", [{ title: "One" }, { title: "Two" }]);
+  cycleRepeat();
+  says("finish");
+  expect(sent()).toEqual([]);
+  says("getCurrentSoundIndex", 1);
+  says("finish");
+  expect(sent()).toEqual([{ method: "skip", value: 0 }, { method: "play" }]);
+  posted.mockReset();
+  skipSong(1);
+  expect(sent()).toEqual([{ method: "skip", value: 0 }, { method: "play" }]);
+  posted.mockReset();
+  cycleRepeat();
+  says("finish");
+  expect(sent()).toEqual([{ method: "skip", value: 1 }, { method: "seekTo", value: 0 }, { method: "play" }]);
 });
 
 it("survives what is not a message of the player", () => {

@@ -555,6 +555,12 @@ export const texts: Readonly<Record<string, string>> = {
   "Pause: {title}": "Pozastavit: {title}",
   "Song player": "Přehrávač hudby",
   Queue: "Fronta",
+  "Repeating the playlist": "Opakuje se celý playlist",
+  "Repeating this song": "Opakuje se tahle skladba",
+  "The stream is heard under the song. Click to mute it while one plays.":
+    "Stream hraje spolu se skladbou. Kliknutím ho při skladbě ztlumíš.",
+  "The stream is muted while a song plays. Click to hear both.": "Stream je při skladbě ztlumený. Kliknutím uslyšíš obojí.",
+  "Play {title}": "Přehrát {title}",
   "Track {n}": "Skladba {n}",
   "This song can't be played here.": "Tuhle skladbu tady pustit nejde.",
   Previous: "Předchozí",

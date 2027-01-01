@@ -11,6 +11,8 @@ import { t } from "@/i18n";
 type Side = "top" | "bottom" | "left" | "right";
 
 interface Tip {
+  /** One per hover: a text that changes under the pointer stays in the same bubble. */
+  id: number;
   text: string;
   anchor: DOMRect;
   side: Side;
@@ -56,17 +58,29 @@ export function TooltipLayer() {
     let current: Element | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hiddenAt = 0;
+    let id = 0;
+    let shown = false;
+    // A control whose text changes while the pointer is on it (a volume under the wheel): React writes the new one to `title`.
+    const changes = new MutationObserver(() => {
+      if (!current) return;
+      convert(current);
+      if (shown) show(current);
+    });
 
     const hide = () => {
       clearTimeout(timer);
       if (current) hiddenAt = performance.now();
       current = null;
+      shown = false;
+      changes.disconnect();
       setTip(null);
     };
     const show = (el: Element) => {
       const text = el.getAttribute("data-tip");
       if (!text || !el.isConnected) return;
+      shown = true;
       setTip({
+        id,
         text,
         anchor: el.getBoundingClientRect(),
         side: (el.getAttribute("data-tip-side") as Side | null) ?? "top",
@@ -104,6 +118,10 @@ export function TooltipLayer() {
       const warm = current !== null || performance.now() - hiddenAt < WARM_MS;
       clearTimeout(timer);
       current = el;
+      id++;
+      shown = false;
+      changes.disconnect();
+      changes.observe(el, { attributeFilter: ["title", "data-tip"] });
       setTip(null);
       if (warm) show(el);
       else timer = setTimeout(() => current === el && el.matches(":hover") && show(el), SHOW_DELAY_MS);
@@ -114,6 +132,8 @@ export function TooltipLayer() {
     const dismiss = () => {
       clearTimeout(timer);
       current = null;
+      shown = false;
+      changes.disconnect();
       hiddenAt = 0;
       setTip(null);
     };
@@ -145,6 +165,7 @@ export function TooltipLayer() {
     window.addEventListener("blur", dismiss);
     return () => {
       clearTimeout(timer);
+      changes.disconnect();
       document.removeEventListener("pointerover", onOver, true);
       document.removeEventListener("pointerout", onOut, true);
       document.removeEventListener("pointerdown", onDown, true);
@@ -157,10 +178,7 @@ export function TooltipLayer() {
 
   if (!tip) return null;
   // In fullscreen only the fullscreen element's subtree is visible.
-  return createPortal(
-    <Bubble key={`${tip.text}:${tip.anchor.x}:${tip.anchor.y}`} tip={tip} />,
-    document.fullscreenElement ?? document.body,
-  );
+  return createPortal(<Bubble key={tip.id} tip={tip} />, document.fullscreenElement ?? document.body);
 }
 
 const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };

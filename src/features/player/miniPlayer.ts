@@ -135,3 +135,11 @@ export function closeMiniPlayer(): void {
 export function resetMiniPlayerLayout(): void {
   updateSettings({ miniPlayerLayout: DEFAULT_MINI_PLAYER_LAYOUT });
 }
+
+const MIN_WIDTH = 240;
+const MAX_WIDTH = 960;
+
+/** The mini player's width for the one the user chose, in a window this wide with `room` px of height for it. */
+export function clampMiniWidth(width: number, viewportWidth: number, room: number): number {
+  return Math.round(Math.min(MAX_WIDTH, viewportWidth * 0.6, (room * 16) / 9, Math.max(MIN_WIDTH, width)));
+}

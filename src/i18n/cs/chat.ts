@@ -273,6 +273,8 @@ export const texts: Readonly<Record<string, string>> = {
     "Lidé, které jsi označil hvězdičkou, s tvou přezdívkou a poznámkou. Přátele přidáš i z jejich karty.",
   "Per minute": "Za minutu",
   "Pick an outcome": "Vyber výsledek",
+  "Add to {v1}": "Přidat na {v1}",
+  "At least {v1} points": "Aspoň {v1} bodů",
   "Pin message": "Připnout zprávu",
   "Pin, timeout, ban and delete icons on a message when you hover it · Right-click the timeout icon for other lengths":
     "Ikony připnout, timeout, ban a smazat u zprávy při najetí · Pravý klik na ikonu timeoutu nabídne jiné délky",

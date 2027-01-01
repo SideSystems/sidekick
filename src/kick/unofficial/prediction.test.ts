@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mergePrediction, predictionPicks } from "@/features/chat/chatBuffer";
 import { toChatEvent } from "./chatPayloads";
-import { parsePrediction } from "./prediction";
+import { addToBet, parsePrediction } from "./prediction";
 
 const raw = {
   id: "01PRED",
@@ -43,6 +43,13 @@ describe("parsePrediction", () => {
     expect(parsePrediction(null)).toBeNull();
     expect(parsePrediction({ ...raw, outcomes: [raw.outcomes[0]] })).toBeNull();
     expect(parsePrediction({ ...raw, state: "SOMETHING" })).toBeNull();
+  });
+});
+
+describe("addToBet", () => {
+  it("starts a bet, and adds to one instead of replacing it", () => {
+    expect(addToBet(null, "o1", 100)).toEqual({ outcomeId: "o1", amount: 100 });
+    expect(addToBet({ outcomeId: "o1", amount: 100 }, "o1", 50)).toEqual({ outcomeId: "o1", amount: 150 });
   });
 });
 

@@ -404,7 +404,9 @@ pub fn run() {
         // Unified window-state plugin: logical pixels in .window-state.json on Wayland, tauri-plugin-window-state elsewhere.
         // The hidden windows must stay hidden: restoring VISIBLE would show them.
         .plugin(window_fit::plugin(&[kick_follow::FOLLOW_WINDOW, twitch_web::READER, twitch_web::STREAM]))
-        .plugin(tauri_plugin_opener::init())
+        // Its click script runs in every window and takes over `target="_blank"` links, then fails where the page has no IPC:
+        // in the Blerp window the login link did nothing. The app opens its own links through `open_external`.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(navigation_guard())

@@ -36,6 +36,11 @@ pub async fn blerp_open(app: AppHandle, slug: String) -> AppResult<()> {
                 }
                 NewWindowResponse::Deny
             })
+            // Signing in with Kick passes through kick.com, which starts playing streams; only Blerp's own pages may sound.
+            .on_page_load(|_window, _payload| {
+                #[cfg(windows)]
+                crate::web_session::set_muted(&_window, !is_blerp_site(_payload.url()));
+            })
             .title(&title)
             .inner_size(460.0, 720.0)
             .min_inner_size(320.0, 400.0)
@@ -58,9 +63,29 @@ pub fn is_blerp_url(url: &Url) -> bool {
     url.scheme() == "https" || url.as_str() == "about:blank"
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_blerp_site(url: &Url) -> bool {
+    url.host_str().is_some_and(|host| host == "blerp.com" || host.ends_with(".blerp.com"))
+}
+
 /// Closes the Blerp window, if open.
 pub fn close(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(BLERP_WINDOW) {
         let _ = window.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_blerp_site, Url};
+
+    #[test]
+    fn only_blerps_own_pages_may_sound() {
+        let sounds = |url: &str| is_blerp_site(&Url::parse(url).unwrap());
+        assert!(sounds("https://blerp.com/x/someone"));
+        assert!(sounds("https://api.blerp.com/auth/kick"));
+        assert!(!sounds("https://kick.com/"));
+        assert!(!sounds("https://id.kick.com/oauth/authorize?redirect_uri=https://blerp.com"));
+        assert!(!sounds("https://notblerp.com/"));
     }
 }

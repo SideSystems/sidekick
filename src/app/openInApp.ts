@@ -65,18 +65,18 @@ export function openClipWindow(id: string): void {
   void call("clip_window_open", { id }).catch((e) => logInfo(`clip window: could not open: ${String(e)}`));
 }
 
-/** For the main window: opens the channels other windows ask for, the one waiting since it started included. `tab`: in a new panel (the taskbar's jump list). */
-export function watchOpenChannel(open: (slug: string, tab: boolean) => void): () => void {
-  const take = () =>
+/** For the main window: opens the channels other windows ask for, the one waiting since it started included (`atStart`). `tab`: in a new panel (the taskbar's jump list). */
+export function watchOpenChannel(open: (slug: string, tab: boolean, atStart: boolean) => void): () => void {
+  const take = (atStart: boolean) =>
     void call<{ target: string; tab: boolean } | null>("app_take_pending_channel")
-      .then((pending) => pending && open(pending.target, pending.tab))
+      .then((pending) => pending && open(pending.target, pending.tab, atStart))
       .catch(() => undefined);
   let stopped = false;
   let unlisten: (() => void) | undefined;
-  void listen("app://open-channel", take)
+  void listen("app://open-channel", () => take(false))
     .then((stop) => (stopped ? stop() : (unlisten = stop)))
     .catch(() => undefined);
-  take();
+  take(true);
   return () => {
     stopped = true;
     unlisten?.();

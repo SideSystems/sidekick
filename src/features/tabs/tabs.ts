@@ -1,17 +1,19 @@
 import { flushSync } from "react-dom";
+import { z } from "zod";
 import { create } from "zustand";
 import { navigate } from "wouter/use-hash-location";
 import { closeMiniPlayer, keepFrontPlayer, keepPlayersWhere, setLeavingForPanel, usePlayerDock } from "@/features/player/miniPlayer";
 import { usePanelSound } from "@/features/player/panelSound";
 import { withViewTransition } from "@/features/multistream/viewTransition";
 import { channelHref } from "@/lib/channelKey";
+import { readPersisted, writePersisted } from "@/lib/persist";
 
 /**
  * Panels, as in a browser: each remembers the page it shows, and the one in front is the app's address. A middle click (or
  * Ctrl+click) on a channel or page opens it in a new panel behind the current one. With a single panel the top bar looks as it
- * always did; the strip appears once there are two.
+ * always did; the strip appears once there are two. Two or more are kept across restarts.
  *
- * shortcut: panels share one history and are not kept across restarts; give each its own stack and persist them if asked.
+ * shortcut: panels share one history; give each its own stack if asked.
  */
 export interface Tab {
   id: number;
@@ -41,6 +43,38 @@ useTabs.subscribe(({ tabs }) => {
   const kept = muted.filter((k) => k === usePlayerDock.getState().slug || tabs.some((t) => t.path === channelHref(k)));
   if (panels !== tabs.length || kept.length !== muted.length) usePanelSound.setState({ panels: tabs.length, muted: kept });
 });
+
+const STORAGE_KEY = "panels";
+const SavedPanelsSchema = z.object({ paths: z.array(z.string().startsWith("/")).min(2), active: z.number().int() });
+
+let restoring: Promise<void> | null = null;
+
+/**
+ * At start, before the first page is drawn: brings back the panels of the last run, then saves every change of them. Only for the
+ * main window, as the others would save over its panels. A single panel is not kept: the app then opens at home, as it always did.
+ */
+export function restoreTabs(): Promise<void> {
+  restoring ??= (async () => {
+    const saved = await readPersisted(STORAGE_KEY, SavedPanelsSchema).catch(() => undefined);
+    if (saved) {
+      const tabs = saved.paths.map((path): Tab => ({ id: nextId++, path, opener: null }));
+      const front = tabs[saved.active] ?? tabs[0]!;
+      useTabs.setState({ tabs, active: front.id });
+      if (front.path !== currentPath()) navigate(front.path, { replace: true });
+    }
+    let last = JSON.stringify(saved ?? null);
+    useTabs.subscribe(({ tabs, active }) => {
+      const at = tabs.findIndex((t) => t.id === active);
+      // Between closing the front panel and bringing up the next one, none is in front.
+      if (at < 0) return;
+      const panels = tabs.length > 1 ? { paths: tabs.map((t) => t.path), active: at } : null;
+      if (JSON.stringify(panels) === last) return;
+      last = JSON.stringify(panels);
+      void writePersisted(STORAGE_KEY, panels).catch(() => undefined);
+    });
+  })();
+  return restoring;
+}
 
 function currentPath(): string {
   return window.location.hash.replace(/^#/, "") || "/";

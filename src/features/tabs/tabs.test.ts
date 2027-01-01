@@ -27,6 +27,11 @@ const transition = vi.hoisted(() => ({ hold: false, change: () => undefined as v
 vi.mock("@/features/multistream/viewTransition", () => ({
   withViewTransition: (change: () => void) => (transition.hold ? void (transition.change = change) : change()),
 }));
+const disk = vi.hoisted(() => ({ panels: undefined as unknown }));
+vi.mock("@/lib/persist", () => ({
+  readPersisted: async (_key: string, schema: { safeParse: (raw: unknown) => { data?: unknown } }) => schema.safeParse(disk.panels).data,
+  writePersisted: async (_key: string, value: unknown) => void (disk.panels = value),
+}));
 vi.mock("wouter/use-hash-location", () => ({ navigate: (path: string) => (address.hash = `#${path}`) }));
 
 const { closeTab, followLocation, openInTab, switchTab, useTabs } = await import("./tabs");
@@ -120,5 +125,53 @@ describe("panels", () => {
     const [first, , last] = useTabs.getState().tabs;
     moveTab(first!.id, last!.id);
     expect(paths()).toEqual(["/c/spajkk", "/reels", "/c/rivercat"]);
+  });
+});
+
+describe("panels across restarts", () => {
+  /** A fresh run of the app, at home, with what the last one left on the disk. */
+  const start = async () => {
+    vi.resetModules();
+    address.hash = "";
+    const run = await import("./tabs");
+    await run.restoreTabs();
+    return run;
+  };
+  const shown = (run: typeof import("./tabs")) => {
+    const { tabs, active } = run.useTabs.getState();
+    return { paths: tabs.map((t) => t.path), front: tabs.find((t) => t.id === active)?.path };
+  };
+
+  beforeEach(() => (disk.panels = undefined));
+
+  it("brings back the panels in their order, with the same one in front", async () => {
+    const before = await start();
+    before.followLocation("/c/rivercat");
+    before.openInTab("/c/spajkk");
+    before.openInTab("/t/haiset");
+    before.switchTab(before.useTabs.getState().tabs[1]!.id);
+    const after = await start();
+    expect(shown(after)).toEqual({ paths: ["/c/rivercat", "/c/spajkk", "/t/haiset"], front: "/c/spajkk" });
+    expect(address.hash).toBe("#/c/spajkk");
+    after.openInTab("/reels");
+    expect(new Set(after.useTabs.getState().tabs.map((t) => t.id)).size).toBe(4);
+  });
+
+  it("forgets closed panels, and opens at home after a run that ended with one", async () => {
+    const before = await start();
+    before.openInTab("/c/spajkk");
+    before.openInTab("/reels");
+    before.closeTab(before.useTabs.getState().active);
+    expect(disk.panels).toEqual({ paths: ["/c/spajkk", "/reels"], active: 0 });
+    before.closeTab(before.useTabs.getState().active);
+    expect(disk.panels).toBeNull();
+    expect(shown(await start())).toEqual({ paths: ["/"], front: "/" });
+  });
+
+  it("starts at home when what was saved makes no sense", async () => {
+    disk.panels = { paths: ["https://example.com", 5], active: 0 };
+    expect(shown(await start())).toEqual({ paths: ["/"], front: "/" });
+    disk.panels = { paths: ["/reels", "/browse"], active: 9 };
+    expect(shown(await start())).toEqual({ paths: ["/reels", "/browse"], front: "/reels" });
   });
 });

@@ -171,6 +171,8 @@ describe("panels across restarts", () => {
   it("starts at home when what was saved makes no sense", async () => {
     disk.panels = { paths: ["https://example.com", 5], active: 0 };
     expect(shown(await start())).toEqual({ paths: ["/"], front: "/" });
+    disk.panels = { paths: ["/", "/c/%"], active: 0 };
+    expect(shown(await start())).toEqual({ paths: ["/"], front: "/" });
     disk.panels = { paths: ["/reels", "/browse"], active: 9 };
     expect(shown(await start())).toEqual({ paths: ["/reels", "/browse"], front: "/reels" });
   });

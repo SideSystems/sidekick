@@ -45,7 +45,16 @@ useTabs.subscribe(({ tabs }) => {
 });
 
 const STORAGE_KEY = "panels";
-const SavedPanelsSchema = z.object({ paths: z.array(z.string().startsWith("/")).min(2), active: z.number().int() });
+/** The strip and the pages decode the path: one that cannot be decoded would break the app again at every start. */
+const isDecodable = (path: string): boolean => {
+  try {
+    decodeURIComponent(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const SavedPanelsSchema = z.object({ paths: z.array(z.string().startsWith("/").refine(isDecodable)).min(2), active: z.number().int() });
 
 let restoring: Promise<void> | null = null;
 

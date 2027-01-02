@@ -22,6 +22,21 @@ if (fs.existsSync(FILE)) Object.assign(db, JSON.parse(fs.readFileSync(FILE, "utf
 const save = () => fs.writeFileSync(FILE, JSON.stringify({ partners: db.partners, editors: db.editors }));
 
 const kick = globalThis.fetch;
+/** The real partners from the live server's public list, so the app looks as usual. Only read, and without a token. */
+async function addRealPartners() {
+  const env = new URL("../../src-tauri/.env.local", import.meta.url);
+  const proxy = fs.existsSync(env) && /^KICK_AUTH_PROXY=["']?([^"'\s]+)\/token/m.exec(fs.readFileSync(env, "utf8"))?.[1];
+  if (!proxy) return;
+  const response = await kick(`${proxy}/partners/list`, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  for (const p of await response.json()) {
+    const row = { kick_user_id: p.kickUserId, slug: p.slug, name: p.name, discord_id: p.discordId, badge_hidden: p.badgeHidden };
+    const known = db.partners.find((old) => old.kick_user_id === p.kickUserId);
+    if (known) Object.assign(known, row);
+    else db.partners.push({ avatar_url: null, status: "approved", layout: null, layout_at: null, layout_by: null, ...row });
+  }
+}
+
 /** The last real token, to look up channels with: the real server has one of its own for that. */
 let realToken = null;
 let realUser = null;
@@ -29,7 +44,10 @@ let realUser = null;
 /** Kick's own answer, and its user becomes a partner here. */
 async function askKick(url) {
   const response = await kick(url, { headers: { Authorization: realToken, Accept: "application/json" } });
-  if (!response.ok) return response;
+  if (!response.ok) {
+    console.log("Kick answered", response.status, "to", url.pathname);
+    return response;
+  }
   const answer = await response.json();
   const first = answer.data?.[0];
   if (url.pathname.endsWith("/users") && !url.search) realUser = first;
@@ -68,8 +86,9 @@ const reply = async (input, init = {}) => {
   });
   return answer instanceof Response ? answer : Response.json(answer);
 };
-// Nothing but askKick reaches the network.
+// Nothing but askKick and addRealPartners reaches the network.
 globalThis.fetch = reply;
+await addRealPartners().catch((error) => console.log("The live list of partners did not load:", error.message));
 
 http
   .createServer(async (req, res) => {
@@ -85,9 +104,8 @@ http
     const auth = req.headers.authorization;
     if (auth && !MADE_UP.test(auth)) realToken = auth;
     const query = { ...Object.fromEntries(url.searchParams), route: url.pathname.split("/").at(-1) };
-    // The app asks for the list as it starts, before its user is known here, and then not for ten minutes.
-    for (let i = 0; url.pathname.endsWith("/list") && db.partners.length < 2 && i < 20; i++) await new Promise((r) => setTimeout(r, 250));
     await handler({ method: req.method, headers: req.headers, query, body: text ? JSON.parse(text) : undefined }, res);
     if (req.method !== "GET") save();
+    console.log(new Date().toISOString(), req.method, url.pathname, res.statusCode);
   })
   .listen(PORT, "127.0.0.1", () => console.log(`http://localhost:${PORT}/api/partners/list`));

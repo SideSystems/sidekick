@@ -35,9 +35,11 @@ pub(crate) fn server_url(path: &str) -> AppResult<String> {
         .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))
 }
 
+/// A debug build that asks server/testing/dashboard-server.js. Only this computer, so the user's token never leaves it.
+pub(crate) const LOCAL_SERVER: bool = cfg!(debug_assertions) && option_env!("SIDEKICK_LOCAL_PARTNERS").is_some();
+
 fn url(route: &str) -> AppResult<String> {
-    // server/testing/dashboard-server.js. Only this computer, so the user's token never leaves it.
-    if cfg!(debug_assertions) && option_env!("SIDEKICK_LOCAL_PARTNERS").is_some() {
+    if LOCAL_SERVER {
         return Ok(format!("http://127.0.0.1:4599/api/partners/{route}"));
     }
     server_url(&format!("partners/{route}"))

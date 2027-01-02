@@ -70,7 +70,7 @@ export function BlockPalette({ still }: { still: boolean }) {
   return (
     <aside
       aria-label={t("Add a block")}
-      className="flex w-56 shrink-0 flex-col gap-6 overflow-y-auto rounded-2xl bg-graphite p-3 [scrollbar-width:none]"
+      className="flex w-56 shrink-0 flex-col gap-6 overflow-y-auto rounded-2xl bg-graphite p-3 [scrollbar-width:none] @max-[960px]/dash:w-72 @max-[960px]/dash:group-data-selected/dash:hidden"
     >
       <section>
         <Heading aside={`${count} / ${MAX_BLOCKS}`}>{t("Add a block")}</Heading>

@@ -7,28 +7,48 @@ import { Button } from "@/components/Button";
 import { Notice } from "@/components/Notice";
 import { Segmented } from "@/components/PageKit";
 import { Select } from "@/components/Select";
-import { describeError } from "@/kick/errors";
+import { describeError, toKickError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
 import { formatAgo } from "@/lib/format";
 import { t } from "@/i18n";
 import type { BlockContext } from "../layout/blocks/parts";
 import { blerpNameOf, blockProblem } from "../layout/links";
 import { setChannelLayout } from "../layout/useChannelLayout";
-import { setPartnerSwitchesLocal, useEditableChannels, type EditableChannel } from "../partners";
+import { setPartnerSwitchesLocal, useEditableChannels, usePartnerMe, type EditableChannel } from "../partners";
 import { BlockDnd } from "./BlockDnd";
 import { BlockPalette } from "./BlockPalette";
 import { Canvas } from "./Canvas";
 import { flushDraft, isDirty, useDraft, type DashboardAnswer, type PublishResult } from "./draft";
+import { offerDashboardTip } from "./DashboardTip";
 import { EditorsDialog } from "./EditorsDialog";
 import { Inspector } from "./Inspector";
 import { say, useNotice } from "./notice";
 
 export function DashboardPage({ slug }: { slug?: string }) {
+  const me = usePartnerMe();
   const channels = useEditableChannels();
+  // Nobody knows now whether the user is a partner, so they are not sent away.
+  if (me.error && !me.data) return <NotOpened error={me.error} onRetry={() => void me.refetch()} />;
   if (!channels) return null;
   const channel = channels.find((c) => c.slug.toLowerCase() === slug?.toLowerCase()) ?? channels[0];
   if (!channel) return <Redirect to="/partners" replace />;
   return <ChannelDashboard key={channel.kickUserId} channel={channel} channels={channels} />;
+}
+
+function NotOpened({ error, onRetry }: { error: unknown; onRetry(): void }) {
+  return (
+    <Notice
+      tone="error"
+      title="The dashboard could not be opened."
+      action={
+        <Button size="sm" onClick={onRetry}>
+          {t("Try again")}
+        </Button>
+      }
+    >
+      {toKickError(error).kind === "network" ? t("SideKick's server didn't answer. Try again in a moment.") : describeError(error)}
+    </Notice>
+  );
 }
 
 function ChannelDashboard({ channel, channels }: { channel: EditableChannel; channels: EditableChannel[] }) {
@@ -60,20 +80,7 @@ function ChannelDashboard({ channel, channels }: { channel: EditableChannel; cha
       save();
     };
   }, []);
-  if (answer.error)
-    return (
-      <Notice
-        tone="error"
-        title="The dashboard could not be opened."
-        action={
-          <Button size="sm" onClick={() => void answer.refetch()}>
-            {t("Try again")}
-          </Button>
-        }
-      >
-        {describeError(answer.error)}
-      </Notice>
-    );
+  if (answer.error) return <NotOpened error={answer.error} onRetry={() => void answer.refetch()} />;
   if (!answer.data || !ready || !opened) return null;
   return (
     <Editor channel={{ ...channel, name: answer.data.name, avatarUrl: answer.data.avatarUrl }} channels={channels} server={answer.data} />
@@ -93,6 +100,8 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
   const narrow = width === "narrow";
   const blerpName = blerpNameOf(content.blerpName) ?? null;
   const ctx: BlockContext = useMemo(() => ({ slug: channel.slug, live: false, blerpName, interactive: false }), [channel.slug, blerpName]);
+
+  useEffect(() => void offerDashboardTip(), []);
 
   const run = async (action: () => Promise<PublishResult>, done: string) => {
     setBusy(true);
@@ -120,6 +129,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
     void run(() => useDraft.getState().publish(), t("Published. Viewers see it within a few minutes."));
   };
 
+  const selected = useDraft((s) => s.content.layout.blocks.some((b) => b.id === s.selected));
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 pt-1">
@@ -182,7 +192,8 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
       )}
 
       <BlockDnd ctx={ctx}>
-        <div className="flex min-h-0 flex-1 gap-3">
+        {/* Without room for both panels, the selected block takes the palette's place. */}
+        <div data-selected={selected || undefined} className="group/dash @container/dash flex min-h-0 flex-1 gap-3">
           <BlockPalette still={narrow} />
           <Canvas ctx={ctx} narrow={narrow}>
             <div className="flex items-center gap-4 px-1 pb-5">

@@ -35,10 +35,13 @@ export function Inspector({ ctx, hasDiscord }: { ctx: BlockContext; hasDiscord: 
   return (
     <aside
       aria-label={t("Selected block")}
-      className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto rounded-2xl bg-graphite p-4 [scrollbar-width:none]"
+      className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto rounded-2xl bg-graphite p-4 [scrollbar-width:none] @max-[960px]/dash:order-first @max-[960px]/dash:not-group-data-selected/dash:hidden"
     >
       {block ? (
         <>
+          <Button size="sm" className="hidden self-start @max-[960px]/dash:flex" onClick={() => useDraft.getState().select(null)}>
+            {t("Add a block")}
+          </Button>
           <h2 className="flex items-center gap-2 text-[0.9375rem] font-semibold text-paper">
             <TypeIcon type={block.type} className="text-mist" />
             {t(BLOCKS[block.type].label)}

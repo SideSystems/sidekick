@@ -11,8 +11,9 @@ export function FaqBlock({ block, interactive }: { block: BlockOf<"faq">; intera
       {rows.length === 0 && <Nothing />}
       <div className="flex flex-col gap-1.5">
         {rows.map((row, i) => {
-          // By the question, so that an open one stays itself when another is taken away; the number is for the same one twice.
-          const key = `${rows.slice(0, i).filter((r) => r.q === row.q).length} ${row.q}`;
+          // By what it says, so that an open one stays itself when another is taken away; the number is for the very same one twice.
+          const text = JSON.stringify([row.q, row.a]);
+          const key = `${rows.slice(0, i).filter((r) => JSON.stringify([r.q, r.a]) === text).length} ${text}`;
           return block.look === "open" ? (
             <section key={key} className="rounded-xl bg-raised px-3 py-2">
               <h4 className="font-semibold">{row.q}</h4>

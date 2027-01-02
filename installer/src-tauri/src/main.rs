@@ -147,15 +147,24 @@ fn state_file() -> PathBuf {
     env_dir("APPDATA").join(id().identifier).join("app-state.json")
 }
 
+/// What the app last saved. For a file torn by a power cut that is the app's backup (src-tauri/src/state_backup.rs):
+/// writing a new file over the torn one would hide the loss from the app, and it would not restore its settings.
+fn read_state(path: &Path) -> Option<Value> {
+    let bytes = fs::read(path).ok()?;
+    serde_json::from_slice(&bytes)
+        .ok()
+        .or_else(|| serde_json::from_slice(&fs::read(path.with_file_name("app-state.backup.json")).ok()?).ok())
+}
+
 fn read_update_mode() -> Option<String> {
-    let state: Value = serde_json::from_str(&fs::read_to_string(state_file()).ok()?).ok()?;
+    let state = read_state(&state_file())?;
     state.get("settings")?.get("updateMode")?.as_str().map(str::to_owned)
 }
 
 /// Writes the app's `settings.updateMode` into its store file. The app is not running at this point.
 fn write_update_mode(mode: &str) -> Result<(), String> {
     let path = state_file();
-    let mut state: Value = fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
+    let mut state: Value = read_state(&path).unwrap_or_else(|| json!({}));
     if !state.is_object() {
         state = json!({});
     }
@@ -512,5 +521,22 @@ mod tests {
         }
         assert_eq!(n.legacy_key, None);
         assert_eq!(n.legacy_exe, None);
+    }
+
+    #[test]
+    fn a_torn_state_file_is_read_from_the_apps_backup() {
+        let dir = std::env::temp_dir().join(format!("sidekick-setup-state-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app-state.json");
+        fs::write(dir.join("app-state.backup.json"), r#"{"volume":1}"#).unwrap();
+        let missing = read_state(&path);
+        fs::write(&path, "").unwrap();
+        let torn = read_state(&path);
+        fs::write(&path, r#"{"volume":2}"#).unwrap();
+        let whole = read_state(&path);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(missing, None, "a fresh start");
+        assert_eq!(torn, Some(json!({"volume":1})));
+        assert_eq!(whole, Some(json!({"volume":2})));
     }
 }

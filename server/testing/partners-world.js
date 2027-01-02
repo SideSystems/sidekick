@@ -15,8 +15,8 @@ const KICK = {
 const user = (id) => ({ user_id: Number(id), name: KICK[id], profile_picture: `https://img.test/${id}.webp` });
 const channel = (id) => ({ broadcaster_user_id: Number(id), slug: KICK[id].toLowerCase().replace("_", "-") });
 
-/** The database. `broken` is set by a test to fail a request to it. */
-export const db = { partners: [], editors: [], media: [], files: {}, broken: () => undefined };
+/** The database. `broken` is set by a test to fail a request to it, `most` to the rows it gives at once. */
+export const db = { partners: [], editors: [], media: [], files: {}, most: 1000, broken: () => undefined };
 
 export function resetDb() {
   db.partners = [
@@ -36,20 +36,23 @@ export function resetDb() {
   db.media = [];
   /** The bucket: base64 by name. */
   db.files = {};
+  db.most = 1000;
   db.broken = () => undefined;
 }
 
-/** The rows a PostgREST query picks; understands the `eq.`, `is.null` and `in.` the server uses. */
+/** The rows a PostgREST query picks; understands the `eq.`, `is.null` and `in.` the server uses, and `offset`. */
 function pick(rows, query) {
-  return rows.filter((row) =>
+  const found = rows.filter((row) =>
     [...query].every(([name, value]) => {
-      if (["select", "on_conflict", "order"].includes(name)) return true;
+      if (["select", "on_conflict", "order", "offset"].includes(name)) return true;
       if (value === "is.null") return row[name] === null;
       if (value.startsWith("in.(")) return value.slice(4, -1).split(",").includes(String(row[name]));
       if (value.startsWith("eq.")) return String(row[name]) === value.slice(3);
       throw new Error(`unexpected filter ${name}=${value}`);
     }),
   );
+  const from = Number(query.get("offset") ?? 0);
+  return found.slice(from, from + db.most);
 }
 
 /** Kick and the database, for `withFetch`. */

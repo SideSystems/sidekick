@@ -102,6 +102,11 @@ test("me works before the table exists", async () => {
   assert.equal(body.status, "approved");
 });
 
+test("me says so when the editors cannot be read, so the app keeps what it has", async () => {
+  db.broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: 503 }) : undefined);
+  assert.equal((await as(7, "me")).status, 502);
+});
+
 const BARE = { spotifyHidden: false, blerpHidden: false, blerpName: null };
 const save = (id, more) => as(id, "layout-save", { partnerId: 42, base: null, layout: SAMPLE, ...BARE, ...more });
 const patches = (seen) => seen.filter((r) => r.method === "PATCH");

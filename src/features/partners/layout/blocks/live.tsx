@@ -72,8 +72,8 @@ export function Go({
 
 /** A picture with its length in the corner; the next one is tried when the first does not load. */
 export function Shot({ srcs, seconds, className }: { srcs: (string | null)[]; seconds?: number; className?: string }) {
-  const [failures, setFailures] = useState(0);
-  const src = srcs.filter((s) => s)[failures];
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const src = srcs.find((s) => s && !failed.includes(s));
   return (
     <span className={cn("relative block shrink-0 overflow-hidden rounded-[11px] bg-raised", className)}>
       {src && (
@@ -83,7 +83,7 @@ export function Shot({ srcs, seconds, className }: { srcs: (string | null)[]; se
           loading="lazy"
           decoding="async"
           draggable={false}
-          onError={() => setFailures((n) => n + 1)}
+          onError={() => setFailed((before) => [...before, src])}
           className="size-full object-cover"
         />
       )}

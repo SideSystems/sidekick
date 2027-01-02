@@ -34,7 +34,7 @@ async function editorsOf(partnerId) {
   return (await (await supabaseFetch(`${EDITORS}?${query}`)).json()).map(toEditor);
 }
 
-/** The approved partners whose channel the user may edit. Empty when the list cannot be read, so `me` never fails on it. */
+/** The approved partners whose channel the user may edit. An outage is an error, so that the app keeps what it knew. */
 export async function channelsToEdit(userId) {
   try {
     const query = `editor_id=eq.${userId}&select=sidekick_partners(kick_user_id,slug,name,avatar_url,status)`;
@@ -43,7 +43,9 @@ export async function channelsToEdit(userId) {
       .map((r) => r.sidekick_partners)
       .filter((p) => p?.status === "approved")
       .map((p) => ({ kickUserId: p.kick_user_id, slug: p.slug, name: p.name, avatarUrl: p.avatar_url }));
-  } catch {
+  } catch (error) {
+    // Before sql/partner-dashboard.sql has run, there is no such table.
+    if (error.databaseStatus !== 404) throw error;
     return [];
   }
 }

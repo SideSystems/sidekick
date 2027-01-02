@@ -139,7 +139,7 @@ test("refuses bad icons", () => {
 test("cleanBlerpName takes a name or the whole address", () => {
   for (const raw of ["https://blerp.com/x/river_cat", "blerp.com/x/river_cat/", " river_cat "])
     assert.equal(cleanBlerpName(raw), "river_cat");
-  for (const raw of ["", null, undefined]) assert.equal(cleanBlerpName(raw), null);
+  for (const raw of ["", "   ", "https://blerp.com/x/", null, undefined]) assert.equal(cleanBlerpName(raw), null);
   for (const raw of ["https://evil.cz/x/a", "a b", "../login", 5, "a".repeat(51)])
     assert.throws(() => cleanBlerpName(raw), badAt("blerpName"));
 });

@@ -348,6 +348,36 @@ describe("nothing is lost", () => {
     expect(await draft().publish()).toBe("refused");
   });
 
+  it("a late answer does not bring back what was published before a newer publish", async () => {
+    const v2 = { at: "2027-01-02T10:00:00+00:00", by: "Rivercat" };
+    const v3 = { at: "2027-01-03T10:00:00+00:00", by: "Rivercat" };
+    for (const late of ["answer", "refusal"]) {
+      call.mockReset();
+      restart();
+      disk.clear();
+      await draft().open(1, answer());
+      draft().update("a", { label: "First" });
+      let done!: () => void;
+      call.mockReturnValueOnce(
+        new Promise(
+          (resolve, reject) => (done = () => (late === "answer" ? resolve(v2) : reject(new KickError("http", "", { status: 409 })))),
+        ),
+      );
+      const first = draft().publish();
+      await draft().open(2, answer({ kickUserId: 2 }));
+      disk.clear();
+      await draft().open(1, answer({ at: v2.at, layout: { v: 1, blocks: [link("a", { label: "First" })] } }));
+      draft().update("a", { label: "Second" });
+      call.mockResolvedValueOnce(v3);
+      expect(await draft().publish()).toBe("ok");
+      call.mockResolvedValueOnce(answer(v3));
+      done();
+      await first;
+      expect(draft(), late).toMatchObject({ base: v3.at, conflict: null });
+      expect(isDirty(draft())).toBe(false);
+    }
+  });
+
   it("changes made during a publish survive a switch to another channel", async () => {
     await draft().open(1, answer());
     draft().update("a", { label: "Sent" });

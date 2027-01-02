@@ -1,6 +1,10 @@
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const { time } = vi.hoisted(() => ({ time: { now: 0 } }));
+vi.mock("@/components/useNow", () => ({ useNow: () => time.now }));
+
 import SAMPLE from "../../../../server/testing/layout-sample.json";
 import { BlockIcon, loadIcons, loadLogos } from "./BlockIcon";
 import type { BlockContext } from "./blocks/parts";
@@ -30,6 +34,8 @@ const one = (block: Block, more?: Parameters<typeof draw>[1]) => draw({ v: 1, bl
 const ids = (html: string) => [...html.matchAll(/data-block="(\w+)"/g)].map((m) => m[1]);
 
 beforeAll(() => Promise.all([loadIcons(), loadLogos()]));
+// Before the sample's break ends.
+beforeEach(() => void (time.now = Date.parse("2027-01-02T12:00:00Z")));
 
 it("draws every block of the sample, in every look", () => {
   const text: Record<BlockType, string> = {
@@ -62,6 +68,25 @@ it("draws every block of the sample, in every look", () => {
         block.type === "schedule" && look.name === "next" ? "Back on" : text[block.type],
       );
     }
+});
+
+it("a countdown is over only at its time", () => {
+  const block = { ...find("countdown"), at: "2027-01-02T12:00:00Z", done: "Go!" };
+  time.now -= 500;
+  expect(one(block)).not.toContain("Go!");
+  time.now += 500;
+  expect(one(block)).toContain("Go!");
+});
+
+it("the days of the schedule keep the order of the clock", () => {
+  const rows = [
+    { day: 0, start: "18:00", title: "Early" },
+    { day: 0, start: "20:00", title: "Late" },
+  ];
+  // Monday 19:00 in Prague: the early one is next week's by now.
+  time.now = Date.parse("2027-01-04T18:00:00Z");
+  for (const look of ["week", "list"])
+    expect(one({ ...find("schedule"), rows, look, pause: undefined, tz: "Europe/Prague" }), look).toMatch(/Early.*Late/s);
 });
 
 it("names the real host of every link", () => {

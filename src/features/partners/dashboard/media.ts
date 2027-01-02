@@ -26,6 +26,9 @@ interface MediaState {
   remove(id: string): Promise<void>;
 }
 
+/** The channel may have been opened again while one was on its way, so its list can have it already, or have lost it since. */
+const removed = new Set<string>();
+
 export const useMedia = create<MediaState>()((set, get) => {
   /** Another channel may be open by the time the server answers. */
   const changeOf = (partnerId: number | null, change: (items: Media[]) => Media[]) => {
@@ -38,11 +41,12 @@ export const useMedia = create<MediaState>()((set, get) => {
       const { partnerId } = get();
       const data = await base64(await (kind === "icon" ? toIcon(file) : toPicture(file)));
       const added = await call<Media>("partners_media", { partnerId, kind, data });
-      changeOf(partnerId, (items) => [added, ...items]);
+      changeOf(partnerId, (items) => (removed.has(added.id) || items.some((m) => m.id === added.id) ? items : [added, ...items]));
     },
     async remove(id) {
       const { partnerId } = get();
       await call("partners_media_remove", { partnerId, id });
+      removed.add(id);
       changeOf(partnerId, (items) => items.filter((m) => m.id !== id));
     },
   };

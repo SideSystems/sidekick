@@ -48,7 +48,7 @@ export function FriendsBlock({ block, ctx }: { block: BlockOf<"friends">; ctx: B
     enabled: slugs.length > 0,
     staleTime: 60_000,
     refetchInterval: 60_000,
-    placeholderData: (before) => before,
+    placeholderData: (before) => (slugs.length > 0 ? before : undefined),
   });
   const all = (data ?? []).filter((f) => !hidden.includes(f.slug));
   const friends = block.liveFirst ? [...all.filter((f) => f.live), ...all.filter((f) => !f.live)] : all;

@@ -46,8 +46,21 @@ describe("layoutQuery", () => {
   it("shows the publisher what they published without asking", async () => {
     const client = new QueryClient();
     const layout = parseLayout(SAMPLE)!;
-    setChannelLayout(client, 3, layout);
+    await setChannelLayout(client, 3, layout);
     expect(await client.fetchQuery(layoutQuery(3))).toEqual(layout);
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it("an older question answered later does not hide what was published", async () => {
+    const client = new QueryClient();
+    const layout = parseLayout(SAMPLE)!;
+    let answer!: (value: null) => void;
+    call.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const older = client.fetchQuery(layoutQuery(3)).catch(() => {});
+    await setChannelLayout(client, 3, layout);
+    answer(null);
+    await older;
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(client.getQueryData(layoutQuery(3).queryKey)).toEqual(layout);
   });
 });

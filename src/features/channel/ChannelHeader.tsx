@@ -47,11 +47,14 @@ export function ChannelHeader({
   channel,
   identity,
   offlineDetail = null,
+  alone = false,
 }: {
   channel: Channel;
   identity: ChannelIdentity;
   /** Offline, this line (followers, last live) replaces the stream title, and the face and the name are larger. */
   offlineDetail?: ReactNode;
+  /** Without the partner's blocks under it, so the goals stay here even if one of the blocks has them. */
+  alone?: boolean;
 }) {
   const slug = channel.slug.toLowerCase();
   const partner = useIsPartner(slug);
@@ -202,7 +205,7 @@ export function ChannelHeader({
             </button>
           </div>
           {live && <LiveStats viewers={live.viewers} subscribers={channel.subscribers} />}
-          {!goalsInBlock && <ChannelGoals slug={slug} />}
+          {(alone || !goalsInBlock) && <ChannelGoals slug={slug} />}
         </div>
       </div>
     </div>

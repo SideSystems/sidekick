@@ -1,5 +1,5 @@
 /** The partner's own icons or pictures, to choose from and to add to. */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Upload, X } from "lucide-react";
 import { Button } from "@/components/Button";
@@ -116,13 +116,18 @@ function Tile({ item, busy, onPick, onRemove }: { item: Media; busy: boolean; on
 export function PicturePicker({ onPick, onClose }: { onPick(picture: string, color: string): void; onClose(): void }) {
   const client = useQueryClient();
   const [failed, setFailed] = useState(false);
+  /** Only the last choice counts, and none once the dialog is closed. */
+  const turn = useRef(0);
+  useEffect(() => () => void turn.current++, []);
   const pick = async (name: string) => {
+    const mine = ++turn.current;
     const id = name.slice("own:".length);
     const waiting = useMedia.getState().items.some((m) => m.id === id && m.status === "pending");
     try {
-      onPick(name, await averageColor(new Blob([await client.fetchQuery(pictureFile(id, waiting))])));
+      const color = await averageColor(new Blob([await client.fetchQuery(pictureFile(id, waiting))]));
+      if (mine === turn.current) onPick(name, color);
     } catch {
-      setFailed(true);
+      if (mine === turn.current) setFailed(true);
     }
   };
   return (

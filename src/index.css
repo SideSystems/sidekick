@@ -2287,8 +2287,11 @@ body.ctrl-held:not(.shift-held) [data-ctrl-copy] {
   }
 }
 /* On a light chat the names, chosen for a dark one, get darker, and the shadow under plain messages goes. */
+[data-light] {
+  --name-dim: brightness(0.45);
+}
 [data-light] :is([data-chat-user], [data-chat-name]) {
-  filter: brightness(0.45);
+  filter: var(--name-dim);
 }
 [data-light] [data-chat-plain] {
   text-shadow: none;

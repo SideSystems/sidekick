@@ -99,6 +99,13 @@ describe("resolveNamePaint", () => {
     expect(resolveNamePaint({ supporter, sevenTv: null, preferSevenTv: true })).toEqual(mine);
   });
 
+  it("leaves room for the darkening on a light chat beside 7TV's shadows", () => {
+    const filter = (own: string) =>
+      resolveNamePaint({ supporter: null, sevenTv: { ...sevenTv, filter: own }, preferSevenTv: false })?.filter;
+    expect(filter("drop-shadow(0 0 2px red)")).toBe("var(--name-dim,) drop-shadow(0 0 2px red)");
+    expect(filter("none")).toBeUndefined();
+  });
+
   it("leaves the name alone without support, or after it ended", () => {
     expect(resolveNamePaint({ supporter: null, sevenTv: null, preferSevenTv: false })).toBeNull();
     expect(resolveNamePaint({ supporter: { ...supporter, past: true }, sevenTv: null, preferSevenTv: false })).toBeNull();

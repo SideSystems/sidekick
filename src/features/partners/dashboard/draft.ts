@@ -293,11 +293,13 @@ export const useDraft = create<DraftState>()((set, get) => {
       if (new TextEncoder().encode(JSON.stringify(content.layout)).length > MAX_BYTES) return "too_big";
       try {
         const saved = await call<{ at: string; by: string }>("partners_layout_save", { body: { partnerId, base, ...content } });
+        // The same channel opened again and published since: this answer is an old one.
+        if (get().partnerId === partnerId && get().base !== base) return "ok";
         if (get().partnerId !== partnerId) {
           // Another channel is open by now: only the draft on disk is left to tidy up, with any change made after the click.
           const left = await readPersisted(keyOf(partnerId), StoredSchema).catch(() => undefined);
           const done = !left || plain(left) === plain({ base, ...content });
-          await writePersisted(keyOf(partnerId), done ? null : { ...left, base: saved.at }).catch(() => {});
+          if (done || left.base === base) await writePersisted(keyOf(partnerId), done ? null : { ...left, base: saved.at }).catch(() => {});
           return "ok";
         }
         set({ base: saved.at, by: saved.by, published: content, conflict: null });
@@ -306,20 +308,20 @@ export const useDraft = create<DraftState>()((set, get) => {
       } catch (error) {
         if (!(error instanceof KickError && error.status === 409)) return refused(error);
         const now = await ask().catch(() => null);
-        if (get().partnerId === partnerId) set({ conflict: { by: now?.by ?? null, at: now?.at ?? null } });
+        if (get().partnerId === partnerId && get().base === base) set({ conflict: { by: now?.by ?? null, at: now?.at ?? null } });
         return "changed";
       }
     },
 
     async resolve(choice) {
-      const { partnerId } = get();
+      const { partnerId, base } = get();
       let server: DashboardAnswer;
       try {
         server = await ask();
       } catch (error) {
         return refused(error);
       }
-      if (get().partnerId !== partnerId) return "error";
+      if (get().partnerId !== partnerId || get().base !== base) return "error";
       useMedia.setState({ items: server.media ?? [] });
       const published = contentOf(server);
       const outdated = isOutdated(server);

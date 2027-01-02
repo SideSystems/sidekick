@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comingSlots, dayOver, daysAway, isPaused, startsIn, weekdayIn } from "./schedule";
+import { clockIn, comingSlots, dayOver, daysAway, isPaused, startsIn, weekdayIn } from "./schedule";
 
 const PRAGUE = "Europe/Prague";
 const at = (iso: string) => Date.parse(iso);
@@ -35,6 +35,20 @@ describe("comingSlots", () => {
     expect(slot!.start).toBeLessThanOrEqual(at("2027-03-28T01:30:00Z"));
   });
 
+  it("never ends a stream before it starts when the clock change skips its start", () => {
+    const [slot] = comingSlots([{ day: 6, start: "02:30", end: "03:00" }], PRAGUE, at("2027-03-27T10:00:00Z"));
+    expect(slot).toMatchObject({ start: at("2027-03-28T01:30:00Z"), end: at("2027-03-28T02:00:00Z") });
+    const [whole] = comingSlots([{ day: 6, start: "01:30", end: "03:00" }], PRAGUE, at("2027-03-27T10:00:00Z"));
+    expect(whole).toMatchObject({ start: at("2027-03-28T00:30:00Z"), end: at("2027-03-28T01:00:00Z") });
+  });
+
+  it("gives the next start of a stream that is running, when asked", () => {
+    const rows = [{ day: 0, start: "18:00", end: "22:00" }];
+    const now = at("2027-01-04T18:00:00Z");
+    expect(comingSlots(rows, PRAGUE, now)[0]!.start).toBe(at("2027-01-04T17:00:00Z"));
+    expect(comingSlots(rows, PRAGUE, now, false)[0]!.start).toBe(at("2027-01-11T17:00:00Z"));
+  });
+
   it("sorts by time and leaves out a row without one", () => {
     const rows = [
       { day: 2, start: "18:00" },
@@ -52,6 +66,11 @@ describe("comingSlots", () => {
 it("moves the day for a viewer far away", () => {
   expect(weekdayIn(at("2027-01-04T17:00:00Z"), "Asia/Tokyo")).toBe(1);
   expect(weekdayIn(at("2027-01-04T17:00:00Z"), PRAGUE)).toBe(0);
+});
+
+it("clockIn is what the clock shows, whatever the offset that day", () => {
+  expect(clockIn(at("2027-10-24T16:30:00Z"), PRAGUE)).toBeLessThan(clockIn(at("2027-10-31T18:00:00Z"), PRAGUE));
+  expect(clockIn(at("2027-10-30T16:00:00Z"), PRAGUE)).toBe(clockIn(at("2027-10-31T17:00:00Z"), PRAGUE));
 });
 
 it("daysAway counts days, not hours", () => {

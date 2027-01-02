@@ -54,6 +54,7 @@ export function NowPlaying({
   large = false,
   plain = false,
   compact = false,
+  evenHidden = false,
 }: {
   slug: string;
   variant: "pill" | "vinyl";
@@ -65,13 +66,15 @@ export function NowPlaying({
   plain?: boolean;
   /** For a row of buttons: the record is drawn about the height of one. */
   compact?: boolean;
+  /** Also when the partner has it turned off: the dashboard's preview goes by their unpublished choice. */
+  evenHidden?: boolean;
 }) {
   // Both places ask for this; only the one the viewer chose shows, and only that one fetches.
   const style = useSettings((s) => s.nowPlayingStyle);
   const demo = useDemo((s) => s.song);
   const partnerDiscordId = usePartnerDiscordId(slug);
   const { spotifyHidden } = usePartnerSwitches(slug);
-  const discordId = !demo && !spotifyHidden && (style === variant || (always && style !== "off")) ? partnerDiscordId : null;
+  const discordId = !demo && (evenHidden || !spotifyHidden) && (style === variant || (always && style !== "off")) ? partnerDiscordId : null;
   const playing = useNowPlayingSong(discordId);
   const song = demo ?? playing;
   const now = useNow(song !== null);

@@ -24,18 +24,16 @@ export function spotStyle(spot: Spot, narrow: boolean): CSSProperties {
 /** The colours of a block lying on the partner's background of the blocks, or right on the page (undefined: the viewer's own). */
 export function paintOn(look: ChannelLook, page: Paint | undefined): (block: Block) => Paint {
   const behind = look.zone ? paint(look.zone, page?.under).under : page?.under;
-  return (block) => paintBlock(block, look.theme, behind, page?.under);
+  return (block) => paintBlock(block, look.theme, behind, page?.under, page?.vars["--color-signal"]);
 }
 
-/** The background behind all the blocks, when the partner chose one. */
+/** The background behind all the blocks, when the partner chose one. Always an element, so that the grid inside stays the same one. */
 export function Zone({ look, children }: { look: ChannelLook; children: ReactNode }) {
   const { background } = paint(look.zone);
-  return background ? (
-    <div className="rounded-3xl p-3" style={{ background }}>
+  return (
+    <div className={background && "rounded-3xl p-3"} style={{ background }}>
       {children}
     </div>
-  ) : (
-    children
   );
 }
 

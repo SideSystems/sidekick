@@ -3,7 +3,7 @@ import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
 import { formatClock } from "@/lib/format";
 import { getLanguage, t } from "@/i18n";
-import { comingSlots, daysAway, isPaused, startsIn, weekdayIn } from "../schedule";
+import { clockIn, comingSlots, isPaused, startsIn, weekdayIn } from "../schedule";
 import { homeZone, type BlockOf } from "../schema";
 import { Nothing, Sheet, Title } from "./parts";
 
@@ -25,7 +25,10 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
   const zone = homeZone();
   const slots = comingSlots(block.rows, block.tz, now);
   const paused = isPaused(block.pause, block.tz, now);
-  const next = slots.find((slot) => slot.start > now);
+  const next = block.look === "next" ? comingSlots(block.rows, block.tz, now, false)[0] : slots.find((slot) => slot.start > now);
+  const week = [...slots].sort(
+    (a, b) => weekdayIn(a.start, zone) - weekdayIn(b.start, zone) || clockIn(a.start, zone) - clockIn(b.start, zone),
+  );
   const back = block.pause && paused ? t("Back on {date}", { date: dayName(block.pause) }) : "";
   const liveText = block.liveText || t("Live now");
   const status = back || (live ? liveText : "");
@@ -75,7 +78,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
         {title}
         <ol className={cn("grid flex-[var(--tall,1)] grid-cols-7 gap-1.5", paused && "opacity-45")}>
           {Array.from({ length: 7 }, (_, day) => {
-            const streams = slots.filter((slot) => weekdayIn(slot.start, zone) === day);
+            const streams = week.filter((slot) => weekdayIn(slot.start, zone) === day);
             const today = weekdayIn(now, zone) === day;
             return (
               <li
@@ -102,8 +105,6 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
       </Sheet>
     );
 
-  const clockOf = (at: number) => at - daysAway(at, 0, zone) * 86_400_000;
-  const week = [...slots].sort((a, b) => weekdayIn(a.start, zone) - weekdayIn(b.start, zone) || clockOf(a.start) - clockOf(b.start));
   return (
     <Sheet top>
       {title}

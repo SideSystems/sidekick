@@ -62,6 +62,9 @@ export function weekdayIn(at: number, tz: string): number {
   return (dayNumber(at, tz) + 3) % 7;
 }
 
+/** The time of day in the viewer's zone, to sort by. */
+export const clockIn = (at: number, tz: string) => wallTime(at, tz) % DAY;
+
 /** Whole days between now and `at` in the viewer's zone: 0 today, 1 tomorrow. */
 export function daysAway(at: number, now: number, tz: string): number {
   return dayNumber(at, tz) - dayNumber(now, tz);
@@ -78,8 +81,8 @@ function minutes(time: string | undefined): number | null {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
-/** The coming occurrence of every row, soonest first; one that is still running counts as coming. */
-export function comingSlots(rows: readonly ScheduleRow[], tz: string, now: number): Slot[] {
+/** The coming occurrence of every row, soonest first; one that is still running counts as coming unless `running` is false. */
+export function comingSlots(rows: readonly ScheduleRow[], tz: string, now: number, running = true): Slot[] {
   const today = dayNumber(now, tz);
   const weekday = weekdayIn(now, tz);
   const slots: Slot[] = [];
@@ -92,8 +95,10 @@ export function comingSlots(rows: readonly ScheduleRow[], tz: string, now: numbe
     // Last week's too: a stream over midnight that began yesterday may still be running.
     for (const day of [nextDay - 7, nextDay, nextDay + 7]) {
       const start = fromWallTime(day * DAY + from * MINUTE, tz);
-      const end = until === null ? null : fromWallTime(day * DAY + until * MINUTE, tz);
-      if ((end ?? start) <= now) continue;
+      let end = until === null ? null : fromWallTime(day * DAY + until * MINUTE, tz);
+      // A start in the hour the clock change skips moves past an end right after it.
+      if (end !== null && end <= start) end = start + (until! - from) * MINUTE;
+      if (((running && end) || start) <= now) continue;
       slots.push({ start, end, title: row.title ?? "" });
       break;
     }

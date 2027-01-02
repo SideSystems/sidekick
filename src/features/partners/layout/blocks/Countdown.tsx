@@ -6,7 +6,7 @@ import type { BlockOf } from "../schema";
 import { Sheet, Title } from "./parts";
 
 export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
-  const left = Math.floor((Date.parse(block.at) - useNow()) / 1000);
+  const left = Math.ceil((Date.parse(block.at) - useNow()) / 1000);
   if (!(left > 0))
     return (
       <Sheet className="[align-items:var(--ax,center)] text-center">

@@ -30,6 +30,8 @@ export function useChannelLayout(slug: string): Layout | null {
 }
 
 /** Shows the person who published their new blocks at once, without waiting for the server's cache. */
-export function setChannelLayout(client: QueryClient, kickUserId: number, layout: Layout | null): void {
+export async function setChannelLayout(client: QueryClient, kickUserId: number, layout: Layout | null): Promise<void> {
+  // A question already on its way would bring the old ones back.
+  await client.cancelQueries({ queryKey: layoutQuery(kickUserId).queryKey });
   client.setQueryData(layoutQuery(kickUserId).queryKey, layout);
 }

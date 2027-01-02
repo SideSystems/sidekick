@@ -31,6 +31,8 @@ function Panel({ value, onChange }: { value: string; onChange(color: string): vo
   // Its own copy, so the handle stays under the mouse however long the page takes to draw the colour.
   const [color, setColor] = useState(value);
   const latest = useRef(onChange);
+  /** `#rgb` from the field, written out. It may be half of a longer code, so it waits until the field is left. */
+  const short = useRef<string | null>(null);
   const waiting = useRef<{ color: string; frame: number } | null>(null);
   useEffect(() => {
     latest.current = onChange;
@@ -42,12 +44,17 @@ function Panel({ value, onChange }: { value: string; onChange(color: string): vo
   };
   // A mouse moves several times within a frame, and each change draws the whole page: only the last one counts.
   const pick = (next: string) => {
+    short.current = null;
     setColor(next);
     if (waiting.current) waiting.current.color = next;
     else waiting.current = { color: next, frame: requestAnimationFrame(send) };
   };
+  const settle = () => {
+    if (short.current) pick(short.current);
+  };
   useEffect(
     () => () => {
+      settle();
       if (!waiting.current) return;
       cancelAnimationFrame(waiting.current.frame);
       send();
@@ -62,7 +69,12 @@ function Panel({ value, onChange }: { value: string; onChange(color: string): vo
         <HexColorInput
           prefixed
           color={color}
-          onChange={(next) => /^#[0-9a-f]{6}$/i.test(next) && pick(next.toLowerCase())}
+          onChange={(next) => {
+            const code = next.toLowerCase();
+            if (/^#[0-9a-f]{6}$/.test(code)) pick(code);
+            else short.current = /^#[0-9a-f]{3}$/.test(code) ? code.replace(/[0-9a-f]/g, "$&$&") : null;
+          }}
+          onBlur={settle}
           aria-label={t("Colour code")}
           spellCheck={false}
           className="h-9 w-full min-w-0 rounded-xl bg-hover px-3 text-[0.8125rem] text-paper tabular uppercase outline-none focus:ring-2 focus:ring-signal-line"

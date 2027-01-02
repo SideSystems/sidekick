@@ -15,7 +15,7 @@ import { t } from "@/i18n";
 import type { BlockContext } from "../layout/blocks/parts";
 import { blerpNameOf, blockProblem } from "../layout/links";
 import { useOwnPictures } from "../layout/pictures";
-import { setChannelLayout } from "../layout/useChannelLayout";
+import { layoutQuery, setChannelLayout } from "../layout/useChannelLayout";
 import { setPartnerSwitchesLocal, useEditableChannels, usePartnerMe, type EditableChannel } from "../partners";
 import { AppearancePanel, type LookTab } from "./AppearancePanel";
 import { BlockDnd } from "./BlockDnd";
@@ -130,8 +130,13 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
     if (result === "no_picture") say(t("An admin turned down a picture you use. Open the dashboard again and choose another."));
     if (result === "error") say(t("It did not work. Your changes are kept, try again."));
     if (result !== "ok") return;
-    const { published } = useDraft.getState();
-    setChannelLayout(client, channel.kickUserId, published.layout);
+    const { partnerId, published } = useDraft.getState();
+    if (partnerId !== channel.kickUserId) {
+      // Another channel was opened meanwhile, and `published` is that one's.
+      void client.invalidateQueries({ queryKey: layoutQuery(channel.kickUserId).queryKey });
+      return say(done);
+    }
+    void setChannelLayout(client, channel.kickUserId, published.layout);
     setPartnerSwitchesLocal(channel.kickUserId, {
       spotifyHidden: published.spotifyHidden,
       blerpHidden: published.blerpHidden,
@@ -271,7 +276,14 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
           </div>
         </BlockDnd>
       )}
-      {editing && editors && <EditorsDialog owner={channel} editors={editors} onChange={setEditors} onClose={() => setEditing(false)} />}
+      {editing && editors && (
+        <EditorsDialog
+          owner={channel}
+          editors={editors}
+          onChange={(change) => setEditors((now) => now && change(now))}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </div>
   );
 }

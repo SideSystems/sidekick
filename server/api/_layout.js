@@ -313,8 +313,10 @@ export function cleanLayout(raw) {
 
 /** The name from `blerp.com/x/<name>`, given alone or as the whole address; empty is null (the app then guesses it). */
 export function cleanBlerpName(raw) {
-  if (raw === undefined || raw === null || raw === "") return null;
-  const name = typeof raw === "string" ? raw.trim().replace(/^(https:\/\/)?(www\.)?blerp\.com\/x\/([^/]*)\/?$/i, "$3") : "";
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string") refuse("blerpName");
+  const name = raw.trim().replace(/^(https:\/\/)?(www\.)?blerp\.com\/x\/([^/]*)\/?$/i, "$3");
+  if (name === "") return null;
   return /^[A-Za-z0-9_-]{1,50}$/.test(name) ? name : refuse("blerpName");
 }
 

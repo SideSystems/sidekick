@@ -7,12 +7,11 @@ import { HttpError, isAdmin, readBody, requireAdmin, verifyKickToken } from "./_
 import { supabaseFetch } from "./_supabase.js";
 
 const TABLE = "rest/v1/sidekick_partner_media";
-/** What the app makes of each kind. The size in points is known only for PNG. */
+/** What the app makes of each kind (src/features/partners/dashboard/media.ts). */
 const KINDS = {
-  icon: { type: "png", maxBytes: 128 * 1024 },
-  picture: { type: "jpg", maxBytes: 1024 * 1024 },
+  icon: { type: "png", maxBytes: 128 * 1024, maxSide: 256 },
+  picture: { type: "jpg", maxBytes: 1024 * 1024, maxSide: 1920 },
 };
-const MAX_ICON_SIDE = 256;
 const MAX_OF_KIND = 20;
 const bucket = keptIn("sidekick-partner-media");
 
@@ -23,15 +22,30 @@ const read = async (query) => (await supabaseFetch(`${TABLE}?${query}`)).json();
 /** Everything the partner brought, the newest first, with what was decided about it. */
 export const mediaOf = (partnerId) => read(`partner_id=eq.${partnerId}&select=id,kind,status&order=created_at.desc`);
 
+/** The longer side of a JPEG, from its frame header; Infinity when there is none. */
+function jpegSide(bytes) {
+  let at = 2;
+  while (at + 9 <= bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1];
+    const length = bytes.readUInt16BE(at + 2);
+    // C4, C8 and CC are among the frame headers, but are not ones.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+      return Math.max(bytes.readUInt16BE(at + 5), bytes.readUInt16BE(at + 7));
+    if (length < 2) break;
+    at += 2 + length;
+  }
+  return Infinity;
+}
+
 function readFile(kind, data) {
-  const { type, maxBytes } = KINDS[kind];
+  const { type, maxBytes, maxSide } = KINDS[kind];
   if (typeof data !== "string") throw new HttpError(400);
   if (data.length > Math.ceil(maxBytes / 3) * 4) throw new HttpError(400, { error: "too_large" });
   const bytes = Buffer.from(data, "base64");
   if (mediaType(bytes) !== type) throw new HttpError(400, { error: "bad_file" });
   // A small file can unpack into a picture that fills the memory.
-  if (kind === "icon" && Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)) > MAX_ICON_SIDE)
-    throw new HttpError(400, { error: "bad_file" });
+  const side = type === "png" ? Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)) : jpegSide(bytes);
+  if (side > maxSide) throw new HttpError(400, { error: "bad_file" });
   return { bytes, type };
 }
 
@@ -81,11 +95,14 @@ export async function mediaRemove(req) {
   if ((await response.json()).length > 0) await bucket.remove(id);
 }
 
-/** For the admins: what waits comes first, then what viewers see now. The database gives at most its first thousand. */
+/** For the admins: what waits comes first, then what viewers see now. */
 export async function mediaPending(req) {
   await requireAdmin(req);
   const columns = "id,kind,status,created_at,sidekick_partners(name)";
-  const rows = await read(`status=in.(pending,approved)&select=${columns}&order=status.desc,created_at.desc`);
+  const rows = [];
+  // The database gives only so many at once.
+  for (let page; page?.length !== 0; rows.push(...page))
+    page = await read(`status=in.(pending,approved)&select=${columns}&order=status.desc,created_at.desc,id&offset=${rows.length}`);
   return rows.map((m) => ({ id: m.id, kind: m.kind, status: m.status, createdAt: m.created_at, name: m.sidekick_partners.name }));
 }
 

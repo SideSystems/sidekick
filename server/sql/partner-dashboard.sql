@@ -23,6 +23,8 @@ create table if not exists sidekick_partner_editors (
 );
 create index if not exists sidekick_partner_editors_editor on sidekick_partner_editors (editor_id);
 alter table sidekick_partner_editors enable row level security; -- only the service key (this server) reads and writes
+revoke all on sidekick_partner_editors from anon, authenticated;
+grant select, insert, update, delete on sidekick_partner_editors to service_role;
 
 -- The partners' own icons and pictures. `id` is the file's name in the bucket. Viewers see an approved one only.
 create table if not exists sidekick_partner_media (

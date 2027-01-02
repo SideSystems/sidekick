@@ -5,6 +5,7 @@ import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { Section } from "@/features/settings/controls";
 import { setChannelLayout } from "./layout/useChannelLayout";
+import { setPartnerSwitchesLocal } from "./partners";
 import { describeError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
 import { channelHref, keyOf } from "@/lib/channelKey";
@@ -45,7 +46,10 @@ export function PartnerAdmin() {
   });
   const reset = useMutation({
     mutationFn: (kickUserId: number) => call("partners_layout_reset", { kickUserId }),
-    onSuccess: (_, kickUserId) => setChannelLayout(client, kickUserId, null),
+    onSuccess: (_, kickUserId) => {
+      setPartnerSwitchesLocal(kickUserId, { blerpName: null });
+      return setChannelLayout(client, kickUserId, null);
+    },
   });
   const busy = decide.isPending;
   const pending = list.data?.pending ?? [];

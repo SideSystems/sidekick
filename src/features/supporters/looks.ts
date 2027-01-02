@@ -190,7 +190,8 @@ export function resolveNamePaint({
         backgroundImage: sevenTv.backgroundImage,
         backgroundSize: sevenTv.backgroundSize,
         backgroundPosition: "center",
-        filter: sevenTv.filter,
+        // The darkening on a light chat (index.css) goes first, and the paint's shadows keep their colours.
+        filter: sevenTv.filter && sevenTv.filter !== "none" ? `var(--name-dim,) ${sevenTv.filter}` : undefined,
       }
     : null;
   return preferSevenTv ? (theirs ?? own) : (own ?? theirs);

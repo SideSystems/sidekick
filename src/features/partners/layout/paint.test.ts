@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { THEMES } from "../dashboard/themes";
-import { contrast, paint, paintBlock } from "./paint";
+import { paintOn } from "./LayoutGrid";
+import { contrast, paint, paintBlock, paintPlace } from "./paint";
 import type { Block } from "./schema";
 
 describe("contrast", () => {
@@ -71,6 +72,16 @@ describe("paintBlock", () => {
   it("with a background of its own takes only what does not belong to the theme's one", () => {
     const style = { bgType: "color", bg: "#000000" } as const;
     expect(paintBlock(block({ style }), theme)).toEqual(paint({ ...style, accent: theme.accent, radius: theme.radius }));
+  });
+
+  it("does not keep the page's accent where it cannot be seen", () => {
+    const signal = (page: object, style?: object) => paintOn({}, paintPlace(page))(block({ style })).vars["--color-signal"];
+    const white = { bgType: "color", bg: "#ffffff" };
+    const navy = { bgType: "color", bg: "#141c33" };
+    expect(signal(white, navy)).toBe("#18f07f");
+    expect(signal({ ...navy, accent: "#ffee00" }, white)).toBe("#0a0a0b");
+    expect(signal({ ...navy, accent: "#ffee00" }, { bgType: "color", bg: "#101010" }), "readable, so inherited").toBeUndefined();
+    expect(signal(white), "no background of its own").toBeUndefined();
   });
 
   it("leaves a coloured card its colour unless it has a background of its own", () => {

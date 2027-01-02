@@ -56,10 +56,11 @@ function Progress({ song }: { song: NowPlaying }) {
 
 /** Nothing plays: the same shape stays, with the partner's words, so the block never leaves a hole. */
 export function SpotifyBlock({ block, ctx }: { block: BlockOf<"spotify">; ctx: BlockContext }) {
-  const song = useNowPlayingSong(usePartnerDiscordId(ctx.slug));
   // Somebody who turned Spotify off does not see it here either. Only for them its place stays empty.
-  const off = useSettings((s) => s.nowPlayingStyle === "off");
-  if (off && ctx.interactive) return null;
+  const off = useSettings((s) => s.nowPlayingStyle === "off") && ctx.interactive;
+  const discordId = usePartnerDiscordId(ctx.slug);
+  const song = useNowPlayingSong(off ? null : discordId);
+  if (off) return null;
   const idle = block.idle || t("Nothing is playing right now");
   const logo = <SocialIcon platform="spotify" className="size-4 shrink-0 text-[color-mix(in_srgb,#1ed760_65%,var(--color-paper))]" />;
   const words = (className?: string) =>

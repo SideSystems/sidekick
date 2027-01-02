@@ -16,6 +16,6 @@ export async function supabaseFetch(path, init = {}) {
       ...init.headers,
     },
   });
-  if (!response.ok) throw new HttpError(response.status === 409 ? 409 : 502);
+  if (!response.ok) throw Object.assign(new HttpError(response.status === 409 ? 409 : 502), { databaseStatus: response.status });
   return response;
 }

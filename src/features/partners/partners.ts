@@ -94,7 +94,7 @@ export function setPartnerBadgeHiddenLocal(kickUserId: number, badgeHidden: bool
 }
 
 /** Shows a partner's new switches at once to the person who published them; the list from the server brings them later. */
-export function setPartnerSwitchesLocal(kickUserId: number, switches: PartnerSwitches): void {
+export function setPartnerSwitchesLocal(kickUserId: number, switches: Partial<PartnerSwitches>): void {
   const { partners } = usePartnerStore.getState();
   if (partners.some((p) => p.kickUserId === kickUserId))
     setPartners(partners.map((p) => (p.kickUserId === kickUserId ? { ...p, ...switches } : p)));
@@ -197,8 +197,10 @@ export function useEditableChannels(): EditableChannel[] | undefined {
 /** The signed-in user's own partner status, whether they are an admin and how many applications wait. */
 export function usePartnerMe() {
   const signedIn = useSession((s) => s.phase === "signed_in");
+  const userId = useSession((s) => s.user?.id);
   return useQuery({
-    queryKey: ["partner-me"],
+    // Another account must not get the channels of the one before.
+    queryKey: ["partner-me", userId],
     queryFn: async () => {
       const me = await call<PartnerMe>("partners_me");
       usePartnerStore.setState({ me });

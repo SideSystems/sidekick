@@ -113,10 +113,10 @@ function Header({ channel, live, spotify }: { channel: EditableChannel; live: bo
         {live && <p className="mt-1 truncate text-[0.8125rem] text-mist">{t("The title of your stream")}</p>}
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
           {live && <span className="rounded-full bg-signal-soft px-2 py-0.5 text-2xs font-medium text-signal">{t("Just Chatting")}</span>}
-          {spotify && <NowPlaying slug={channel.slug} variant="pill" />}
+          {spotify && <NowPlaying slug={channel.slug} variant="pill" evenHidden />}
         </span>
       </div>
-      {spotify && <NowPlaying slug={channel.slug} variant="vinyl" />}
+      {spotify && <NowPlaying slug={channel.slug} variant="vinyl" evenHidden />}
       {live && (
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.9375rem] font-bold text-paper tabular">
           <User aria-hidden className="size-[18px] text-signal" />

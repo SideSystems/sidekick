@@ -1,5 +1,5 @@
 /** The small parts of the dashboard's forms. */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -50,9 +50,10 @@ export function Modal({
   const card = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // While it is drawn for the first time: a field with autoFocus takes the focus before any effect runs.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    if (!card.current?.contains(before)) card.current?.focus();
+    if (!card.current?.contains(document.activeElement)) card.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
@@ -60,7 +61,8 @@ export function Modal({
       } else if (event.key === "Tab" && card.current) {
         const stops = [...card.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, [tabindex='0']")];
         const edge = event.shiftKey ? stops[0] : stops.at(-1);
-        if (document.activeElement !== edge && card.current.contains(document.activeElement)) return;
+        const now = document.activeElement;
+        if (now !== edge && now !== card.current && card.current.contains(now)) return;
         event.preventDefault();
         (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
       }
@@ -70,7 +72,7 @@ export function Modal({
       window.removeEventListener("keydown", onKey, true);
       before?.focus?.();
     };
-  }, []);
+  }, [before]);
   return createPortal(
     <div
       data-escape-layer

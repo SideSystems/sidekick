@@ -35,7 +35,8 @@ export function EditorsDialog({
 }: {
   owner: EditableChannel;
   editors: EditableChannel[];
-  onChange(editors: EditableChannel[]): void;
+  /** Gets what to do with the list as it is by then: an answer can come after the dialog was closed and opened again. */
+  onChange(change: (editors: EditableChannel[]) => EditableChannel[]): void;
   onClose(): void;
 }) {
   const [name, setName] = useState("");
@@ -43,14 +44,14 @@ export function EditorsDialog({
   const add = useMutation({
     mutationFn: (kickUserId: number) => call<EditableChannel>("partners_editor_add", { kickUserId }),
     onSuccess: (added) => {
-      onChange([...editors.filter((e) => e.kickUserId !== added.kickUserId), added]);
+      onChange((now) => [...now.filter((e) => e.kickUserId !== added.kickUserId), added]);
       find.reset();
       setName("");
     },
   });
   const remove = useMutation({
     mutationFn: (kickUserId: number) => call("partners_editor_remove", { partnerId: owner.kickUserId, kickUserId }),
-    onSuccess: (_, kickUserId) => onChange(editors.filter((e) => e.kickUserId !== kickUserId)),
+    onSuccess: (_, kickUserId) => onChange((now) => now.filter((e) => e.kickUserId !== kickUserId)),
   });
   const slug = name
     .trim()

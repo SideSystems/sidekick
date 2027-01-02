@@ -22,7 +22,19 @@ const head = (side) => {
 };
 const SIGN = Buffer.from("\x89PNG\r\n\x1a\n", "latin1");
 const png = (side = 128, ...more) => Buffer.concat([SIGN, head(side), ...more, chunk("IDAT", Buffer.alloc(20)), chunk("IEND")]);
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40), Buffer.from([0xff, 0xd9])]);
+/** One segment: its marker, its length and its data. */
+const segment = (marker, ...data) => Buffer.from([0xff, marker, 0, data.length + 2, ...data]);
+const size = (side) => [8, side >> 8, side & 255, side >> 8, side & 255, 3];
+// The comment holds a size that is not the picture's.
+const jpg = (side = 1920, marker = 0xc0) =>
+  Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segment(0xfe, 0xff, 0xc0, 0, 8, ...size(9999)),
+    segment(marker, ...size(side)),
+    segment(0xda),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+const JPG = jpg();
 
 const GETS = ["layout", "dashboard", "media-file", "media-pending"];
 async function as(id, route, data = {}) {
@@ -61,6 +73,9 @@ test("a wrong file is refused", async () => {
     ["icon", JPG],
     ["picture", png()],
     ["icon", png(20000)],
+    ["picture", jpg(1921)],
+    ["picture", jpg(8192, 0xc2)],
+    ["picture", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff, 0xd9])],
     ["icon", Buffer.from("<svg onload=alert(1)>")],
   ];
   for (const [kind, bytes] of wrong) assert.deepEqual((await upload(42, kind, bytes)).body, { error: "bad_file" });
@@ -106,6 +121,14 @@ test("only an admin decides and sees what waits", async () => {
   const [row] = (await as(1, "media-pending")).body;
   assert.deepEqual([row.id, row.kind, row.status, row.name], [id, "icon", "pending", "Rivercat"]);
   assert.equal((await as(1, "media-decide", { id, status: "removed" })).status, 400);
+});
+
+test("an admin sees all the pictures, however few the database gives at once", async () => {
+  for (const kind of ["icon", "picture"]) for (let i = 0; i < 4; i++) await upload(42, kind);
+  db.most = 3;
+  const { body } = await as(1, "media-pending");
+  assert.deepEqual(new Set(body.map((m) => m.id)), new Set(db.media.map((m) => m.id)));
+  assert.equal(body.length, 8);
 });
 
 test("a waiting picture does not reach viewers", async () => {

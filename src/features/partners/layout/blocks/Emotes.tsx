@@ -15,10 +15,10 @@ export function EmotesBlock({ block, ctx }: { block: BlockOf<"emotes">; ctx: Blo
   // Not useChannel: it puts the channel among the watched ones, and the dashboard draws this block too.
   const userId = useQuery(channelQuery(ctx.slug)).data?.userId ?? null;
   const kick = useKickEmotes(ctx.slug, block.source !== "7tv");
-  const seven = useSevenTvSets(block.source === "kick" ? null : userId).channel;
+  const { enabled, channel: seven } = useSevenTvSets(block.source === "kick" ? null : userId);
   const emotes = [
     ...(block.source === "7tv" ? [] : (kick.data?.find((set) => set.id === KICK_CHANNEL_SET_ID)?.emotes ?? [])),
-    ...(block.source === "kick" ? [] : (seven.data?.emotes ?? [])),
+    ...(block.source === "kick" || !enabled ? [] : (seven.data?.emotes ?? [])),
   ];
   const large = block.look === "large";
   return (

@@ -68,8 +68,16 @@ export interface Paint {
   problem: "text" | "accent" | null;
 }
 
-/** `behind` is what shows through: the `under` of the part below this one. `sheet` is what the default background looks like there. */
-export function paint(style: Style | undefined, behind: readonly string[] = GROUND, sheet: readonly string[] = SHEET): Paint {
+/**
+ * `behind` is what shows through: the `under` of the part below this one. `sheet` is what the default background looks like there, and
+ * `inherited` the accent there when it is not the theme's.
+ */
+export function paint(
+  style: Style | undefined,
+  behind: readonly string[] = GROUND,
+  sheet: readonly string[] = SHEET,
+  inherited: string = GREEN,
+): Paint {
   const { bgType, bg, bg2, picture, dark = 0, button, accent, text, radius } = style ?? {};
   // shortcut: the text is chosen by the picture's average colour, so a picture with both bright and dark places needs darkening.
   const isPicture = bgType === "picture" && bg !== undefined;
@@ -104,7 +112,8 @@ export function paint(style: Style | undefined, behind: readonly string[] = GROU
     vars["--color-raised"] = mix(ink, 10, ground);
     vars["--color-hover"] = mix(ink, 17, ground);
   }
-  const signal = accent ?? (ink && worst(GREEN, under) < 2.5 ? inkOn(under) : undefined);
+  const seen = (color: string) => worst(color, under) >= 2.5;
+  const signal = accent ?? (ink && !seen(inherited) ? (seen(GREEN) ? GREEN : inkOn(under)) : undefined);
   if (signal) {
     const on = inkOn([signal]);
     vars["--color-signal"] = signal;
@@ -161,10 +170,16 @@ export const isCard = ({ type, look }: Block) =>
   (type === "discord" && look !== "row") || (type === "link" && look === "button") || (type === "code" && look === "voucher");
 
 /** A block takes the look of all of them, except for what it has of its own. */
-export function paintBlock(block: Block, theme: Style | undefined, behind?: readonly string[], sheet?: readonly string[]): Paint {
+export function paintBlock(
+  block: Block,
+  theme: Style | undefined,
+  behind?: readonly string[],
+  sheet?: readonly string[],
+  inherited?: string,
+): Paint {
   const own = block.style;
   // The theme's text and see-through belong to the theme's background, so they go with it.
   const { bgType, bg, bg2, picture, dark, opacity, text, ...rest } = theme ?? {};
   const keepsColor = own?.bgType !== undefined || isCard(block);
-  return paint({ ...(keepsColor ? rest : theme), ...own }, behind, sheet);
+  return paint({ ...(keepsColor ? rest : theme), ...own }, behind, sheet, inherited);
 }

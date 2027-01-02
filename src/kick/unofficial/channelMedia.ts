@@ -29,7 +29,7 @@ export interface ChannelVideo {
   category: string | null;
   /** The recording's HLS; null when Kick's list leaves it out and `recordingId` must be looked up (getRecordingSource). */
   sourceUrl: string | null;
-  /** The recording's id on web.kick.com (UUID), what /api/v1/stream/{id}/playback takes. */
+  /** The recording's id on web.kick.com (UUID), what /api/v1/stream/{id}/playback and kick.com/{slug}/videos/{id} take. */
   recordingId: string | null;
   /** The streamer made it for subscribers only (kick.com's lock); playing it needs a sub. */
   subOnly: boolean;
@@ -227,7 +227,7 @@ const VideoSchema = z.object({
   duration: z.number().nullish(),
   views: z.number().nullish(),
   thumbnail: z.object({ src: z.string().nullish() }).nullish(),
-  video: z.object({ views: z.number().nullish(), status: z.string().nullish() }).nullish(),
+  video: z.object({ uuid: z.guid().nullish().catch(null), views: z.number().nullish(), status: z.string().nullish() }).nullish(),
   categories: z.array(z.object({ name: z.string() })).nullish(),
 });
 
@@ -258,7 +258,7 @@ export function parseVideos(raw: unknown, recordings: Map<number, Recording> = n
         views: Math.max(v.views ?? 0, v.video?.views ?? 0),
         category: v.categories?.[0]?.name ?? null,
         sourceUrl,
-        recordingId: recording?.id ?? null,
+        recordingId: v.video?.uuid ?? recording?.id ?? null,
         // kick.com's own check reads both spellings.
         subOnly: v.video?.status === "sub_only" || v.video?.status === "subscriber_only",
       },

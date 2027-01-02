@@ -14,7 +14,8 @@ import { closeTab, moveTab, newTab, switchTab, useTabs, type Tab } from "@/featu
 import { keyOf } from "@/lib/channelKey";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
-import { crumbsFor, pageUrlFor } from "./crumbs";
+import { usePageUrl } from "@/features/channel/channelMediaQueries";
+import { crumbsFor } from "./crumbs";
 import { useHotkeyHint } from "./hotkeys";
 
 const PAGE_ICONS: Record<string, typeof House> = {
@@ -85,7 +86,7 @@ function TabItem({ tab }: { tab: Tab }) {
   // Its live stream runs, in front or behind; a muted one shows that it is.
   const playing = usePanelSound((s) => channel !== null && s.playing.includes(channel.key));
   const toggleSound = () => channel && setChannelSound(channel.key, { muted: !muted });
-  const url = pageUrlFor(tab.path.split("?")[0]!);
+  const url = usePageUrl(tab.path.split("?")[0]!);
   const crumbs = crumbsFor(tab.path.split("?")[0]!);
   const title = channel?.name ?? crumbs[crumbs.length - 1] ?? "";
   const PageIcon = PAGE_ICONS[tab.path.split("/")[1] ?? ""] ?? PanelTop;

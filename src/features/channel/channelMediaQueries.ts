@@ -12,6 +12,7 @@ import {
   type ChannelVideo,
   type ClipSort,
 } from "@/kick/unofficial/channelMedia";
+import { pageUrlFor } from "@/app/crumbs";
 import { toKickError } from "@/kick/errors";
 import { isKickKey, parseChannelKey } from "@/lib/channelKey";
 import { useKickSession } from "@/features/auth/kickSession";
@@ -46,6 +47,13 @@ export function useChannelVideos(slug: string, enabled = true) {
     staleTime: MEDIA_STALE_MS,
     enabled,
   });
+}
+
+/** `pageUrlFor` of an app path, with a Kick video's recording id from the channel's list; null until the list is there. */
+export function usePageUrl(location: string): string | null {
+  const [, first, slug = "", third, id] = location.split("/");
+  const videos = useChannelVideos(slug, first === "c" && slug !== "" && third === "videos" && !!id);
+  return pageUrlFor(location, videos.data?.find((v) => String(v.id) === id)?.recordingId);
 }
 
 /** Asks again whatever is cached (a query's `refetch`), and is done when the page has the answer, not only the cache. */

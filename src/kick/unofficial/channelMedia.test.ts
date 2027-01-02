@@ -122,6 +122,8 @@ describe("parseVideos", () => {
     expect(parseVideos(withUuid("01a22738"))).toMatchObject([{ id: 130101, recordingId: null }]);
     const uuid = "01a22738-16c8-7ef3-9d94-0f98123d7af6";
     expect(parseVideos(withUuid(uuid))).toMatchObject([{ recordingId: uuid }]);
+    const cutOff = new Map([[parseKickDate(vod.start_time)!, { id: "01a22738", thumbnailUrl: null }]]);
+    expect(parseVideos(withUuid(uuid), cutOff)).toMatchObject([{ recordingId: uuid }]);
     expect(parseLiveRecording(withUuid(5, true))).not.toBeNull();
   });
 

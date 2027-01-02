@@ -258,7 +258,7 @@ export function parseVideos(raw: unknown, recordings: Map<number, Recording> = n
         views: Math.max(v.views ?? 0, v.video?.views ?? 0),
         category: v.categories?.[0]?.name ?? null,
         sourceUrl,
-        recordingId: recording?.id ?? v.video?.uuid ?? null,
+        recordingId: v.video?.uuid ?? recording?.id ?? null,
         // kick.com's own check reads both spellings.
         subOnly: v.video?.status === "sub_only" || v.video?.status === "subscriber_only",
       },

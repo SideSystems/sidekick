@@ -11,6 +11,11 @@ const text = z.string();
 const maybe = z.string().optional();
 const url = z.string().refine((value) => safeHost(value) !== null);
 
+/** `YYYY-MM-DD`, a day that exists. */
+const day = z.iso.date();
+/** `HH:MM` */
+const time = z.iso.time({ precision: -1 });
+
 const base = {
   id: z.string().min(1),
   look: z.string(),
@@ -30,10 +35,10 @@ const SHAPES = {
     ...base,
     type: z.literal("schedule"),
     tz: text.refine(isTimeZone),
-    pause: maybe,
+    pause: day.optional(),
     liveText: maybe,
     freeText: maybe,
-    rows: z.array(z.object({ day: z.int().min(0).max(6), start: text, end: maybe, title: maybe })),
+    rows: z.array(z.object({ day: z.int().min(0).max(6), start: time, end: time.optional(), title: maybe })),
   }),
   countdown: z.object({
     ...base,
@@ -59,7 +64,7 @@ const SHAPES = {
     value: maybe,
     code: text,
     url: url.optional(),
-    until: z.object({ day: text, tz: text.refine(isTimeZone) }).optional(),
+    until: z.object({ day, tz: text.refine(isTimeZone) }).optional(),
     ad: z.boolean(),
   }),
   faq: z.object({ ...base, type: z.literal("faq"), rows: z.array(z.object({ q: text, a: text })) }),

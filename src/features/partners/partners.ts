@@ -117,6 +117,27 @@ export function usePartnerDiscordId(slug: string): string | null {
   return usePartnerStore((s) => validDiscordId(s.bySlug.get(slug.toLowerCase())));
 }
 
+/** What the partner turned off outside their own blocks; nothing for a channel that is no partner's. */
+export interface PartnerSwitches {
+  spotifyHidden: boolean;
+  blerpHidden: boolean;
+  blerpName: string | null;
+}
+
+const switchesOf = (partner: Partner | undefined): PartnerSwitches => ({
+  spotifyHidden: partner?.spotifyHidden ?? false,
+  blerpHidden: partner?.blerpHidden ?? false,
+  blerpName: partner?.blerpName ?? null,
+});
+
+export function partnerSwitches(slug: string): PartnerSwitches {
+  return switchesOf(usePartnerStore.getState().bySlug.get(slug.toLowerCase()));
+}
+
+export function usePartnerSwitches(slug: string): PartnerSwitches {
+  return switchesOf(usePartnerStore((s) => s.bySlug.get(slug.toLowerCase())));
+}
+
 let followingPartners = false;
 
 /** Loads the list from disk, keeps it synced across windows and refreshes from the server. */

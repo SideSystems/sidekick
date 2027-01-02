@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { openExternal } from "@/lib/open";
 import { SocialIcon } from "@/components/SocialIcon";
 import { TitleMarquee } from "@/components/TitleMarquee";
-import { usePartnerDiscordId } from "@/features/partners/partners";
+import { usePartnerDiscordId, usePartnerSwitches } from "@/features/partners/partners";
 import type { NowPlaying as NowPlayingSong } from "@/kick/thirdParty/lanyard";
 import { useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
@@ -70,7 +70,8 @@ export function NowPlaying({
   const style = useSettings((s) => s.nowPlayingStyle);
   const demo = useDemo((s) => s.song);
   const partnerDiscordId = usePartnerDiscordId(slug);
-  const discordId = !demo && (style === variant || (always && style !== "off")) ? partnerDiscordId : null;
+  const { spotifyHidden } = usePartnerSwitches(slug);
+  const discordId = !demo && !spotifyHidden && (style === variant || (always && style !== "off")) ? partnerDiscordId : null;
   const playing = useNowPlayingSong(discordId);
   const song = demo ?? playing;
   const now = useNow(song !== null);

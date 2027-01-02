@@ -30,6 +30,7 @@ import { useSettled } from "@/hooks/useSettled";
 import { useWebChannel } from "./useWebChannel";
 import { useChannel } from "./useChannel";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, usePlayerDropToMulti } from "@/features/multistream/channelDrag";
+import { ChannelLayout } from "@/features/partners/layout/ChannelLayout";
 import { t } from "@/i18n";
 
 /** Like the player's controls (NativePlayer CONTROLS_IDLE_MS). */
@@ -165,6 +166,7 @@ export function ChannelPage({ slug }: { slug: string }) {
             </div>
             {!theater && (
               <div className="mx-auto w-(--video-w) pt-6 pb-24 [[data-bp]_&]:pt-10">
+                <ChannelLayout slug={slug} live={!offline} />
                 {channel.data !== undefined || channel.error ? (
                   <ChannelMedia slug={slug} name={identity?.name ?? slug} offline={offline} />
                 ) : null}

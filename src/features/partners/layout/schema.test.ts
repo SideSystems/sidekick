@@ -91,3 +91,14 @@ describe("links", () => {
     for (const block of bad) expect(blockProblem(block), JSON.stringify(block)).toEqual(expect.any(String));
   });
 });
+
+it("leaves out a block whose day or time does not exist, which no clock could show", () => {
+  const spot = { look: "", x: 0, y: 0, w: 4, h: 2 };
+  const schedule = { ...spot, id: "s", type: "schedule", tz: "Europe/Prague", rows: [] };
+  const code = { ...spot, id: "c", type: "code", code: "A", ad: false };
+  const ids = (...blocks: unknown[]) => parseLayout({ v: 1, blocks })!.blocks.map((b) => b.id);
+  expect(ids({ ...schedule, rows: [{ day: 0, start: "18:00", end: "02:00" }], pause: "2027-02-28" })).toEqual(["s"]);
+  expect(ids({ ...schedule, rows: [{ day: 0, start: "25:00" }] })).toEqual([]);
+  expect(ids({ ...schedule, pause: "soon" })).toEqual([]);
+  expect(ids({ ...code, until: { day: "2027-02-30", tz: "Europe/Prague" } })).toEqual([]);
+});

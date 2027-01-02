@@ -471,6 +471,8 @@ export const texts: Readonly<Record<string, string>> = {
     "Živí partneři jsou první, nad doporučenými, u všech uživatelů SideKicku.",
   "Your music under your stream": "Tvoje hudba pod streamem",
   "Viewers see the song you play on Spotify, with a spinning record.": "Diváci vidí skladbu, kterou hraješ na Spotify, na točící se desce.",
+  "Arrange your channel page yourself: a schedule, links, a countdown and other blocks under the stream, your colours and your background.":
+    "Uprav si stránku kanálu podle sebe: rozvrh, odkazy, odpočet a další bloky pod streamem, vlastní barvy i pozadí.",
   "Your activity is visible": "Tvoje aktivita je vidět",
   "Waiting…": "Čekám…",
   "Custom status": "Vlastní status",

@@ -140,7 +140,7 @@ export const BLOCKS: Record<BlockType, BlockSpec> = {
   },
   discord: {
     label: "Discord",
-    looks: [look("row", "Row", 4, 1, 3, 1), look("button", "Coloured button", 4, 1, 2, 1), look("card", "Big card", 4, 3, 3, 2)],
+    looks: [look("row", "Row", 4, 1, 3, 1), look("button", "Coloured button", 4, 1, 3, 1), look("card", "Big card", 4, 3, 3, 2)],
     repeat: false,
     create: () => ({ type: "discord", look: "row", w: 4, h: 1, label: t("Join my Discord"), url: "" }),
   },
@@ -186,7 +186,7 @@ export const BLOCKS: Record<BlockType, BlockSpec> = {
   },
   link: {
     label: "One link",
-    looks: [look("row", "Row", 4, 1, 3, 1), look("button", "Coloured button", 4, 1, 2, 1), look("card", "Big card", 4, 2, 3, 2)],
+    looks: [look("row", "Row", 4, 1, 3, 1), look("button", "Coloured button", 4, 1, 3, 1), look("card", "Big card", 4, 2, 3, 2)],
     repeat: true,
     create: () => ({ type: "link", look: "row", w: 4, h: 1, label: t("My shop"), url: "" }),
   },

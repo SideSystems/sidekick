@@ -1,3 +1,6 @@
+import { formatAgo } from "@/lib/format";
+import { getLanguage } from "@/i18n";
+
 /** A partner's weekly schedule is saved in their own time zone; viewers see it in theirs. Weekdays count from Monday, 0. */
 export interface ScheduleRow {
   day: number;
@@ -62,6 +65,12 @@ export function weekdayIn(at: number, tz: string): number {
 /** Whole days between now and `at` in the viewer's zone: 0 today, 1 tomorrow. */
 export function daysAway(at: number, now: number, tz: string): number {
   return dayNumber(at, tz) - dayNumber(now, tz);
+}
+
+/** "in 5 hours", "tomorrow", "in 3 days": by the viewer's calendar, so that tomorrow evening is never two days away. */
+export function startsIn(at: number, now: number, tz: string): string {
+  const days = daysAway(at, now, tz);
+  return days === 0 ? formatAgo(at, now) : new Intl.RelativeTimeFormat(getLanguage(), { numeric: "auto" }).format(days, "day");
 }
 
 function minutes(time: string | undefined): number | null {

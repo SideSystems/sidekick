@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comingSlots, dayOver, daysAway, isPaused, weekdayIn } from "./schedule";
+import { comingSlots, dayOver, daysAway, isPaused, startsIn, weekdayIn } from "./schedule";
 
 const PRAGUE = "Europe/Prague";
 const at = (iso: string) => Date.parse(iso);
@@ -68,4 +68,11 @@ it("a break holds until its day begins in the partner's zone", () => {
 it("a day is over at its midnight in the partner's zone", () => {
   expect(dayOver("2027-02-01", PRAGUE, at("2027-02-01T22:59:59Z"))).toBe(false);
   expect(dayOver("2027-02-01", PRAGUE, at("2027-02-01T23:00:00Z"))).toBe(true);
+});
+
+it("says tomorrow for a stream tomorrow evening, though it is more than a day away", () => {
+  const now = at("2027-01-02T10:00:00Z");
+  expect(startsIn(at("2027-01-03T22:00:00Z"), now, PRAGUE)).toBe("tomorrow");
+  expect(startsIn(at("2027-01-04T17:00:00Z"), now, PRAGUE)).toBe("in 2 days");
+  expect(startsIn(at("2027-01-02T17:00:00Z"), now, PRAGUE)).toBe("in 7 hours");
 });

@@ -142,8 +142,8 @@ const link = (url) => ({ label, url, icon: optional(icon), cta: optional(str(24)
 /** Per type: its looks with the smallest width and height, whether it may repeat, and its own fields. */
 const TYPES = {
   text: { looks: { plain: [2, 1], highlight: [2, 1], banner: [4, 1] }, repeat: true, fields: { text: prose } },
-  link: { looks: { row: [3, 1], button: [2, 1], card: [3, 2] }, repeat: true, fields: link(https) },
-  discord: { looks: { row: [3, 1], button: [2, 1], card: [3, 2] }, fields: link(invite) },
+  link: { looks: { row: [3, 1], button: [3, 1], card: [3, 2] }, repeat: true, fields: link(https) },
+  discord: { looks: { row: [3, 1], button: [3, 1], card: [3, 2] }, fields: link(invite) },
   links: {
     looks: { list: [3, 2], brand: [3, 2], cards: [4, 2], buttons: [3, 1], icons: [2, 1] },
     fields: {

@@ -24,10 +24,10 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
 
   if (block.look === "line")
     return (
-      <Sheet className="flex-row items-center justify-between gap-3">
+      <Sheet className="flex-row flex-wrap items-center justify-between gap-x-3">
         {block.titleIcon && <BlockIcon name={block.titleIcon} className="text-signal" />}
-        <h3 className="min-w-0 flex-1 text-sm font-semibold">{block.title}</h3>
-        <span role="timer" className="flex shrink-0 gap-1.5">
+        <h3 className="min-w-24 flex-1 text-sm font-semibold">{block.title}</h3>
+        <span role="timer" className="flex flex-wrap gap-1.5">
           {parts.map(([value, , unit]) => (
             <span
               key={unit}
@@ -44,7 +44,7 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
   return (
     <Sheet>
       <Title block={block} />
-      <div role="timer" className={flip ? "flex gap-2" : "flex items-start gap-[7px]"}>
+      <div role="timer" className={flip ? "flex gap-2" : "flex items-start gap-[7px] @max-[270px]:gap-1"}>
         {parts.map(([value, name], i) => (
           <Fragment key={name}>
             {!flip && i > 0 && (
@@ -54,12 +54,12 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
             )}
             <span className={flip ? "min-w-0 flex-1 text-center text-2xs text-fog" : "group/part text-center text-2xs text-fog"}>
               {flip ? (
-                <b className="relative mb-1 block overflow-hidden whitespace-nowrap rounded-xl bg-[linear-gradient(var(--color-hover)_50%,var(--color-raised)_50%)] text-[2rem] leading-[54px] tracking-[-0.03em] text-paper tabular">
+                <b className="relative mb-1 block overflow-hidden whitespace-nowrap rounded-xl bg-[linear-gradient(var(--color-hover)_50%,var(--color-raised)_50%)] text-[2rem] leading-[54px] @max-[270px]:text-xl tracking-[-0.03em] text-paper tabular">
                   {two(value)}
                   <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-black/45" />
                 </b>
               ) : (
-                <b className="block whitespace-nowrap text-[2.0625rem] leading-none tracking-[-0.05em] text-paper tabular group-last/part:text-signal">
+                <b className="block whitespace-nowrap text-[2.0625rem] @max-[270px]:text-2xl leading-none tracking-[-0.05em] text-paper tabular group-last/part:text-signal">
                   {two(value)}
                 </b>
               )}

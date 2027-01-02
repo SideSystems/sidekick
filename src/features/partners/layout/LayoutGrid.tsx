@@ -9,13 +9,14 @@ const NARROW_PX = 720;
 
 export function gridStyle(narrow: boolean): CSSProperties {
   return narrow
-    ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }
+    ? // Two columns, or one where two would be too narrow to read, as on a phone.
+      { gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, max(210px, 34%)), 1fr))" }
     : { gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridAutoRows: "minmax(56px, auto)" };
 }
 
 export function spotStyle(spot: Spot, narrow: boolean): CSSProperties {
   return narrow
-    ? { gridColumn: spot.w > 6 ? "span 2" : "span 1", minHeight: 56 }
+    ? { gridColumn: spot.w > 6 ? "1 / -1" : "auto", minHeight: 56 }
     : { gridColumn: `${spot.x + 1} / span ${spot.w}`, gridRow: `${spot.y + 1} / span ${spot.h}` };
 }
 

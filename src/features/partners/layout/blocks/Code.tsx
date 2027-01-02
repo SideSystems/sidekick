@@ -128,7 +128,7 @@ export function CodeBlock({ block, ctx }: { block: BlockOf<"code">; ctx: BlockCo
         <Out
           url={host && block.url}
           ctx={ctx}
-          className={cn("min-w-0 text-left", host && ctx.interactive && "underline-offset-2 hover:underline")}
+          className={cn("min-w-0 truncate text-left", host && ctx.interactive && "underline-offset-2 hover:underline")}
         >
           {host ?? t("The address is missing or wrong")}
         </Out>

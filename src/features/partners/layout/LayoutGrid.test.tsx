@@ -73,8 +73,8 @@ it("a finished countdown keeps its place", () => {
 it("narrow goes in reading order", () => {
   const html = draw(layout, { narrow: true });
   expect(ids(html)).toEqual(readingOrder(layout.blocks).map((b) => b.id));
-  expect(html).not.toMatch(/grid-column:\d/);
-  expect(draw(layout)).toMatch(/grid-column:\d/);
+  expect(html).not.toMatch(/grid-column:\d+ \/ span/);
+  expect(draw(layout)).toMatch(/grid-column:\d+ \/ span/);
 });
 
 it("an ended code cannot be copied", () => {

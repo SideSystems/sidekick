@@ -21,7 +21,7 @@ export function Sheet({ top = false, className, children }: { top?: boolean; cla
   return (
     <div
       className={cn(
-        "group/block relative flex h-full min-w-0 flex-col gap-2 overflow-hidden rounded-2xl bg-graphite px-3.5 py-2.5 text-left text-[0.8125rem] text-paper [overflow-wrap:anywhere]",
+        "group/block @container relative flex h-full min-w-0 flex-col gap-2 overflow-hidden rounded-2xl bg-graphite px-3.5 py-2.5 text-left text-[0.8125rem] text-paper [overflow-wrap:anywhere]",
         top ? "justify-start py-3" : "justify-center",
         className,
       )}

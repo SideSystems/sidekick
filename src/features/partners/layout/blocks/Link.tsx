@@ -15,7 +15,7 @@ export function LinkBlock({ block, ctx }: { block: BlockOf<"link"> | BlockOf<"di
   const url = host && block.url;
   const words = (big: boolean) => (
     <span className="min-w-0 flex-1">
-      <span className={cn("block font-semibold", big ? "text-[0.9375rem]" : "truncate")}>{block.label}</span>
+      <span className={cn("block font-semibold", big ? "line-clamp-3 text-[0.9375rem]" : "truncate")}>{block.label}</span>
       <span className={cn("block truncate text-xs", big ? "opacity-80" : "text-fog")}>{where}</span>
     </span>
   );
@@ -61,7 +61,12 @@ export function LinkBlock({ block, ctx }: { block: BlockOf<"link"> | BlockOf<"di
           </span>
         )}
         {words(solid)}
-        <Arrow className={cn(solid && "bg-black/15 text-current group-hover/block:bg-black/25 group-hover/block:text-current")} />
+        <Arrow
+          className={cn(
+            "@max-[200px]:hidden",
+            solid && "bg-black/15 text-current group-hover/block:bg-black/25 group-hover/block:text-current",
+          )}
+        />
       </Out>
     </Sheet>
   );

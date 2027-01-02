@@ -34,7 +34,7 @@ export function BlerpBlock({ block, ctx }: { block: BlockOf<"blerp">; ctx: Block
     <>
       <img src={blerpLogo} alt="Blerp" draggable={false} className={cn("w-auto shrink-0", card ? "h-[34px]" : "h-6")} />
       <span className={cn("min-w-0", card ? "font-medium" : "flex-1 text-xs leading-tight text-mist")}>{text}</span>
-      <Wave bars={card ? 44 : 5} className={card ? "mt-auto h-8 w-full justify-between opacity-55" : "h-[22px]"} />
+      <Wave bars={card ? 44 : 5} className={card ? "mt-auto h-8 w-full justify-between opacity-55" : "h-[22px] @max-[220px]:hidden"} />
     </>
   );
   return (

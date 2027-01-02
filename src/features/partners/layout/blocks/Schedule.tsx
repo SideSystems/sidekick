@@ -1,9 +1,9 @@
 import { CalendarDays } from "lucide-react";
 import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
-import { formatAgo, formatClock } from "@/lib/format";
+import { formatClock } from "@/lib/format";
 import { getLanguage, t } from "@/i18n";
-import { comingSlots, daysAway, isPaused, weekdayIn } from "../schedule";
+import { comingSlots, daysAway, isPaused, startsIn, weekdayIn } from "../schedule";
 import { homeZone, type BlockOf } from "../schema";
 import { Nothing, Sheet, Title } from "./parts";
 
@@ -31,8 +31,6 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
   const status = back || (live ? liveText : "");
 
   if (block.look === "next") {
-    const days = next && daysAway(next.start, now, zone);
-    const day = days === 0 ? t("Today") : days === 1 ? t("Tomorrow") : "";
     return (
       <Sheet className="flex-row items-center justify-start gap-4">
         <span className="flex size-21 shrink-0 flex-col items-center justify-center rounded-[20px] bg-signal font-semibold text-signal-ink tabular">
@@ -52,9 +50,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
           <p className="text-[1.375rem] leading-tight font-bold tracking-[-0.03em]">
             {back || (next ? next.title || t("Stream") : t("Nothing planned yet"))}
           </p>
-          {next && !paused && (
-            <p className="text-xs text-fog">{[day, formatAgo(next.start, now), t("your time")].filter(Boolean).join(" · ")}</p>
-          )}
+          {next && !paused && <p className="text-xs text-fog">{`${startsIn(next.start, now, zone)} · ${t("your time")}`}</p>}
         </div>
       </Sheet>
     );
@@ -132,7 +128,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
                 {weekdayName(weekdayIn(slot.start, zone))}
               </span>
               <span className="min-w-0 flex-1 truncate font-semibold">{slot.title || t("Stream")}</span>
-              {isNext && <span className="shrink-0 text-xs font-semibold text-signal">{formatAgo(slot.start, now)}</span>}
+              {isNext && <span className="shrink-0 text-xs font-semibold text-signal">{startsIn(slot.start, now, zone)}</span>}
               <span className="shrink-0 text-mist tabular">
                 {formatClock(slot.start)}
                 {slot.end !== null && `–${formatClock(slot.end)}`}

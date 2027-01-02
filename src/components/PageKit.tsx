@@ -81,7 +81,7 @@ export function Segmented<T extends string>({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "flex h-7 items-center gap-1.5 rounded-[7px] px-3 text-[0.8125rem] font-semibold transition-colors duration-150",
+            "flex h-7 grow items-center justify-center gap-1.5 rounded-[7px] px-3 text-[0.8125rem] font-semibold transition-colors duration-150",
             value === option.value
               ? "bg-raised text-paper shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] ring-1 ring-white/[0.07]"
               : "text-fog hover:text-paper",

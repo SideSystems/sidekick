@@ -20,6 +20,11 @@ export const PartnerSchema = z.object({
   name: z.string(),
   discordId: z.string().nullable(),
   badgeHidden: z.boolean().optional(),
+  /** Spotify outside the partner's own blocks, and the Blerp button under the chat; an older server sends none of these. */
+  spotifyHidden: z.boolean().optional(),
+  blerpHidden: z.boolean().optional(),
+  /** From `blerp.com/x/<name>`; null guesses it from the channel's name. */
+  blerpName: z.string().nullable().optional(),
 });
 export type Partner = z.infer<typeof PartnerSchema>;
 const PartnersSchema = z.array(PartnerSchema);
@@ -34,7 +39,20 @@ export const PARTNER_STATUS: Record<PartnerStatus | "none", [string, string]> = 
   revoked: ["Your partnership has ended", "You can apply again any time."],
 };
 
+/** A channel the user may edit for its partner. */
+export interface EditableChannel {
+  kickUserId: number;
+  slug: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
 export interface PartnerMe {
+  /** Missing from an older server, as is `editorOf`. */
+  kickUserId?: number;
+  editorOf?: EditableChannel[];
+  /** The user's own channel; also missing from an older server. */
+  channel?: EditableChannel;
   status: PartnerStatus | null;
   discordId: string | null;
   isAdmin: boolean;
@@ -75,6 +93,13 @@ export function setPartnerBadgeHiddenLocal(kickUserId: number, badgeHidden: bool
   setPartners(partners.map((p) => (p.kickUserId === kickUserId ? { ...p, badgeHidden } : p)));
 }
 
+/** Shows a partner's new switches at once to the person who published them; the list from the server brings them later. */
+export function setPartnerSwitchesLocal(kickUserId: number, switches: Partial<PartnerSwitches>): void {
+  const { partners } = usePartnerStore.getState();
+  if (partners.some((p) => p.kickUserId === kickUserId))
+    setPartners(partners.map((p) => (p.kickUserId === kickUserId ? { ...p, ...switches } : p)));
+}
+
 export function isPartner(slug: string): boolean {
   return usePartnerStore.getState().bySlug.has(slug.toLowerCase());
 }
@@ -99,6 +124,27 @@ export function partnerDiscordId(slug: string): string | null {
 
 export function usePartnerDiscordId(slug: string): string | null {
   return usePartnerStore((s) => validDiscordId(s.bySlug.get(slug.toLowerCase())));
+}
+
+/** What the partner turned off outside their own blocks; nothing for a channel that is no partner's. */
+export interface PartnerSwitches {
+  spotifyHidden: boolean;
+  blerpHidden: boolean;
+  blerpName: string | null;
+}
+
+const switchesOf = (partner: Partner | undefined): PartnerSwitches => ({
+  spotifyHidden: partner?.spotifyHidden ?? false,
+  blerpHidden: partner?.blerpHidden ?? false,
+  blerpName: partner?.blerpName ?? null,
+});
+
+export function partnerSwitches(slug: string): PartnerSwitches {
+  return switchesOf(usePartnerStore.getState().bySlug.get(slug.toLowerCase()));
+}
+
+export function usePartnerSwitches(slug: string): PartnerSwitches {
+  return switchesOf(usePartnerStore((s) => s.bySlug.get(slug.toLowerCase())));
 }
 
 let followingPartners = false;
@@ -128,11 +174,33 @@ export function usePartnersSync(): void {
   }, [query.data]);
 }
 
+/** The same outside React. `listed` is the user in the public list, which a new partner reaches later than `me`. */
+export function editableChannels(
+  { data: me, isError }: { data: PartnerMe | undefined; isError: boolean },
+  listed: Partner | undefined,
+): EditableChannel[] | undefined {
+  // A later question that failed changes nothing about the last answer.
+  if (!me) return isError ? [] : undefined;
+  const own = me.channel ?? (listed && { kickUserId: listed.kickUserId, slug: listed.slug, name: listed.name, avatarUrl: null });
+  return [...(own && me.status === "approved" ? [own] : []), ...(me.editorOf ?? [])];
+}
+
+/** The channels the signed-in user may edit, their own first; undefined while that is not known. */
+export function useEditableChannels(): EditableChannel[] | undefined {
+  const me = usePartnerMe();
+  const signedOut = useSession((s) => s.phase === "signed_out");
+  const ownId = me.data?.kickUserId;
+  const listed = usePartnerStore((s) => (ownId === undefined ? undefined : s.byUserId.get(ownId)));
+  return signedOut ? [] : editableChannels(me, listed);
+}
+
 /** The signed-in user's own partner status, whether they are an admin and how many applications wait. */
 export function usePartnerMe() {
   const signedIn = useSession((s) => s.phase === "signed_in");
+  const userId = useSession((s) => s.user?.id);
   return useQuery({
-    queryKey: ["partner-me"],
+    // Another account must not get the channels of the one before.
+    queryKey: ["partner-me", userId],
     queryFn: async () => {
       const me = await call<PartnerMe>("partners_me");
       usePartnerStore.setState({ me });

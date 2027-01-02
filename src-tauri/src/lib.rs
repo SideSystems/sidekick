@@ -88,7 +88,7 @@ impl AppState {
             .user_agent(kick::USER_AGENT)
             .timeout(kick::REQUEST_TIMEOUT)
             .connect_timeout(kick::CONNECT_TIMEOUT)
-            .https_only(true)
+            .https_only(!partners::LOCAL_SERVER)
             .build()?;
         Ok(Self { http, auth: auth::AuthState::default(), close_action: AtomicU8::new(CLOSE_ASK), close_prompt_ready: AtomicBool::new(false) })
     }
@@ -641,6 +641,18 @@ pub fn run() {
             partners::partners_apply,
             partners::partners_pending,
             partners::partners_decide,
+            partners::partners_layout,
+            partners::partners_dashboard,
+            partners::partners_layout_save,
+            partners::partners_layout_reset,
+            partners::partners_media,
+            partners::partners_media_file,
+            partners::partners_media_remove,
+            partners::partners_media_pending,
+            partners::partners_media_decide,
+            partners::partners_editor_find,
+            partners::partners_editor_add,
+            partners::partners_editor_remove,
             partners::partners_discord_start,
             partners::partners_discord_verify,
             partners::partners_discord_remove,

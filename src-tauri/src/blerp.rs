@@ -9,14 +9,23 @@ use crate::error::{AppError, AppResult};
 
 pub const BLERP_WINDOW: &str = "blerp";
 
+/// The name in the channel's Blerp address: the one the partner gave, or the channel's. None for one that cannot be a name.
+fn blerp_name(slug: &str, name: Option<&str>) -> Option<String> {
+    let Some(name) = name else {
+        // Kick's slug has `_` turned into `-`; Blerp (like kick.com's own pages) goes by the username.
+        return Some(slug.replace('-', "_"));
+    };
+    let valid = (1..=50).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    valid.then(|| name.to_owned())
+}
+
 /// Opens the channel's Blerp page, or moves the open window to this channel and brings it up.
 #[tauri::command]
-pub async fn blerp_open(app: AppHandle, slug: String) -> AppResult<()> {
+pub async fn blerp_open(app: AppHandle, slug: String, name: Option<String>) -> AppResult<()> {
     if !crate::web_session::is_slug(&slug) {
         return Err(AppError::invalid_request("not a channel slug"));
     }
-    // Kick's slug has `_` turned into `-`; Blerp (like kick.com's own pages) goes by the username.
-    let name = slug.replace('-', "_");
+    let name = blerp_name(&slug, name.as_deref()).ok_or_else(|| AppError::invalid_request("not a Blerp name"))?;
     let failed = |e: tauri::Error| AppError::invalid_request(format!("could not open Blerp: {e}"));
     let url = Url::parse(&format!("https://blerp.com/x/{name}")).map_err(|e| AppError::invalid_request(e.to_string()))?;
     let title = format!("{name} — Blerp — SideKick");
@@ -77,7 +86,16 @@ pub fn close(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_blerp_site, Url};
+    use super::{blerp_name, is_blerp_site, Url};
+
+    #[test]
+    fn a_partners_own_name_wins_and_is_checked() {
+        assert_eq!(blerp_name("river-cat", None).as_deref(), Some("river_cat"));
+        assert_eq!(blerp_name("river-cat", Some("River_Cat-2")).as_deref(), Some("River_Cat-2"));
+        assert_eq!(blerp_name("river-cat", Some("../login")), None);
+        assert_eq!(blerp_name("river-cat", Some("")), None);
+        assert_eq!(blerp_name("river-cat", Some(&"a".repeat(51))), None);
+    }
 
     #[test]
     fn only_blerps_own_pages_may_sound() {

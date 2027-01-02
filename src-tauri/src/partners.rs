@@ -35,7 +35,33 @@ pub(crate) fn server_url(path: &str) -> AppResult<String> {
         .ok_or_else(|| AppError::invalid_request("the SideKick server is not configured in this build"))
 }
 
+/// A debug build that asks server/testing/dashboard-server.js. Only this computer, so the user's token never leaves it.
+pub(crate) const LOCAL_SERVER: bool = cfg!(debug_assertions) && option_env!("SIDEKICK_LOCAL_PARTNERS").is_some();
+
+/// The server takes no larger picture.
+const MAX_PICTURE_BYTES: u64 = 1024 * 1024;
+
+/// The name the server gave a picture: 36 characters of a UUID and the type.
+fn is_picture_id(id: &str) -> bool {
+    id.split_once('.').is_some_and(|(name, kind)| {
+        name.len() == 36
+            && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'-'))
+            && matches!(kind, "png" | "jpg")
+    })
+}
+
+fn picture_id(id: String) -> AppResult<String> {
+    if is_picture_id(&id) {
+        Ok(id)
+    } else {
+        Err(AppError::invalid_request("not a picture"))
+    }
+}
+
 fn url(route: &str) -> AppResult<String> {
+    if LOCAL_SERVER {
+        return Ok(format!("http://127.0.0.1:4599/api/partners/{route}"));
+    }
     server_url(&format!("partners/{route}"))
 }
 
@@ -167,6 +193,97 @@ pub async fn partners_decide(state: State<'_, AppState>, kick_user_id: u64, stat
     send(&state, Method::POST, "decide", Some(body)).await.map(drop)
 }
 
+/// The blocks an approved partner put on their channel, or null. Public.
+#[tauri::command]
+pub async fn partners_layout(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<Value> {
+    let endpoint = url(&format!("layout?id={kick_user_id}"))?;
+    Ok(state.http.get(endpoint).send().await?.error_for_status()?.json().await?)
+}
+
+/// What the Streamer Dashboard edits; only for the partner and the people they let in.
+#[tauri::command]
+pub async fn partners_dashboard(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<Value> {
+    send_value(&state, Method::GET, &format!("dashboard?id={kick_user_id}"), None).await
+}
+
+/// 409 `changed` when somebody published since the version the body says it started from.
+#[tauri::command]
+pub async fn partners_layout_save(state: State<'_, AppState>, body: Value) -> AppResult<Value> {
+    send_value(&state, Method::POST, "layout-save", Some(body)).await
+}
+
+/// Admin-only: takes a partner's blocks and Blerp name away.
+#[tauri::command]
+pub async fn partners_layout_reset(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<()> {
+    let body = serde_json::json!({ "kickUserId": kick_user_id });
+    send(&state, Method::POST, "layout-reset", Some(body)).await.map(drop)
+}
+
+/// Uploads a partner's own icon or picture, already made small by the page. `data` is base64.
+#[tauri::command]
+pub async fn partners_media(state: State<'_, AppState>, partner_id: u64, kind: String, data: String) -> AppResult<Value> {
+    let body = serde_json::json!({ "partnerId": partner_id, "kind": kind, "data": data });
+    send_value(&state, Method::POST, "media", Some(body)).await
+}
+
+/// The file of a partner's picture. The token goes along only for one that waits for approval (`waiting`), which the partner, their
+/// editors and admins may see.
+#[tauri::command]
+pub async fn partners_media_file(state: State<'_, AppState>, id: String, waiting: bool) -> AppResult<tauri::ipc::Response> {
+    let mut request = state.http.get(url("media-file")?).query(&[("id", picture_id(id)?)]);
+    if waiting {
+        request = request.bearer_auth(state.auth.user_token(&state.http).await?.ok_or(AppError::Unauthorized)?);
+    }
+    let response = request.send().await?;
+    if response.status() != StatusCode::OK {
+        return Err(AppError::Http { status: response.status().as_u16(), detail: None });
+    }
+    if response.content_length().is_some_and(|size| size > MAX_PICTURE_BYTES) {
+        return Err(AppError::InvalidResponse { message: "the picture is too large".into() });
+    }
+    Ok(tauri::ipc::Response::new(response.bytes().await?.to_vec()))
+}
+
+#[tauri::command]
+pub async fn partners_media_remove(state: State<'_, AppState>, partner_id: u64, id: String) -> AppResult<()> {
+    let body = serde_json::json!({ "partnerId": partner_id, "id": picture_id(id)? });
+    send(&state, Method::POST, "media-remove", Some(body)).await.map(drop)
+}
+
+/// Admin-only: partners' pictures that wait and those viewers see now.
+#[tauri::command]
+pub async fn partners_media_pending(state: State<'_, AppState>) -> AppResult<Value> {
+    send_value(&state, Method::GET, "media-pending", None).await
+}
+
+/// Admin-only: `approved` or `rejected`. The server checks both.
+#[tauri::command]
+pub async fn partners_media_decide(state: State<'_, AppState>, id: String, status: String) -> AppResult<()> {
+    let body = serde_json::json!({ "id": picture_id(id)?, "status": status });
+    send(&state, Method::POST, "media-decide", Some(body)).await.map(drop)
+}
+
+/// The Kick user behind a name, for the partner to confirm before letting them edit.
+#[tauri::command]
+pub async fn partners_editor_find(state: State<'_, AppState>, slug: String) -> AppResult<Value> {
+    if !crate::web_session::is_slug(&slug) {
+        return Err(AppError::invalid_request("not a channel slug"));
+    }
+    send_value(&state, Method::GET, &format!("editor-find?slug={slug}"), None).await
+}
+
+#[tauri::command]
+pub async fn partners_editor_add(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<Value> {
+    send_value(&state, Method::POST, "editor-add", Some(serde_json::json!({ "kickUserId": kick_user_id }))).await
+}
+
+/// The partner removes anybody, an editor themselves.
+#[tauri::command]
+pub async fn partners_editor_remove(state: State<'_, AppState>, partner_id: u64, kick_user_id: u64) -> AppResult<()> {
+    let body = serde_json::json!({ "partnerId": partner_id, "kickUserId": kick_user_id });
+    send(&state, Method::POST, "editor-remove", Some(body)).await.map(drop)
+}
+
 #[tauri::command]
 pub async fn partners_discord_start(state: State<'_, AppState>, discord_id: String) -> AppResult<Value> {
     send_value(&state, Method::POST, "discord-start", Some(serde_json::json!({ "discordId": discord_id }))).await
@@ -226,7 +343,15 @@ pub async fn partners_discord_oauth(app: AppHandle, state: State<'_, AppState>, 
 
 #[cfg(test)]
 mod tests {
-    use super::api_url;
+    use super::{api_url, is_picture_id};
+
+    #[test]
+    fn only_the_servers_own_names_are_pictures() {
+        assert!(is_picture_id("0b9c2d1e-1111-4222-8333-444455556666.png"));
+        for id in ["", "x.png", "../../../../../../../../../../../me.png", "0b9c2d1e-1111-4222-8333-444455556666.svg"] {
+            assert!(!is_picture_id(id), "{id}");
+        }
+    }
 
     #[test]
     fn api_url_replaces_the_token_route() {

@@ -65,7 +65,7 @@ export function ChannelInfoDialog({
         >
           <X className="size-5" />
         </button>
-        {channel && identity ? <ChannelHeader channel={channel} identity={identity} /> : null}
+        {channel && identity ? <ChannelHeader channel={channel} identity={identity} alone /> : null}
         <ChannelMedia slug={slug} name={identity?.name ?? slug} />
       </div>
     </div>,

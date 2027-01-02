@@ -26,7 +26,7 @@ SideKick builds keep working because they never contained it.
 
 ## SideKick Partners (`/api/partners/<route>`)
 
-Streamers apply from the app; the admin approves in the app. Every route but `list` and `showcase` (the partners with their live streams, for the website) checks the user's Kick token with
+Streamers apply from the app; the admin approves in the app. Every route but `list`, `showcase` (the partners with their live streams, for the website) and `layout` checks the user's Kick token with
 `api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. Only tokens given to SideKick (`KICK_CLIENT_ID`) count, here and for supporters. The Discord link is
 proven with a code in the streamer's Discord custom status, which the server reads from Lanyard itself.
 
@@ -53,7 +53,29 @@ create table sidekick_partners (
 );
 alter table sidekick_partners enable row level security; -- only the service key (this server) reads and writes
 
-Tests for the pure functions: `cd server && npm test`.
+Tests: `cd server && npm test`.
+
+### Streamer Dashboard
+
+A partner arranges blocks on their channel, and may let up to five other Kick users do it for them. Run
+[`sql/partner-dashboard.sql`](sql/partner-dashboard.sql) once in the Supabase SQL editor, before the deploy.
+
+| Route           | Who                                          | What                                                                                      |
+| --------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `layout`        | public                                       | The blocks of an approved partner (`?id=`), or `null`; cached for 60 s                    |
+| `dashboard`     | the partner or their editor                  | Blocks, switches, Blerp name, who published last; for the partner also the editors        |
+| `layout-save`   | the partner or their editor                  | Checks and saves them; 409 `changed` when `base` is no longer the last version            |
+| `layout-reset`  | admin                                        | `{ kickUserId }`: takes the blocks and the Blerp name away                                |
+| `editor-find`   | the partner                                  | The Kick user behind a name (`?slug=`), to confirm before adding                          |
+| `editor-add`    | the partner                                  | `{ kickUserId }`; name and picture come from Kick                                         |
+| `editor-remove` | the partner; an editor only themselves       | `{ partnerId, kickUserId }`                                                               |
+| `media` | the partner or their editor | `{ partnerId, kind, data }`: an own `icon` (PNG) or `picture` (JPEG) in base64; waits for an admin |
+| `media-file` | public once approved; before, the partner, their editors and admins | The file (`?id=`) |
+| `media-remove` | the partner or their editor | `{ partnerId, id }` |
+| `media-pending` | admin | What waits for approval and what viewers see |
+| `media-decide` | admin | `{ id, status }`: `approved` or `rejected`, which also takes one down |
+
+`me` lists the channels the user may edit in `editorOf`.
 
 ### Sign in with Discord (`discord-oauth`)
 

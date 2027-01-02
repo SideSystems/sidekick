@@ -1,20 +1,18 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { openExternal } from "@/lib/open";
 import { SocialIcon } from "@/components/SocialIcon";
 import { TitleMarquee } from "@/components/TitleMarquee";
-import { usePartnerDiscordId } from "@/features/partners/partners";
-import { getNowPlaying, type NowPlaying as NowPlayingSong } from "@/kick/thirdParty/lanyard";
+import { usePartnerDiscordId, usePartnerSwitches } from "@/features/partners/partners";
+import type { NowPlaying as NowPlayingSong } from "@/kick/thirdParty/lanyard";
 import { useSettings } from "@/features/settings/settings";
 import { cn } from "@/lib/cn";
 import { useDemo } from "./nowPlayingDemo";
+import { useNowPlayingSong } from "./useNowPlayingSong";
 import { NowPlayingCard, useNowPlayingCard } from "./NowPlayingCard";
 import { formatDuration } from "@/lib/format";
 import { t } from "@/i18n";
 
 const SPOTIFY_GREEN = "#1db954";
-/** How often Lanyard is asked; a song's end triggers an earlier look. */
-const POLL_MS = 5_000;
 
 /** The current time, ticking once a second while `active`. */
 function useNow(active: boolean): number {
@@ -56,6 +54,7 @@ export function NowPlaying({
   large = false,
   plain = false,
   compact = false,
+  evenHidden = false,
 }: {
   slug: string;
   variant: "pill" | "vinyl";
@@ -67,32 +66,19 @@ export function NowPlaying({
   plain?: boolean;
   /** For a row of buttons: the record is drawn about the height of one. */
   compact?: boolean;
+  /** Also when the partner has it turned off: the dashboard's preview goes by their unpublished choice. */
+  evenHidden?: boolean;
 }) {
   // Both places ask for this; only the one the viewer chose shows, and only that one fetches.
   const style = useSettings((s) => s.nowPlayingStyle);
   const demo = useDemo((s) => s.song);
   const partnerDiscordId = usePartnerDiscordId(slug);
-  const discordId = !demo && (style === variant || (always && style !== "off")) ? partnerDiscordId : null;
-  const playing = useQuery({
-    queryKey: ["now-playing", discordId],
-    queryFn: () => getNowPlaying(discordId as string),
-    enabled: discordId !== null,
-    refetchInterval: POLL_MS,
-    staleTime: POLL_MS / 2,
-    retry: false,
-  });
-  const song = demo ?? playing.data ?? null;
+  const { spotifyHidden } = usePartnerSwitches(slug);
+  const discordId = !demo && (evenHidden || !spotifyHidden) && (style === variant || (always && style !== "off")) ? partnerDiscordId : null;
+  const playing = useNowPlayingSong(discordId);
+  const song = demo ?? playing;
   const now = useNow(song !== null);
-  const endsAt = song?.endsAt;
-  const refetch = playing.refetch;
   const card = useNowPlayingCard();
-
-  // The song ends: ask again right away instead of waiting for the next round.
-  useEffect(() => {
-    if (!endsAt) return;
-    const timer = window.setTimeout(() => void refetch(), Math.max(1500, endsAt - Date.now() + 1500));
-    return () => window.clearTimeout(timer);
-  }, [endsAt, refetch]);
 
   if (!song) return null;
   const total = song.endsAt - song.startsAt;

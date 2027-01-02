@@ -57,25 +57,30 @@ export function useSevenTvSets(broadcasterUserId: number | null, platform: Platf
   return { enabled, channel, global };
 }
 
+/** Kick's own emote sets in a channel's chat, the channel's first. */
+export function useKickEmotes(slug: string, enabled = true) {
+  const signedIn = useKickSession((s) => s.status === "connected");
+  const me = useChannelMe(slug);
+  const canUseSubs = signedIn ? me.data?.subAccess : false;
+  return useQuery({
+    queryKey: ["emotes", "kick", slug, canUseSubs, signedIn],
+    queryFn: () => getKickEmoteSets(slug, canUseSubs ?? false),
+    enabled: enabled && parseChannelKey(slug).platform === "kick" && canUseSubs !== undefined,
+    staleTime: EMOTES_STALE_MS,
+  });
+}
+
 /**
  * Every emote usable in a channel's chat, from all sources, loaded in
  * parallel. Each source fails independently: a missing 7TV link just means
  * fewer emotes.
  */
 export function useEmoteCatalog(slug: string, broadcasterUserId: number | null, buffer: ChatBuffer | null = null): EmoteCatalog {
-  const signedIn = useKickSession((s) => s.status === "connected");
   const use7tv = useSettings((s) => s.emotes7tv);
 
   const { platform } = parseChannelKey(slug);
   const isKick = platform === "kick";
-  const me = useChannelMe(slug);
-  const canUseSubs = signedIn ? me.data?.subAccess : false;
-  const kick = useQuery({
-    queryKey: ["emotes", "kick", slug, canUseSubs, signedIn],
-    queryFn: () => getKickEmoteSets(slug, canUseSubs ?? false),
-    enabled: isKick && canUseSubs !== undefined,
-    staleTime: EMOTES_STALE_MS,
-  });
+  const kick = useKickEmotes(slug);
   const { channel: channel7tv, global: global7tv } = useSevenTvSets(broadcasterUserId, platform);
   // Twitch channels: their BTTV and FFZ emotes (Kick has none of those).
   const twitchSets = useQuery({

@@ -290,6 +290,10 @@ const SettingsSchema = z.object({
   themeSplash: z.enum(["poster", "sunset", "off"]),
   /** A themed look puts its key art and the release countdown on Home (Doomsday: and its lightning; night sky: the moving sky; Ghost of Tsushima: its key art, falling leaves and ink; Metro 2039: its key art, embers and snow). */
   themeArt: z.boolean(),
+  /** A partner's own background of their channel page and its chat. */
+  partnerBackgrounds: z.boolean(),
+  /** Channels (slugs) where the viewer turned it off. */
+  partnerBackgroundsOff: z.array(z.string()),
   /** Leaving a stream keeps it playing in a floating mini player. */
   miniPlayer: z.boolean(),
   /** Watching a Twitch stream with drops counts toward them (a hidden page of twitch.tv, twitch_web.rs). Linux has none. */
@@ -501,6 +505,8 @@ const DEFAULT_SETTINGS: Settings = {
   theme: "sidekick",
   themeSplash: "sunset",
   themeArt: true,
+  partnerBackgrounds: true,
+  partnerBackgroundsOff: [],
   miniPlayer: true,
   twitchDrops: true,
   miniPlayerLayout: DEFAULT_MINI_PLAYER_LAYOUT,

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CalendarDays, Crown, Gift, HeartOff } from "lucide-react";
+import { CalendarDays, Crown, Gift, HeartOff, LayoutGrid, Wallpaper } from "lucide-react";
 import { getChannelEvent } from "@/kick/unofficial/events";
 import { getHourlyGiftedTop, utcHourStart } from "@/kick/unofficial/leaderboards";
 import { useSettled } from "@/hooks/useSettled";
@@ -15,7 +15,9 @@ import { Avatar } from "@/components/Avatar";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { LivePill, Uptime } from "@/components/LiveSignal";
 import { PartnerBadge } from "@/features/partners/PartnerBadge";
-import { useIsPartner } from "@/features/partners/partners";
+import { useEditableChannels, useIsPartner } from "@/features/partners/partners";
+import { useChannelLayout } from "@/features/partners/layout/useChannelLayout";
+import { toggleChannelLook, useChannelLook } from "@/features/partners/layout/useChannelLook";
 import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
 import type { Channel } from "@/kick/types";
@@ -45,20 +47,27 @@ export function ChannelHeader({
   channel,
   identity,
   offlineDetail = null,
+  alone = false,
 }: {
   channel: Channel;
   identity: ChannelIdentity;
   /** Offline, this line (followers, last live) replaces the stream title, and the face and the name are larger. */
   offlineDetail?: ReactNode;
+  /** Without the partner's blocks under it, so the goals stay here even if one of the blocks has them. */
+  alone?: boolean;
 }) {
   const slug = channel.slug.toLowerCase();
   const partner = useIsPartner(slug);
+  const mayEdit = useEditableChannels()?.some((c) => c.slug.toLowerCase() === slug) ?? false;
   const kickSessionPossible = useKickSessionPossible();
   const following = useLibrary((s) => s.follows.some((f) => f.slug.toLowerCase() === slug));
   const onKick = useLibrary((s) => s.source === "kick");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = channel.live;
+  const { shown: lookShown } = useChannelLook(slug);
+  // A partner can have them among their blocks instead.
+  const goalsInBlock = useChannelLayout(slug)?.blocks.some((b) => b.type === "goals");
   const me = useSession((s) => s.user);
   /** Your own channel: no following or subbing yourself. */
   const own = me !== null && me.id === channel.userId;
@@ -131,6 +140,28 @@ export function ChannelHeader({
         <NowPlaying slug={slug} variant="vinyl" />
         <div className="flex shrink-0 flex-col items-end gap-2 @max-[760px]/channel:w-full @max-[760px]/channel:flex-row-reverse @max-[760px]/channel:flex-wrap @max-[760px]/channel:items-center @max-[760px]/channel:justify-between">
           <div data-bp-actions className="flex items-center gap-2">
+            {mayEdit && (
+              <Link
+                href={`/dashboard/${slug}`}
+                aria-label={t("Edit this channel's blocks")}
+                title={t("Edit this channel's blocks")}
+                className={cn(ACTION, KEY_NEUTRAL, "w-9 justify-center")}
+              >
+                <LayoutGrid className="size-4" />
+              </Link>
+            )}
+            {lookShown !== undefined && (
+              <button
+                type="button"
+                aria-pressed={lookShown}
+                aria-label={t("This channel's background")}
+                title={lookShown ? t("Turn off this channel's background") : t("Show this channel's background")}
+                onClick={() => toggleChannelLook(slug)}
+                className={cn(ACTION, KEY_NEUTRAL, "w-9 justify-center [[data-bp]_&]:hidden", !lookShown && "opacity-60")}
+              >
+                <Wallpaper className="size-4" />
+              </button>
+            )}
             {!own && <SubscribeButtons slug={channel.slug} />}
             {!own && <KickNotificationsButton slug={slug} disabled={busy} onError={setError} />}
             {own ? null : following ? (
@@ -174,7 +205,7 @@ export function ChannelHeader({
             </button>
           </div>
           {live && <LiveStats viewers={live.viewers} subscribers={channel.subscribers} />}
-          <ChannelGoals slug={slug} />
+          {(alone || !goalsInBlock) && <ChannelGoals slug={slug} />}
         </div>
       </div>
     </div>

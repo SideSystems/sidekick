@@ -20,6 +20,8 @@ export function crumbsFor(location: string): string[] {
       return second ? [t("Events"), words(second)] : [t("Events")];
     case "partners":
       return second ? [t("SideKick Partners"), t("All")] : [t("SideKick Partners")];
+    case "dashboard":
+      return [t("Streamer Dashboard")];
     case "support":
       return [t("Support")];
     case "drops":

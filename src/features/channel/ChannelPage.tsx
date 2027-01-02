@@ -7,6 +7,8 @@ import { describeError } from "@/kick/errors";
 import { cn } from "@/lib/cn";
 import { formatAgo, formatViewers } from "@/lib/format";
 import { useUi } from "@/app/ui";
+import { useSideTheme } from "@/app/side/sideTheme";
+import { holeClip } from "@/features/player/videoHole";
 import { useKnownOffline } from "@/features/library/useLiveFollows";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { ChatPoppedOut } from "@/features/chat/ChatPoppedOut";
@@ -30,6 +32,10 @@ import { useSettled } from "@/hooks/useSettled";
 import { useWebChannel } from "./useWebChannel";
 import { useChannel } from "./useChannel";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, usePlayerDropToMulti } from "@/features/multistream/channelDrag";
+import { ChannelLayout } from "@/features/partners/layout/ChannelLayout";
+import { paintProps, type Paint } from "@/features/partners/layout/paint";
+import { ownFiles, useOwnPictures } from "@/features/partners/layout/pictures";
+import { paintChannel, useChannelLook } from "@/features/partners/layout/useChannelLook";
 import { t } from "@/i18n";
 
 /** Like the player's controls (NativePlayer CONTROLS_IDLE_MS). */
@@ -63,6 +69,13 @@ export function ChannelPage({ slug }: { slug: string }) {
   const below = useChatBelow();
   const glowRef = useRef<HTMLDivElement>(null);
   usePlayerDropToMulti(slug);
+  const chatCard = useSettings((s) => s.chatBackground) || theater;
+  const { look } = useChannelLook(slug);
+  useOwnPictures(bigPicture ? [] : ownFiles(look));
+  // Big Picture keeps the viewer's look; in the theatre only the chat is seen.
+  const { page, chat: chatPaint } = bigPicture ? {} : paintChannel(theater ? { chat: look.chat } : look, !chatCard);
+  // Not on the player: its controls lie on the picture, whatever the page looks like.
+  const pageProps = page && paintProps(page);
 
   if (channel.data === null) {
     return (
@@ -77,7 +90,7 @@ export function ChannelPage({ slug }: { slug: string }) {
   // Big Picture, offline: the channel's header stays at the top while the page scrolls under it, with a way back.
   const stickyHeader = bigPicture && offline;
   const headerBody = (
-    <div className={cn("relative", stickyHeader ? "min-w-0 flex-1" : offline ? "w-full" : "w-(--video-w)")}>
+    <div {...pageProps} className={cn("relative", stickyHeader ? "min-w-0 flex-1" : offline ? "w-full" : "w-(--video-w)")}>
       {channel.data && identity ? (
         <ChannelHeader channel={channel.data} identity={identity} offlineDetail={offline ? <OfflineDetail slug={slug} /> : null} />
       ) : channel.error ? (
@@ -107,7 +120,8 @@ export function ChannelPage({ slug }: { slug: string }) {
     // --video-w: the largest 16:9 width that leaves room for it, in the size
     // container below (so video, info and About share one width). 12px gutters
     // keep hover glows on the cards clear of the rail.
-    <div className={cn("flex h-full min-h-0 [--info-row:96px]", theater ? "gap-0" : "gap-3", below && CHAT_BELOW_PAGE)}>
+    <div className={cn("relative flex h-full min-h-0 [--info-row:96px]", theater ? "gap-0" : "gap-3", below && CHAT_BELOW_PAGE)}>
+      {page?.background && <PageBackground background={page.background} />}
       <div
         className={cn(
           "relative min-h-0 min-w-0 flex-1",
@@ -139,9 +153,11 @@ export function ChannelPage({ slug }: { slug: string }) {
           <div className={cn(theater && "contents")}>
             <div className={cn(theater || stickyHeader ? "contents" : "flex flex-col items-center gap-4")}>
               {offline ? (
-                <OfflineHero slug={slug} avatarUrl={identity?.avatarUrl ?? null}>
-                  {!stickyHeader && header}
-                </OfflineHero>
+                <div {...pageProps} className="contents">
+                  <OfflineHero slug={slug} avatarUrl={identity?.avatarUrl ?? null}>
+                    {!stickyHeader && header}
+                  </OfflineHero>
+                </div>
               ) : (
                 <div
                   className={cn("relative", theater ? "size-full" : "aspect-video w-(--video-w)")}
@@ -164,7 +180,8 @@ export function ChannelPage({ slug }: { slug: string }) {
               {(!offline || stickyHeader) && header}
             </div>
             {!theater && (
-              <div className="mx-auto w-(--video-w) pt-6 pb-24 [[data-bp]_&]:pt-10">
+              <div {...pageProps} className="mx-auto w-(--video-w) pt-6 pb-24 [[data-bp]_&]:pt-10">
+                <ChannelLayout slug={slug} live={!offline} page={page} />
                 {channel.data !== undefined || channel.error ? (
                   <ChannelMedia slug={slug} name={identity?.name ?? slug} offline={offline} />
                 ) : null}
@@ -189,7 +206,14 @@ export function ChannelPage({ slug }: { slug: string }) {
         </div>
       )}
       {!chatHidden && (
-        <ChatColumn slug={slug} identity={identity} theater={theater} kept={!embedPlayer && !offline} seeThrough={bigPicture && theater} />
+        <ChatColumn
+          slug={slug}
+          identity={identity}
+          theater={theater}
+          kept={!embedPlayer && !offline}
+          seeThrough={bigPicture && theater}
+          paint={chatPaint}
+        />
       )}
       {bigPicture && <ChannelInfoDialog slug={slug} channel={channel.data} identity={identity} />}
     </div>
@@ -314,6 +338,22 @@ export function TheaterWindowControls({ chatHidden }: { chatHidden: boolean }) {
   );
 }
 
+/**
+ * The partner's background under the whole page, up to the window's edges; the page scrolls over it. It lies over the theme's own
+ * picture and under the player, around whose video it is cut (videoHole.ts).
+ */
+function PageBackground({ background }: { background: string }) {
+  const side = useSideTheme();
+  return (
+    <div
+      ref={holeClip}
+      aria-hidden
+      className={cn("pointer-events-none absolute top-0 -right-3 -bottom-3 -z-10 rounded-tl-3xl", side ? "-left-3" : "left-0")}
+      style={{ background }}
+    />
+  );
+}
+
 /** Resizable chat column. Width updates locally while dragging and persists on release. */
 function ChatColumn({
   slug,
@@ -321,6 +361,7 @@ function ChatColumn({
   theater,
   kept,
   seeThrough = false,
+  paint,
 }: {
   slug: string;
   identity: ChannelIdentity | null;
@@ -329,9 +370,12 @@ function ChatColumn({
   kept: boolean;
   /** Big Picture theatre: the chat stays beside the video on plain black, with no edge of its own. */
   seeThrough?: boolean;
+  /** The partner's colours of the chat. */
+  paint?: Paint;
 }) {
   // Next to the page's backdrop and the video's glow, not on a card of its own.
-  const plain = useSettings((s) => !s.chatBackground) && !theater;
+  const plain = useSettings((s) => !s.chatBackground) && !theater && !paint?.background;
+  const { style: colors, ...colorData } = paint ? paintProps(paint) : {};
   const { style, dragging, grip, below } = useChatResize({ theater });
   const poppedOut = useChatPopout((s) => s.slug === slug.toLowerCase());
   // While the app's player is on this channel, the keeper holds the chat (see ChatKeeper), so it survives a visit elsewhere.
@@ -353,6 +397,8 @@ function ChatColumn({
         />
       )}
       <div
+        {...colorData}
+        style={{ ...colors, background: paint?.background }}
         className={cn(
           "min-w-0 flex-1 overflow-hidden transition-[box-shadow,border-color] duration-150",
           seeThrough

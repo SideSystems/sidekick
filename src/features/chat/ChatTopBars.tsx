@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from
 import { useQuery } from "@tanstack/react-query";
 import { openExternal } from "@/lib/open";
 import { Coins, Gift, Heart, Star } from "lucide-react";
-import { getChannelGoals, type GoalType } from "@/kick/unofficial/goals";
+import type { GoalType } from "@/kick/unofficial/goals";
 import { useSettled } from "@/hooks/useSettled";
 import { ChevronDown } from "@/components/animate-ui/icons/chevron-down";
 import { ChevronLeft } from "@/components/animate-ui/icons/chevron-left";
@@ -14,9 +14,10 @@ import { linkify } from "@/lib/linkify";
 import { kickChannelSlug } from "@/kick/channelLink";
 import { linkChip, openChannelInApp } from "./ChannelLinkCard";
 import { renderMessage } from "@/kick/emotes";
-import { getGiftLeaderboards, getKicksLeaderboards, type Gifter, type GiftLeaderboards } from "@/kick/unofficial/leaderboards";
+import type { Gifter, GiftLeaderboards } from "@/kick/unofficial/leaderboards";
 import { EmoteStack } from "@/features/emotes/EmoteImage";
 import { useCatalog } from "@/features/emotes/useEmoteCatalog";
+import { giftsQuery, goalsQuery, kicksQuery } from "./channelQueries";
 import { RoleBadges } from "./RoleBadges";
 import type { ChatBuffer } from "./chatBuffer";
 import { useModeration } from "./useModeration";
@@ -73,7 +74,7 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
               <Pin animateOnHover animateOnTap role="img" aria-label={t("Pinned message")} className="size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate">
                 {t("Pinned by")}{" "}
-                <span className="font-semibold" style={{ color: pinnedBy?.color ?? undefined }}>
+                <span data-chat-name className="font-semibold" style={{ color: pinnedBy?.color ?? undefined }}>
                   {pinnedBy?.username ?? t("a moderator")}
                 </span>
               </span>
@@ -103,7 +104,7 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
             </div>
             <p data-selectable className="pt-1 pr-3 pb-2.5 pl-3 text-[0.8125rem] leading-snug break-words text-paper">
               <RoleBadges roles={message.sender.roles} />
-              <span className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
+              <span data-chat-name className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
                 {message.sender.username}
               </span>
               <span className="text-fog">: </span>
@@ -169,8 +170,6 @@ const BOARD_LABEL: Record<Board, string> = {
   },
 };
 const MEDAL = ["text-[#f5c518]", "text-[#c0c7cf]", "text-[#cd7f32]"];
-const REFRESH_MS = 2 * 60_000;
-const KICKS_REFRESH_MS = 5 * 60_000;
 const TICKER_COUNT = 10;
 /** Ticker speed. */
 const PX_PER_SECOND = 35;
@@ -191,19 +190,12 @@ const boardsOf = (data: GiftLeaderboards | undefined): Board[] =>
 /** Top sub and KICKs gifters as a slim scrolling strip under the chat header (like kick.com); click for the full board. */
 export function GiftLeaderboard({ slug, channelId }: { slug: string; channelId?: number }) {
   const subs = useQuery({
-    queryKey: ["gift-leaderboards", slug],
-    queryFn: () => getGiftLeaderboards(slug),
+    ...giftsQuery(slug),
     enabled: useSettled(slug),
-    staleTime: 60_000,
-    refetchInterval: REFRESH_MS,
   });
   const kicks = useQuery({
-    queryKey: ["kicks-leaderboards", channelId],
-    queryFn: () => getKicksLeaderboards(channelId!),
+    ...kicksQuery(channelId),
     enabled: useSettled(channelId) && channelId !== undefined,
-    // KICKs boards move slowly and share web.kick.com's limit with the chat history: asked less often than the sub boards.
-    staleTime: 4 * 60_000,
-    refetchInterval: KICKS_REFRESH_MS,
   });
   const [open, setOpen] = useState(false);
   const [kindChoice, setKindChoice] = useState<Kind | null>(null);
@@ -364,12 +356,8 @@ const goalEnd = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "sho
 /** The streamer's active goals as thin progress bars, under the viewers and subs in the channel header. */
 export function ChannelGoals({ slug }: { slug: string }) {
   const goals = useQuery({
-    queryKey: ["channel-goals", slug],
-    queryFn: () => getChannelGoals(slug),
+    ...goalsQuery(slug),
     enabled: useSettled(slug, 4_500),
-    // Kept current by the chat socket's goal events (useChat); the slow refetch covers events missed while it was down.
-    staleTime: 5 * 60_000,
-    refetchInterval: 10 * 60_000,
   }).data;
   if (!goals?.length) return null;
   return (

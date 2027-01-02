@@ -57,6 +57,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Simple Icons
+
+The logos partners can put in their blocks, and those in `src/components/SocialIcon.tsx`, come from Simple Icons,
+https://simpleicons.org (https://github.com/simple-icons/simple-icons), released under CC0 1.0. The logos themselves are trademarks of
+their owners, and some have a licence of their own. Showing one does not mean that its owner endorses SideKick.
+
 ## Big Shoulders Display font
 
 `public/themes/doomsday/bigshoulders.ttf` is Big Shoulders Display by Patric King (https://github.com/xotypeco/big_shoulders),

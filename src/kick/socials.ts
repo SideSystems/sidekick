@@ -27,9 +27,15 @@ const PLATFORMS: Record<SocialPlatform, PlatformRule> = {
 /** Display order, matching kick.com. */
 export const SOCIAL_PLATFORMS = Object.keys(PLATFORMS) as SocialPlatform[];
 
+/** The hosts of a platform's own pages. */
+export function socialHosts(platform: SocialPlatform): readonly string[] {
+  return PLATFORMS[platform].hosts;
+}
+
 const HANDLE = /^[\w.-]{1,100}$/;
 
-function hostAllowed(host: string, hosts: readonly string[]): boolean {
+/** Whether a host is one of these sites or their subdomain. */
+export function hostAllowed(host: string, hosts: readonly string[]): boolean {
   return hosts.some((h) => host === h || host.endsWith(`.${h}`));
 }
 

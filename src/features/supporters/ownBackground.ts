@@ -235,7 +235,7 @@ export function useBackgroundFile(id: string, waiting: boolean): string | null {
   return url;
 }
 
-async function base64(blob: Blob): Promise<string> {
+export async function base64(blob: Blob): Promise<string> {
   const reader = new FileReader();
   await new Promise((resolve, reject) => {
     reader.onload = resolve;

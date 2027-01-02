@@ -1,5 +1,5 @@
 // SideKick Partners: streamers apply from the app, the admin approves. One function for all routes (/api/partners/<route>).
-// Every route but `list` and `showcase` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
+// Every route but `list`, `showcase`, `layout` and `media-file` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
 // so nobody can apply for someone else's channel. Admins are the Kick user ids in PARTNER_ADMIN_IDS. See server/README.md.
 
 import {
@@ -7,17 +7,23 @@ import {
   discordAccount,
   discordUser,
   findCode,
+  isAdmin,
   isDecision,
   isDiscordId,
   isOAuthCode,
   kickByIds,
   makeCode,
-  parseAdminIds,
+  partnerRow,
+  patchPartner,
   readBody,
+  requireAdmin,
+  requirePartner,
   showcaseFrom,
   supabase,
   verifyKickToken,
 } from "../_partners.js";
+import { channelsToEdit, dashboard, editorAdd, editorFind, editorRemove, layout, layoutSave } from "../_dashboard.js";
+import { media, mediaDecide, mediaFile, mediaPending, mediaRemove } from "../_partnerMedia.js";
 
 const CODE_TTL_MS = 15 * 60_000;
 const LANYARD = "https://api.lanyard.rest/v1/users";
@@ -36,6 +42,18 @@ const ROUTES = {
   "discord-verify": { method: "POST", run: discordVerify },
   "discord-remove": { method: "POST", run: discordRemove },
   "discord-oauth": { method: "POST", run: discordOAuth },
+  "editor-find": { method: "GET", run: editorFind },
+  "editor-add": { method: "POST", run: editorAdd },
+  "editor-remove": { method: "POST", run: editorRemove },
+  layout: { method: "GET", run: layout },
+  dashboard: { method: "GET", run: dashboard },
+  "layout-save": { method: "POST", run: layoutSave },
+  "layout-reset": { method: "POST", run: layoutReset },
+  media: { method: "POST", run: media },
+  "media-file": { method: "GET", run: mediaFile },
+  "media-remove": { method: "POST", run: mediaRemove },
+  "media-pending": { method: "GET", run: mediaPending },
+  "media-decide": { method: "POST", run: mediaDecide },
 };
 
 export default async function handler(req, res) {
@@ -49,6 +67,11 @@ export default async function handler(req, res) {
     const result = await route.run(req, res);
     if (result === undefined) return res.status(204).end();
     if (!res.getHeader("Cache-Control")) res.setHeader("Cache-Control", "no-store");
+    if (result?.file) {
+      res.setHeader("Content-Type", result.type);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.status(200).send(result.file);
+    }
     return res.status(200).json(result);
   } catch (error) {
     if (error instanceof HttpError) return error.body ? res.status(error.status).json(error.body) : res.status(error.status).end();
@@ -57,43 +80,22 @@ export default async function handler(req, res) {
   }
 }
 
-async function rowOf(kickUserId, columns = "*") {
-  const rows = await (await supabase(`?kick_user_id=eq.${kickUserId}&select=${columns}`)).json();
-  return rows[0] ?? null;
-}
-
-function isAdmin(owner) {
-  return parseAdminIds(process.env.PARTNER_ADMIN_IDS).has(owner.kickUserId);
-}
-
-async function requireAdmin(req) {
-  const owner = await verifyKickToken(req);
-  if (!isAdmin(owner)) throw new HttpError(403);
-  return owner;
-}
-
-async function requirePartner(req) {
-  const owner = await verifyKickToken(req);
-  const row = await rowOf(owner.kickUserId);
-  if (row?.status !== "approved") throw new HttpError(403);
-  return { owner, row };
-}
-
-function patch(kickUserId, values) {
-  return supabase(`?kick_user_id=eq.${kickUserId}`, {
-    method: "PATCH",
-    headers: { Prefer: "return=representation" },
-    body: JSON.stringify(values),
-  }).then((r) => r.json());
-}
+/** The columns of `list`, newest first: a database that does not have the newer ones yet still answers. */
+const LIST_COLUMNS = [
+  "kick_user_id,slug,name,discord_id,badge_hidden,spotify_hidden,blerp_hidden,blerp_name",
+  "kick_user_id,slug,name,discord_id,badge_hidden",
+  "kick_user_id,slug,name,discord_id",
+];
 
 async function list(_req, res) {
   let rows;
-  try {
-    rows = await (await supabase("?status=eq.approved&select=kick_user_id,slug,name,discord_id,badge_hidden")).json();
-  } catch {
-    // Backwards compatibility before `badge_hidden` column is added to `sidekick_partners`.
-    rows = await (await supabase("?status=eq.approved&select=kick_user_id,slug,name,discord_id")).json();
+  for (const [i, columns] of LIST_COLUMNS.entries()) {
+    try {
+      rows = await (await supabase(`?status=eq.approved&select=${columns}`)).json();
+      break;
+    } catch (error) {
+      if (i === LIST_COLUMNS.length - 1) throw error;
+    }
   }
   res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
   return rows.map((r) => ({
@@ -102,6 +104,9 @@ async function list(_req, res) {
     name: r.name,
     discordId: r.discord_id,
     badgeHidden: Boolean(r.badge_hidden),
+    spotifyHidden: Boolean(r.spotify_hidden),
+    blerpHidden: Boolean(r.blerp_hidden),
+    blerpName: r.blerp_name ?? null,
   }));
 }
 
@@ -120,7 +125,7 @@ async function showcase(_req, res) {
 
 async function me(req) {
   const owner = await verifyKickToken(req);
-  const row = await rowOf(owner.kickUserId, "status,discord_id");
+  const [row, editorOf] = await Promise.all([partnerRow(owner.kickUserId, "status,discord_id"), channelsToEdit(owner.kickUserId)]);
   const admin = isAdmin(owner);
   let pendingCount = 0;
   if (admin) {
@@ -128,6 +133,10 @@ async function me(req) {
     pendingCount = Number(response.headers.get("content-range")?.split("/")[1]) || 0;
   }
   return {
+    kickUserId: owner.kickUserId,
+    // The public list is cached, so a new partner is not in it yet.
+    channel: { kickUserId: owner.kickUserId, slug: owner.slug, name: owner.name, avatarUrl: owner.avatarUrl },
+    editorOf,
     status: row?.status ?? null,
     discordId: row?.discord_id ?? null,
     isAdmin: admin,
@@ -139,7 +148,7 @@ async function me(req) {
 
 async function apply(req) {
   const owner = await verifyKickToken(req);
-  const row = await rowOf(owner.kickUserId, "status");
+  const row = await partnerRow(owner.kickUserId, "status");
   if (row?.status === "approved") return { status: "approved" };
   // created_at is not sent: the table default sets it on the first application and an upsert keeps it.
   await supabase("?on_conflict=kick_user_id", {
@@ -172,7 +181,16 @@ async function decide(req) {
   await requireAdmin(req);
   const { kickUserId, status } = readBody(req);
   if (!Number.isSafeInteger(kickUserId) || !isDecision(status)) throw new HttpError(400);
-  const rows = await patch(kickUserId, { status, decided_at: new Date().toISOString() });
+  const rows = await patchPartner(kickUserId, { status, decided_at: new Date().toISOString() });
+  if (rows.length === 0) throw new HttpError(404);
+}
+
+/** Takes a partner's blocks and Blerp name away. The new version makes an open dashboard of theirs answer 409, not bring them back. */
+async function layoutReset(req) {
+  await requireAdmin(req);
+  const { kickUserId } = readBody(req);
+  if (!Number.isSafeInteger(kickUserId)) throw new HttpError(400);
+  const rows = await patchPartner(kickUserId, { layout: null, layout_at: new Date().toISOString(), layout_by: null, blerp_name: null });
   if (rows.length === 0) throw new HttpError(404);
 }
 
@@ -181,7 +199,7 @@ async function discordStart(req) {
   const { discordId } = readBody(req);
   if (!isDiscordId(discordId)) throw new HttpError(400, { error: "bad_discord_id" });
   const code = makeCode();
-  await patch(owner.kickUserId, {
+  await patchPartner(owner.kickUserId, {
     discord_code: code,
     discord_code_for: discordId,
     discord_code_expires: new Date(Date.now() + CODE_TTL_MS).toISOString(),
@@ -198,7 +216,7 @@ async function discordVerify(req) {
   if (!response.ok) throw new HttpError(502);
   const lanyard = await response.json();
   if (findCode(lanyard, row.discord_code) !== "ok") throw new HttpError(409, { error: "code_missing" });
-  await patch(owner.kickUserId, {
+  await patchPartner(owner.kickUserId, {
     discord_id: row.discord_code_for,
     discord_code: null,
     discord_code_for: null,
@@ -209,7 +227,7 @@ async function discordVerify(req) {
 
 async function discordRemove(req) {
   const { owner } = await requirePartner(req);
-  await patch(owner.kickUserId, { discord_id: null });
+  await patchPartner(owner.kickUserId, { discord_id: null });
 }
 
 /**
@@ -241,6 +259,6 @@ async function discordOAuth(req) {
   if (!me.ok) throw new HttpError(502, { error: "discord_unavailable" });
   const account = discordAccount(await me.json());
   if (!account) throw new HttpError(502, { error: "discord_unavailable" });
-  await patch(owner.kickUserId, { discord_id: account.id, discord_code: null, discord_code_for: null, discord_code_expires: null });
+  await patchPartner(owner.kickUserId, { discord_id: account.id, discord_code: null, discord_code_for: null, discord_code_expires: null });
   return account;
 }

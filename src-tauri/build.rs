@@ -7,7 +7,9 @@
 //! Without them the app asks for a user's own credentials, as in a source build.
 
 /// `TWITCH_CLIENT_ID`: the public Twitch app (device code flow, no secret).
-const BUILTIN_VARS: [&str; 4] = ["KICK_CLIENT_ID", "KICK_CLIENT_SECRET", "KICK_AUTH_PROXY", "TWITCH_CLIENT_ID"];
+/// `SIDEKICK_LOCAL_PARTNERS`: a debug build asks server/testing/dashboard-server.js about partners.
+const BUILTIN_VARS: [&str; 5] =
+    ["KICK_CLIENT_ID", "KICK_CLIENT_SECRET", "KICK_AUTH_PROXY", "TWITCH_CLIENT_ID", "SIDEKICK_LOCAL_PARTNERS"];
 
 /// The release channel (src/channel.rs): `SIDEKICK_CHANNEL=nightly` and the nightly build id `SIDEKICK_BUILD`.
 const CHANNEL_VARS: [&str; 2] = ["SIDEKICK_CHANNEL", "SIDEKICK_BUILD"];

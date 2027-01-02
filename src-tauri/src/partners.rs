@@ -36,6 +36,10 @@ pub(crate) fn server_url(path: &str) -> AppResult<String> {
 }
 
 fn url(route: &str) -> AppResult<String> {
+    // server/testing/dashboard-server.js. Only this computer, so the user's token never leaves it.
+    if cfg!(debug_assertions) && option_env!("SIDEKICK_LOCAL_PARTNERS").is_some() {
+        return Ok(format!("http://127.0.0.1:4599/api/partners/{route}"));
+    }
     server_url(&format!("partners/{route}"))
 }
 

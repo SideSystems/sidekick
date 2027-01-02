@@ -400,6 +400,17 @@ const ModeratorsSchema = z.union([
   z.object({ data: z.object({ moderators: PeopleSchema }) }).transform((a) => a.data.moderators),
 ]);
 
+/** The field names of an answer, three levels deep, with the first item of a list standing for all. */
+function outline(value: unknown, depth = 3): string {
+  if (Array.isArray(value)) return `[${value.length ? outline(value[0], depth) : ""}]`;
+  if (typeof value !== "object" || value === null) return typeof value;
+  return depth === 0
+    ? "{…}"
+    : `{${Object.entries(value)
+        .map(([k, v]) => `${k}: ${outline(v, depth - 1)}`)
+        .join(", ")}}`;
+}
+
 /** GET /api/internal/v1/channels/{slug}/community/moderators: their names. Kick tells them to those who run the channel. */
 export async function getChannelModerators(slug: string): Promise<string[]> {
   const raw = await call<unknown>("kick_request", {
@@ -413,7 +424,11 @@ export async function getChannelModerators(slug: string): Promise<string[]> {
     },
   });
   const parsed = ModeratorsSchema.safeParse(raw);
-  if (!parsed.success) throw new KickError("invalid_response", t("The list of moderators had an unexpected shape"));
+  if (!parsed.success) {
+    // Only the names of the fields, nobody's data.
+    console.warn("channel moderators: unexpected shape", outline(raw));
+    throw new KickError("invalid_response", t("The list of moderators had an unexpected shape"));
+  }
   return parsed.data;
 }
 

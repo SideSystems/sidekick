@@ -43,6 +43,8 @@ export function crumbsFor(location: string): string[] {
   }
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
  * The page's address on its platform, for the pages that have one there: a channel and its videos. kick.com opens a video by its
  * `recordingId` only, not by the number in the app's path: without it a Kick video has no address.
@@ -53,5 +55,5 @@ export function pageUrlFor(location: string, recordingId?: string | null): strin
     return third === "videos" && fourth ? `https://www.twitch.tv/videos/${fourth}` : `https://www.twitch.tv/${slug}`;
   if (first !== "c" || !slug) return null;
   if (third !== "videos" || !fourth) return `https://kick.com/${slug}`;
-  return recordingId ? `https://kick.com/${slug}/videos/${recordingId}` : null;
+  return recordingId && UUID.test(recordingId) ? `https://kick.com/${slug}/videos/${recordingId}` : null;
 }

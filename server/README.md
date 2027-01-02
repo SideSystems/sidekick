@@ -53,7 +53,20 @@ create table sidekick_partners (
 );
 alter table sidekick_partners enable row level security; -- only the service key (this server) reads and writes
 
-Tests for the pure functions: `cd server && npm test`.
+Tests: `cd server && npm test`.
+
+### Streamer Dashboard
+
+A partner arranges blocks on their channel, and may let up to five other Kick users do it for them. Run
+[`sql/partner-dashboard.sql`](sql/partner-dashboard.sql) once in the Supabase SQL editor, before the deploy.
+
+| Route           | Who                                          | What                                                                                      |
+| --------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `editor-find`   | the partner                                  | The Kick user behind a name (`?slug=`), to confirm before adding                          |
+| `editor-add`    | the partner                                  | `{ kickUserId }`; name and picture come from Kick                                         |
+| `editor-remove` | the partner; an editor only themselves       | `{ partnerId, kickUserId }`                                                               |
+
+`me` lists the channels the user may edit in `editorOf`.
 
 ### Sign in with Discord (`discord-oauth`)
 

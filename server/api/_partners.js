@@ -203,6 +203,28 @@ export async function supabase(query, init = {}) {
   return response;
 }
 
+/** A partner's row, or null. */
+export async function partnerRow(kickUserId, columns = "*") {
+  const rows = await (await supabase(`?kick_user_id=eq.${kickUserId}&select=${columns}`)).json();
+  return rows[0] ?? null;
+}
+
+/** Lets only an approved partner through. */
+export async function requirePartner(req) {
+  const owner = await verifyKickToken(req);
+  const row = await partnerRow(owner.kickUserId);
+  if (row?.status !== "approved") throw new HttpError(403);
+  return { owner, row };
+}
+
+export function patchPartner(kickUserId, values) {
+  return supabase(`?kick_user_id=eq.${kickUserId}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(values),
+  }).then((r) => r.json());
+}
+
 export function readBody(req) {
   if (typeof req.body !== "string") return req.body ?? {};
   try {

@@ -94,9 +94,18 @@ test("a former partner's editors lose access", async () => {
   assert.equal((await as(42, "editor-add", { kickUserId: 9 })).status, 403);
 });
 
+/** What the database says to the question that joins the partners, and to one about the editors' table alone. */
+const refuse = (joined, alone) => {
+  db.broken = ({ table, query }) => {
+    if (table !== "sidekick_partner_editors") return;
+    const status = query.get("select").includes("(") ? joined : alone;
+    return status && new Response("{}", { status });
+  };
+};
+
 test("me works before the table exists", async () => {
-  for (const refusal of [400, 404]) {
-    db.broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: refusal }) : undefined);
+  for (const joined of [400, 404]) {
+    refuse(joined, 404);
     const { status, body } = await as(42, "me");
     assert.equal(status, 200);
     assert.deepEqual(body.editorOf, []);
@@ -105,8 +114,11 @@ test("me works before the table exists", async () => {
 });
 
 test("me says so when the editors cannot be read, so the app keeps what it has", async () => {
-  db.broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: 503 }) : undefined);
-  assert.equal((await as(7, "me")).status, 502);
+  // The last ones: the table is there, and the database refuses the join for another reason, such as an old cache of relationships.
+  for (const [joined, alone] of [[503, 503], [400, 503], [400], [404]]) {
+    refuse(joined, alone);
+    assert.equal((await as(7, "me")).status, 502);
+  }
 });
 
 const BARE = { spotifyHidden: false, blerpHidden: false, blerpName: null };

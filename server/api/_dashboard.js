@@ -44,10 +44,18 @@ export async function channelsToEdit(userId) {
       .filter((p) => p?.status === "approved")
       .map((p) => ({ kickUserId: p.kick_user_id, slug: p.slug, name: p.name, avatarUrl: p.avatar_url }));
   } catch (error) {
-    // Before sql/partner-dashboard.sql has run, there is no such table, or nothing to join it by.
-    if (![400, 404].includes(error.databaseStatus)) throw error;
-    return [];
+    if (await editorsTableMissing(error)) return [];
+    throw error;
   }
+}
+
+/** Before sql/partner-dashboard.sql has run. A refused join can have other reasons, so the table is asked for alone: 404 is no table. */
+async function editorsTableMissing(error) {
+  if (![400, 404].includes(error.databaseStatus)) return false;
+  return supabaseFetch(`${EDITORS}?select=editor_id&partner_id=eq.0`).then(
+    () => false,
+    (alone) => alone.databaseStatus === 404,
+  );
 }
 
 async function kickUser(channel) {

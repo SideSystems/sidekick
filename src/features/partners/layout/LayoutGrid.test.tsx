@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SAMPLE from "../../../../server/testing/layout-sample.json";
-import { BlockIcon, loadIcons } from "./BlockIcon";
+import { BlockIcon, loadIcons, loadLogos } from "./BlockIcon";
 import type { BlockContext } from "./blocks/parts";
 import { readingOrder } from "./grid";
 import { LayoutGrid } from "./LayoutGrid";
@@ -29,7 +29,7 @@ for (const signedIn of [true, false]) client.setQueryData(["channel-videos", "ri
 const one = (block: Block, more?: Parameters<typeof draw>[1]) => draw({ v: 1, blocks: [block] }, more);
 const ids = (html: string) => [...html.matchAll(/data-block="(\w+)"/g)].map((m) => m[1]);
 
-beforeAll(loadIcons);
+beforeAll(() => Promise.all([loadIcons(), loadLogos()]));
 
 it("draws every block of the sample, in every look", () => {
   const text: Record<BlockType, string> = {
@@ -113,8 +113,15 @@ it("a code says it is an advertisement", () => {
 it("an unknown icon is a globe", () => {
   const icon = (name: string) => renderToStaticMarkup(<BlockIcon name={name} />);
   expect(icon("lucide:Gift")).toContain("lucide-gift");
-  for (const name of ["lucide:NoSuchIcon", "lucide:constructor", "brand:nobody", "own:1", ""])
+  for (const name of ["lucide:NoSuchIcon", "lucide:constructor", "brand:nobody", "logo:nobody", "logo:constructor", "own:1", ""])
     expect(icon(name), name).toContain("lucide-globe");
+});
+
+it("draws a logo, and every logo has a name the server takes", async () => {
+  const logos = await loadLogos();
+  expect(renderToStaticMarkup(<BlockIcon name="logo:steam" />)).toContain(logos.steam!.path);
+  // The pattern of `icon` in server/api/_layout.js.
+  expect(Object.keys(logos).filter((slug) => !/^[a-z0-9_]{1,40}$/.test(slug))).toEqual([]);
 });
 
 it("an empty block is drawn only in the dashboard", () => {

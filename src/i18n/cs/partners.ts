@@ -216,6 +216,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Search: heart, game, music…": "Hledej: srdce, hra, hudba…",
   "Search icons": "Hledat ikony",
   "No icon": "Bez ikony",
+  Icons: "Ikonky",
+  Logos: "Loga",
   "Networks and brands": "Sítě a značky",
   "Popular with streamers": "Oblíbené u streamerů",
   "All icons": "Všechny ikony",

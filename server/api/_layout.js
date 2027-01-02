@@ -57,7 +57,7 @@ const oneOf =
     values.includes(value) ? value : refuse(at);
 
 const UUID = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-const icon = pattern(new RegExp(`^(brand:[a-z]{1,20}|lucide:[A-Za-z0-9]{1,40}|own:${UUID}\\.png)$`));
+const icon = pattern(new RegExp(`^(brand:[a-z]{1,20}|logo:[a-z0-9_]{1,40}|lucide:[A-Za-z0-9]{1,40}|own:${UUID}\\.png)$`));
 const picture = pattern(new RegExp(`^own:${UUID}\\.jpg$`));
 const time = pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
 

@@ -61,6 +61,17 @@ export const plain = (text: string) =>
     .toLowerCase()
     .replace(/[\s_-]/g, "");
 
+/** The logos whose name has the query in it, as `[slug, title]`, in the same order as searchIcons. Brands have no Czech words. */
+export function searchLogos(query: string, logos: readonly (readonly [string, string])[]): (readonly [string, string])[] {
+  const asked = plain(query);
+  const rank = (title: string) => (title === asked ? 0 : title.startsWith(asked) ? 1 : 2);
+  return logos
+    .map((logo) => ({ logo, title: plain(logo[1]) }))
+    .filter(({ title }) => title.includes(asked))
+    .sort((a, b) => rank(a.title) - rank(b.title))
+    .map(({ logo }) => logo);
+}
+
 /** The names the search finds: the exact one first, then those that begin with it, then the rest. */
 export function searchIcons(query: string, names: readonly string[]): string[] {
   const asked = plain(query);

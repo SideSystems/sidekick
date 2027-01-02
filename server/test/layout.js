@@ -130,7 +130,7 @@ test("refuses bad times", () => {
 });
 
 test("refuses bad icons", () => {
-  for (const icon of ["own:1", "lucide:<svg>", "brand:../x", 1]) {
+  for (const icon of ["own:1", "lucide:<svg>", "brand:../x", "logo:../x", "logo:", 1]) {
     refusesField("link", "icon", icon);
     refusesField("text", "titleIcon", icon);
   }

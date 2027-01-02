@@ -1,0 +1,91 @@
+/** The checks of addresses in a partner's blocks. The server makes the same ones (server/api/_layout.js). */
+import { hostAllowed, socialHosts } from "@/kick/socials";
+import type { Block } from "./schema";
+
+export const LINK_PLATFORMS = [
+  "youtube",
+  "instagram",
+  "tiktok",
+  "x",
+  "discord",
+  "kick",
+  "twitch",
+  "spotify",
+  "soundcloud",
+  "facebook",
+  "web",
+] as const;
+export type LinkPlatformId = (typeof LINK_PLATFORMS)[number];
+
+/** Null for a web of the partner's own, which may be anywhere. */
+function hostsOf(platform: LinkPlatformId): readonly string[] | null {
+  switch (platform) {
+    case "web":
+      return null;
+    case "twitch":
+      return ["twitch.tv"];
+    case "kick":
+      return ["kick.com"];
+    case "spotify":
+      return ["open.spotify.com"];
+    case "soundcloud":
+      return ["soundcloud.com"];
+    default:
+      return socialHosts(platform);
+  }
+}
+
+function parse(url: string): URL | null {
+  if (url.length > 500) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+const shown = (url: URL) => url.hostname.replace(/^www\./, "");
+
+/** The site an address leads to, to show beside the link; null for an address nobody should open. */
+export function safeHost(url: string): string | null {
+  const parsed = parse(url);
+  return parsed && shown(parsed);
+}
+
+export function isDiscordInvite(url: string): boolean {
+  const parsed = parse(url);
+  return !!parsed && /^(discord\.gg|discord\.com\/invite)\/[\w-]+\/?$/.test(parsed.host.replace(/^www\./, "") + parsed.pathname);
+}
+
+/** Like `safeHost`, and the address must be on the platform's own site. */
+export function platformHost(platform: LinkPlatformId, url: string): string | null {
+  const parsed = parse(url);
+  const hosts = hostsOf(platform);
+  return parsed && (!hosts || hostAllowed(parsed.hostname, hosts)) ? shown(parsed) : null;
+}
+
+const BAD_URL = "The address has to start with https://";
+
+/** What stops the block from being published, in English for `t()`, or null. */
+export function blockProblem(block: Block): string | null {
+  switch (block.type) {
+    case "link":
+      if (!block.label.trim()) return "Add a label";
+      return safeHost(block.url) ? null : BAD_URL;
+    case "discord":
+      if (!block.label.trim()) return "Add a label";
+      return isDiscordInvite(block.url) ? null : "Add an invite such as https://discord.gg/name";
+    case "links":
+      return block.rows.every((row) => platformHost(row.platform, row.url)) ? null : "A link does not lead to the site chosen for it";
+    case "schedule":
+      return block.rows.every((row) => row.start) ? null : "A stream has no start";
+    case "countdown":
+      return Number.isNaN(Date.parse(block.at)) ? "Choose a date and time" : null;
+    case "code":
+      if (!block.code.trim()) return "Add the code";
+      return !block.url || safeHost(block.url) ? null : BAD_URL;
+    default:
+      return null;
+  }
+}

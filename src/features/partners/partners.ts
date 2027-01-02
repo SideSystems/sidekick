@@ -20,6 +20,11 @@ export const PartnerSchema = z.object({
   name: z.string(),
   discordId: z.string().nullable(),
   badgeHidden: z.boolean().optional(),
+  /** Spotify outside the partner's own blocks, and the Blerp button under the chat; an older server sends none of these. */
+  spotifyHidden: z.boolean().optional(),
+  blerpHidden: z.boolean().optional(),
+  /** From `blerp.com/x/<name>`; null guesses it from the channel's name. */
+  blerpName: z.string().nullable().optional(),
 });
 export type Partner = z.infer<typeof PartnerSchema>;
 const PartnersSchema = z.array(PartnerSchema);
@@ -34,7 +39,18 @@ export const PARTNER_STATUS: Record<PartnerStatus | "none", [string, string]> = 
   revoked: ["Your partnership has ended", "You can apply again any time."],
 };
 
+/** A channel the user may edit for its partner. */
+export interface EditableChannel {
+  kickUserId: number;
+  slug: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
 export interface PartnerMe {
+  /** Missing from an older server, as is `editorOf`. */
+  kickUserId?: number;
+  editorOf?: EditableChannel[];
   status: PartnerStatus | null;
   discordId: string | null;
   isAdmin: boolean;

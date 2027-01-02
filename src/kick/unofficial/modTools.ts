@@ -16,6 +16,7 @@
  *   {"additions": [{"word", "permission": "PUBLIC"}], "removals": [same]}; PATCH settings {"show_view_count"}.
  * - GET /api/internal/v1/chatrooms/{chatroom id}/events: the moderators' action feed (what the dashboard's Mod Actions shows).
  * - GET /api/internal/v1/channels/{slug}/events: the channel's activity feed (follows, subs, gifts, raids, rewards).
+ * - GET /api/internal/v1/channels/{slug}/community/moderators: who moderates a channel.
  * - GET /api/internal/v1/user/moderators: the channels the account moderates (the dashboard's channel switcher).
  * - GET /api/v2/channels/{slug}/stream-info: title, language, mature flag, category with its banner, and tags.
  * The request bodies were read from the code, so they are strict on our side too (see kick/bodies.rs).
@@ -383,6 +384,37 @@ export async function getModeratedChannels(): Promise<ModeratedChannel[]> {
     avatarUrl: kickAvatar(c.profile_picture),
     live: c.is_live ?? false,
   }));
+}
+
+const PersonSchema = z.union([
+  z.object({ username: z.string().min(1) }).transform((p) => p.username),
+  z.object({ user_username: z.string().min(1) }).transform((p) => p.user_username),
+  z.object({ user: z.object({ username: z.string().min(1) }) }).transform((p) => p.user.username),
+]);
+const PeopleSchema = z.array(PersonSchema);
+/** Kick wraps its lists in different ways, so each of them is read. */
+const ModeratorsSchema = z.union([
+  PeopleSchema,
+  z.object({ data: PeopleSchema }).transform((a) => a.data),
+  z.object({ moderators: PeopleSchema }).transform((a) => a.moderators),
+  z.object({ data: z.object({ moderators: PeopleSchema }) }).transform((a) => a.data.moderators),
+]);
+
+/** GET /api/internal/v1/channels/{slug}/community/moderators: their names. Kick tells them to those who run the channel. */
+export async function getChannelModerators(slug: string): Promise<string[]> {
+  const raw = await call<unknown>("kick_request", {
+    request: {
+      api: "web",
+      method: "GET",
+      path: `/api/internal/v1/channels/${slug}/community/moderators`,
+      query: [],
+      body: null,
+      auth: "user",
+    },
+  });
+  const parsed = ModeratorsSchema.safeParse(raw);
+  if (!parsed.success) throw new KickError("invalid_response", t("The list of moderators had an unexpected shape"));
+  return parsed.data;
 }
 
 /** What the dashboard's stream info shows. It is there while the channel is offline too. */

@@ -1,6 +1,6 @@
 /** What can be set on the selected block: what it says, and how it looks. */
 import { useState, type ReactNode } from "react";
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { Minus, Plus, Shield, Trash2, X } from "lucide-react";
 import { Button } from "@/components/Button";
 import { Segmented } from "@/components/PageKit";
 import { Select } from "@/components/Select";
@@ -23,6 +23,9 @@ import { useDraft } from "./draft";
 import { AREA, Field, Heading, INPUT, SQUARE } from "./fields";
 import { IconPicker } from "./IconPicker";
 import { say } from "./notice";
+import { withModerators } from "./team";
+import { describeError, toKickError } from "@/kick/errors";
+import { getChannelModerators } from "@/kick/unofficial/modTools";
 
 /** Left empty, an optional field is not saved at all and the block uses SideKick's own text. */
 const optional = (value: string) => value || undefined;
@@ -55,7 +58,11 @@ export function Inspector({ ctx, hasDiscord }: { ctx: BlockContext; hasDiscord: 
               { value: "look", label: t("Look") },
             ]}
           />
-          {tab === "content" ? <Content key={block.id} block={block} hasDiscord={hasDiscord} /> : <Looks block={block} ctx={ctx} />}
+          {tab === "content" ? (
+            <Content key={block.id} block={block} slug={ctx.slug} hasDiscord={hasDiscord} />
+          ) : (
+            <Looks block={block} ctx={ctx} />
+          )}
           <Button size="sm" className="self-start text-alert" onClick={() => useDraft.getState().remove(block.id)}>
             <Trash2 className="size-3.5" />
             {t("Remove the block")}
@@ -154,7 +161,7 @@ function IconField({ icon, label, onClick }: { icon: string | undefined; label: 
   );
 }
 
-function Content({ block, hasDiscord }: { block: Block; hasDiscord: boolean }) {
+function Content({ block, slug, hasDiscord }: { block: Block; slug: string; hasDiscord: boolean }) {
   const [picking, setPicking] = useState<Pick | null>(null);
   const set = (change: object) => useDraft.getState().update(block.id, change);
   const problem = blockProblem(block);
@@ -180,7 +187,7 @@ function Content({ block, hasDiscord }: { block: Block; hasDiscord: boolean }) {
   );
   return (
     <div className="flex flex-col gap-4">
-      <Fields block={block} set={set} title={title} pick={setPicking} hasDiscord={hasDiscord} />
+      <Fields block={block} slug={slug} set={set} title={title} pick={setPicking} hasDiscord={hasDiscord} />
       {problem && <p className="text-xs text-alert">{t(problem)}</p>}
       {picking && (
         <IconPicker
@@ -197,6 +204,7 @@ function Content({ block, hasDiscord }: { block: Block; hasDiscord: boolean }) {
 }
 
 interface FieldsProps {
+  slug: string;
   block: Block;
   set(change: object): void;
   title(placeholder?: string): ReactNode;
@@ -204,7 +212,7 @@ interface FieldsProps {
   hasDiscord: boolean;
 }
 
-function Fields({ block, set, title, pick, hasDiscord }: FieldsProps) {
+function Fields({ block, slug, set, title, pick, hasDiscord }: FieldsProps) {
   const text = (label: string, key: string, maxLength: number, placeholder = "", hint?: string) => (
     <Field label={label} hint={hint}>
       <input
@@ -368,7 +376,7 @@ function Fields({ block, set, title, pick, hasDiscord }: FieldsProps) {
       return (
         <>
           {title(t("Team"))}
-          <Rows rows={block.rows} max={12} empty={{ name: "", role: "" }} add={t("Add a person")} onChange={(rows) => set({ rows })}>
+          <Rows rows={block.rows} max={MAX_TEAM} empty={{ name: "", role: "" }} add={t("Add a person")} onChange={(rows) => set({ rows })}>
             {(row, change, remove) => (
               <div className="flex gap-1">
                 <input
@@ -391,9 +399,41 @@ function Fields({ block, set, title, pick, hasDiscord }: FieldsProps) {
               </div>
             )}
           </Rows>
+          <LoadModerators slug={slug} blockId={block.id} />
         </>
       );
   }
+}
+
+/** The server takes no more people (server/api/_layout.js). */
+const MAX_TEAM = 12;
+
+function LoadModerators({ slug, blockId }: { slug: string; blockId: string }) {
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    setBusy(true);
+    try {
+      const names = await getChannelModerators(slug);
+      // The team as it is now: it may have changed while Kick was answering.
+      const block = useDraft.getState().content.layout.blocks.find((b) => b.id === blockId);
+      if (block?.type !== "team") return;
+      const { rows, left } = withModerators(block.rows, names, t("Moderator"), MAX_TEAM);
+      useDraft.getState().update(blockId, { rows });
+      if (names.length === 0) say(t("The channel has no moderators."));
+      else if (left > 0) say(t("The team is full, {count} moderators did not fit.", { count: left }));
+      else say(t("The moderators are in the team."));
+    } catch (error) {
+      say(toKickError(error).status === 403 ? t("Kick shows the moderators only to the streamer.") : describeError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button size="sm" className="self-start" disabled={busy} onClick={() => void load()}>
+      <Shield className="size-3.5" />
+      {t("Load the channel's moderators")}
+    </Button>
+  );
 }
 
 /** The rows of a block, each with its fields and a cross, and a button for one more. */

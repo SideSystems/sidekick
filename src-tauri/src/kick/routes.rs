@@ -96,6 +96,8 @@ pub(super) enum WebRoute {
     ChannelEvents,
     /// GET /api/internal/v1/user/moderators — the channels the signed-in account moderates.
     ModeratedChannels,
+    /// GET /api/internal/v1/channels/{slug}/community/moderators — who moderates the channel (kick.com's community page).
+    ChannelModerators,
     /// GET /api/internal/v1/channels/{slug}/stats?start=YYYY-MM-DD&end=YYYY-MM-DD — subs, renewals and gifted subs per day (broadcaster only).
     ChannelStats,
     /// GET /api/v2/channels/{slug}/subscribers/last — active and cancelled subs, and the latest subscriber (broadcaster only).
@@ -208,6 +210,11 @@ pub(super) fn web_route(request: &KickRequest) -> Option<WebRoute> {
     if request.path == "/api/internal/v1/user/moderators" {
         let ok = matches!(request.method, HttpMethod::Get) && user && no_body && request.query.is_empty();
         return ok.then_some(WebRoute::ModeratedChannels);
+    }
+    // Who moderates a channel; only read, adding and removing stays on kick.com.
+    if let Some(slug) = request.path.strip_prefix("/api/internal/v1/channels/").and_then(|r| r.strip_suffix("/community/moderators")) {
+        let ok = matches!(request.method, HttpMethod::Get) && user && no_body && request.query.is_empty() && is_slug(slug);
+        return ok.then_some(WebRoute::ChannelModerators);
     }
     // The broadcaster's sub stats per day, and their sub counts.
     if let Some(slug) = request.path.strip_prefix("/api/internal/v1/channels/").and_then(|r| r.strip_suffix("/stats")) {
@@ -1076,6 +1083,11 @@ mod tests {
         assert_eq!(web_route(&events(HttpMethod::Get, "/api/internal/v1/channels/a%2Fb/events")), None);
         assert_eq!(web_route(&events(HttpMethod::Post, "/api/internal/v1/channels/nightowl/events")), None);
         assert_eq!(web_route(&events(HttpMethod::Get, "/api/internal/v1/user/moderators")), Some(WebRoute::ModeratedChannels));
+        let team = "/api/internal/v1/channels/nightowl/community/moderators";
+        assert_eq!(web_route(&events(HttpMethod::Get, team)), Some(WebRoute::ChannelModerators));
+        assert_eq!(web_route(&events(HttpMethod::Post, team)), None);
+        assert_eq!(web_route(&events(HttpMethod::Get, "/api/internal/v1/channels/a%2Fb/community/moderators")), None);
+        assert_eq!(web_route(&request(Api::Web, HttpMethod::Get, team)), None);
         let mut stats = events(HttpMethod::Get, "/api/internal/v1/channels/nightowl/stats");
         stats.query = vec![("start".into(), "2026-12-07".into()), ("end".into(), "2026-12-14".into())];
         assert_eq!(web_route(&stats), Some(WebRoute::ChannelStats));

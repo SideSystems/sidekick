@@ -2,7 +2,8 @@
 //!
 //! The store plugin overwrites that file in place, so a cut in the middle leaves it empty or torn, and the plugin then starts
 //! with nothing. Here the same state first goes to a copy beside it, which replaces the last copy only once it is safely on
-//! the disk. A file that cannot be read is replaced by that copy.
+//! the disk. A file with unreadable content is replaced by that copy. When a file cannot be opened at all, this run saves
+//! nothing, so the next start still finds everything.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -20,9 +21,8 @@ use tauri::{AppHandle, Manager, Runtime};
 type State = HashMap<String, Value>;
 type Failure = Box<dyn Error + Send + Sync>;
 
+const STATE_FILE: &str = "app-state.json";
 const BACKUP_FILE: &str = "app-state.backup.json";
-/// A backup that could not be read, kept for the user to put back by hand.
-const UNREAD_FILE: &str = "app-state.backup.unread.json";
 const READ_ATTEMPTS: u32 = 5;
 const READ_RETRY: Duration = Duration::from_millis(100);
 
@@ -31,13 +31,33 @@ static BACKUP: OnceLock<Backup> = OnceLock::new();
 
 struct Backup {
     dir: PathBuf,
-    /// The last one could not be read, so it may be the only good copy and must not be written over.
+    /// The saved state is there but could not be read, so nothing may be written over it.
     unread: AtomicBool,
 }
 
 impl Backup {
     fn new(dir: PathBuf) -> Self {
         Self { dir, unread: AtomicBool::new(false) }
+    }
+
+    /// Another program, such as an antivirus, may hold the file for a moment.
+    fn read(&self, name: &str) -> io::Result<Vec<u8>> {
+        let path = self.dir.join(name);
+        let mut attempt = 1;
+        loop {
+            match fs::read(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                    if attempt == READ_ATTEMPTS {
+                        log::warn!("app state: {name} cannot be opened, nothing is saved until the next start: {e}");
+                        self.unread.store(true, Ordering::Relaxed);
+                        return Err(e);
+                    }
+                }
+                done => return done,
+            }
+            attempt += 1;
+            std::thread::sleep(READ_RETRY);
+        }
     }
 }
 
@@ -51,7 +71,11 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 /// Call before the first window opens: it loads the state.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
     match app.path().app_data_dir() {
-        Ok(dir) => drop(BACKUP.set(Backup::new(dir))),
+        Ok(dir) => {
+            let backup = BACKUP.get_or_init(|| Backup::new(dir));
+            // The plugin would start empty without a word when it cannot open the file.
+            let _ = backup.read(STATE_FILE);
+        }
         Err(e) => log::warn!("app state: no backup, the folder is unknown: {e}"),
     }
 }
@@ -59,8 +83,10 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
 /// Called right before the plugin overwrites `app-state.json` with the returned bytes.
 fn to_bytes(backup: Option<&Backup>, state: &State) -> Result<Vec<u8>, Failure> {
     let bytes = serde_json::to_vec_pretty(state)?;
-    // An error here stops the save: with a whole app-state.json the next start would not look at the backup.
-    backup.map_or(Ok(()), set_unread_aside)?;
+    if backup.is_some_and(|backup| backup.unread.load(Ordering::Relaxed)) {
+        // An error stops the plugin from writing app-state.json.
+        return Err("the saved state could not be read, so it is not written over".into());
+    }
     if let Some(Err(e)) = backup.map(|backup| write_backup(backup, &bytes)) {
         log::warn!("app state: the backup could not be written: {e}");
     }
@@ -68,44 +94,16 @@ fn to_bytes(backup: Option<&Backup>, state: &State) -> Result<Vec<u8>, Failure> 
 }
 
 fn from_bytes(backup: Option<&Backup>, bytes: &[u8]) -> Result<State, Failure> {
+    if let Some(backup) = backup {
+        // The plugin could open app-state.json after all.
+        backup.unread.store(false, Ordering::Relaxed);
+    }
     serde_json::from_slice(bytes).or_else(|unreadable| {
         log::warn!("app state: app-state.json cannot be read ({} bytes): {unreadable}", bytes.len());
-        let state = serde_json::from_slice(&read_backup(backup.ok_or(unreadable)?)?)?;
+        let state = serde_json::from_slice(&backup.ok_or(unreadable)?.read(BACKUP_FILE)?)?;
         log::info!("app state: restored from the backup");
         Ok(state)
     })
-}
-
-/// Another program, such as an antivirus, may hold the file for a moment.
-fn read_backup(backup: &Backup) -> io::Result<Vec<u8>> {
-    let path = backup.dir.join(BACKUP_FILE);
-    let mut attempt = 1;
-    loop {
-        match fs::read(&path) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                if attempt == READ_ATTEMPTS {
-                    backup.unread.store(true, Ordering::Relaxed);
-                    return Err(e);
-                }
-            }
-            done => return done,
-        }
-        attempt += 1;
-        std::thread::sleep(READ_RETRY);
-    }
-}
-
-fn set_unread_aside(backup: &Backup) -> io::Result<()> {
-    if backup.unread.load(Ordering::Relaxed) {
-        match fs::rename(backup.dir.join(BACKUP_FILE), backup.dir.join(UNREAD_FILE)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                log::warn!("app state: not saved, the unread backup could not be set aside: {e}");
-                return Err(e);
-            }
-            _ => backup.unread.store(false, Ordering::Relaxed),
-        }
-    }
-    Ok(())
 }
 
 /// On the disk before it gets its name, so there is always one whole backup.
@@ -198,13 +196,30 @@ mod tests {
 
     /// A folder in its place cannot be read on any system.
     #[test]
-    fn a_backup_that_cannot_be_read_is_set_aside_not_written_over() {
+    fn nothing_is_saved_over_a_backup_that_cannot_be_opened() {
         let dir = Folder::new();
         fs::create_dir(dir.0.dir.join(BACKUP_FILE)).unwrap();
         assert!(from_bytes(Some(&dir.0), b"").is_err());
-        to_bytes(Some(&dir.0), &state(1)).unwrap();
-        assert!(dir.0.dir.join(UNREAD_FILE).is_dir());
-        assert_eq!(from_bytes(Some(&dir.0), b"").unwrap(), state(1));
+        assert!(to_bytes(Some(&dir.0), &state(1)).is_err());
+    }
+
+    #[test]
+    fn nothing_is_saved_when_the_state_file_cannot_be_opened() {
+        let dir = Folder::new();
+        let whole = to_bytes(Some(&dir.0), &state(1)).unwrap();
+        fs::create_dir(dir.0.dir.join(STATE_FILE)).unwrap();
+        assert!(dir.0.read(STATE_FILE).is_err());
+        assert!(to_bytes(Some(&dir.0), &State::new()).is_err());
+        assert_eq!(fs::read(dir.0.dir.join(BACKUP_FILE)).unwrap(), whole);
+        from_bytes(Some(&dir.0), &whole).unwrap();
+        assert!(to_bytes(Some(&dir.0), &state(2)).is_ok(), "the plugin could open it after all");
+    }
+
+    #[test]
+    fn a_first_start_saves() {
+        let dir = Folder::new();
+        assert!(dir.0.read(STATE_FILE).is_err());
+        assert!(to_bytes(Some(&dir.0), &state(1)).is_ok());
     }
 
     #[cfg(windows)]
@@ -222,15 +237,4 @@ mod tests {
         release.join().unwrap();
     }
 
-    /// Otherwise the next start would find a whole file, never look at the backup and later write over it.
-    #[test]
-    fn nothing_is_saved_while_an_unread_backup_cannot_be_set_aside() {
-        let dir = Folder::new();
-        fs::create_dir(dir.0.dir.join(BACKUP_FILE)).unwrap();
-        fs::create_dir_all(dir.0.dir.join(UNREAD_FILE).join("in the way")).unwrap();
-        assert!(from_bytes(Some(&dir.0), b"").is_err());
-        assert!(to_bytes(Some(&dir.0), &state(1)).is_err());
-        fs::remove_dir_all(dir.0.dir.join(BACKUP_FILE)).unwrap();
-        assert!(to_bytes(Some(&dir.0), &state(1)).is_ok(), "nothing left to protect");
-    }
 }

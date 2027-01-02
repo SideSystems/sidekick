@@ -16,6 +16,7 @@ import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { LivePill, Uptime } from "@/components/LiveSignal";
 import { PartnerBadge } from "@/features/partners/PartnerBadge";
 import { useEditableChannels, useIsPartner } from "@/features/partners/partners";
+import { useChannelLayout } from "@/features/partners/layout/useChannelLayout";
 import { toggleChannelLook, useChannelLook } from "@/features/partners/layout/useChannelLook";
 import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
@@ -62,6 +63,8 @@ export function ChannelHeader({
   const [error, setError] = useState<string | null>(null);
   const live = channel.live;
   const { shown: lookShown } = useChannelLook(slug);
+  // A partner can have them among their blocks instead.
+  const goalsInBlock = useChannelLayout(slug)?.blocks.some((b) => b.type === "goals");
   const me = useSession((s) => s.user);
   /** Your own channel: no following or subbing yourself. */
   const own = me !== null && me.id === channel.userId;
@@ -199,7 +202,7 @@ export function ChannelHeader({
             </button>
           </div>
           {live && <LiveStats viewers={live.viewers} subscribers={channel.subscribers} />}
-          <ChannelGoals slug={slug} />
+          {!goalsInBlock && <ChannelGoals slug={slug} />}
         </div>
       </div>
     </div>

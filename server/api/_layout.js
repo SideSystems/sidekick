@@ -51,6 +51,11 @@ const optional = (check) => (value, at) => (value === undefined || value === nul
 
 const pattern = (regex) => (value, at) => (typeof value === "string" && regex.test(value) ? value : refuse(at));
 
+const oneOf =
+  (...values) =>
+  (value, at) =>
+    values.includes(value) ? value : refuse(at);
+
 const icon = pattern(/^(brand:[a-z]{1,20}|lucide:[A-Za-z0-9]{1,40})$/);
 const time = pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -226,9 +231,42 @@ const TYPES = {
       ad: bool,
     },
   },
+  card: {
+    looks: { banner: [3, 2], side: [5, 2], over: [3, 2], only: [3, 1] },
+    repeat: true,
+    fields: {
+      text: prose,
+      bg: optional(color),
+      bg2: optional(color),
+      ink: optional(color),
+      height: optional((value, at) => (Number.isInteger(value) && value >= 48 && value <= 240 ? value : refuse(at))),
+      url: optional(https),
+      cta: optional(str(24)),
+    },
+  },
+  game: { looks: { cover: [3, 2], banner: [3, 2] }, fields: { past: bool } },
+  goals: { looks: { bars: [3, 2], rings: [5, 1] }, fields: {} },
+  clip: {
+    looks: { large: [3, 3], row: [3, 1] },
+    repeat: true,
+    fields: { clip: optional(pattern(/^clip_[A-Za-z0-9]{10,40}$/)) },
+  },
+  gallery: { looks: { grid: [4, 3], slide: [3, 3] }, fields: { sort: oneOf("week", "newest"), count: oneOf(3, 4, 6) } },
+  recordings: { looks: { grid: [4, 3], list: [3, 2] }, fields: { count: oneOf(3, 4, 6) } },
+  supporters: {
+    looks: { list: [3, 2], podium: [4, 3] },
+    fields: { source: oneOf("subs", "kicks"), period: oneOf("week", "month", "allTime"), count: oneOf(3, 5, 10) },
+  },
+  friends: {
+    looks: { list: [3, 2], row: [3, 2] },
+    fields: { liveFirst: bool, rows: rows(12, { slug: pattern(/^[A-Za-z0-9_-]{1,40}$/) }) },
+  },
+  emotes: { looks: { grid: [3, 2], large: [3, 2] }, fields: { source: oneOf("all", "kick", "7tv") } },
   spotify: { looks: { row: [3, 1], cover: [4, 2], record: [3, 3] }, fields: { idle: optional(title) } },
   blerp: { looks: { row: [3, 1], card: [3, 2] }, fields: { text: optional(title) } },
 };
+
+const ALIGN = object({ x: optional(oneOf("left", "center", "right")), y: optional(oneOf("top", "middle", "bottom")) });
 
 function cleanBlock(raw, at) {
   if (!isObject(raw)) refuse(at);
@@ -239,7 +277,7 @@ function cleanBlock(raw, at) {
   const { x, y, w, h } = raw;
   const [minW, minH] = looks[raw.look];
   if (![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 || w < minW || h < minH || x + w > COLS || y + h > MAX_ROWS) refuse(at);
-  const common = pick({ title: optional(title), titleIcon: optional(icon), style: blockStyle }, raw, at);
+  const common = pick({ title: optional(title), titleIcon: optional(icon), style: blockStyle, align: optional(ALIGN) }, raw, at);
   return { id, type: raw.type, look: raw.look, x, y, w, h, ...common, ...pick(fields, raw, at) };
 }
 

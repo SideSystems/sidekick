@@ -17,10 +17,12 @@ import { blockProblem, LINK_PLATFORMS, platformHost } from "../layout/links";
 import { paintOn } from "../layout/LayoutGrid";
 import { isCard, paintPlace, paintProps } from "../layout/paint";
 import { BLOCKS, homeZone, type Block, type BlockOf, type Style } from "../layout/schema";
+import { AlignField } from "./AlignField";
 import { NO_ROOM } from "./BlockDnd";
 import { GAP, ROW } from "./blockDrag";
 import { TypeIcon } from "./BlockPalette";
 import { WIDE_PX } from "./Canvas";
+import { ClipField } from "./ClipField";
 import { useDraft, withStyle } from "./draft";
 import { AREA, Field, Heading, INPUT, SQUARE } from "./fields";
 import { IconPicker } from "./IconPicker";
@@ -66,6 +68,7 @@ export function Inspector({ ctx, hasDiscord }: { ctx: BlockContext; hasDiscord: 
           ) : (
             <>
               <Looks block={block} ctx={ctx} />
+              <AlignField block={block} />
               <BlockColors block={block} />
             </>
           )}
@@ -96,6 +99,8 @@ const sampleRows = (type: Block["type"]): object => {
       ],
     };
   if (type === "list") return PRESETS["Chat rules"]!();
+  if (type === "friends") return { rows: [{ slug: "kick" }] };
+  if (type === "card") return { title: t("Title"), text: t("Text") };
   if (type === "team") return { rows: [{ name: t("Name"), role: t("Role") }] };
   return {};
 };
@@ -264,7 +269,169 @@ function Fields({ block, slug, set, title, pick, hasDiscord }: FieldsProps) {
       />
     </Field>
   );
+  const choice = <T extends string | number>(label: string, key: string, options: [T, string][]) => (
+    <div className="flex flex-col gap-1.5 text-xs text-mist">
+      {label}
+      <Select
+        value={(block as unknown as Record<string, T>)[key]!}
+        label={label}
+        onChange={(value) => set({ [key]: value })}
+        options={options.map(([value, name]) => ({ value, label: name }))}
+        className="h-9 w-full rounded-xl"
+      />
+    </div>
+  );
+  const counts = (...numbers: number[]) => numbers.map((n): [number, string] => [n, String(n)]);
+  const toggle = (label: string, key: string) => (
+    <label className="flex items-center justify-between gap-3 text-[0.8125rem] text-mist">
+      {label}
+      <Switch checked={(block as unknown as Record<string, boolean>)[key]!} onChange={(on) => set({ [key]: on })} />
+    </label>
+  );
   switch (block.type) {
+    case "card":
+      return (
+        <>
+          {title()}
+          <Field label={t("Description")}>
+            <textarea value={block.text} maxLength={500} rows={4} onChange={(e) => set({ text: e.target.value })} className={AREA} />
+          </Field>
+          <div className="text-xs text-mist">
+            <Color
+              label={t("Banner colour")}
+              value={block.bg}
+              usual="#1d1d20"
+              clear
+              onChange={(bg) => set({ bg, ...(!bg && { bg2: undefined }) })}
+            />
+            {block.bg && <Color label={t("Blends into")} value={block.bg2} usual={block.bg} clear onChange={(bg2) => set({ bg2 })} />}
+            <Color label={t("Text on the banner")} value={block.ink} usual="#ffffff" clear onChange={(ink) => set({ ink })} />
+          </div>
+          {block.look === "banner" && (
+            <>
+              <label className="flex items-center justify-between gap-3 text-[0.8125rem] text-mist">
+                {t("Set the banner's height")}
+                <Switch checked={block.height !== undefined} onChange={(on) => set({ height: on ? 120 : undefined })} />
+              </label>
+              {block.height !== undefined && (
+                <input
+                  type="range"
+                  aria-label={t("Banner height")}
+                  min={48}
+                  max={240}
+                  value={block.height}
+                  onChange={(e) => set({ height: Number(e.target.value) })}
+                  className="w-full cursor-pointer accent-signal"
+                />
+              )}
+            </>
+          )}
+          <Field label={t("Link, optional")} hint={t("The whole card then opens it.")}>
+            <input
+              type="url"
+              value={block.url ?? ""}
+              maxLength={500}
+              placeholder="https://"
+              onChange={(e) => set({ url: optional(e.target.value.trim()) })}
+              className={INPUT}
+            />
+          </Field>
+          {block.url && text(t("Text of the link"), "cta", 24, t("Open"))}
+        </>
+      );
+    case "game":
+      return (
+        <>
+          {text(t("Text above the game"), "title", 60, t("Playing now"))}
+          {toggle(t("Show earlier games too"), "past")}
+          <p className="text-xs leading-snug text-fog">{t("Off stream it shows the last game.")}</p>
+        </>
+      );
+    case "goals":
+      return (
+        <>
+          {title()}
+          <p className="text-xs leading-snug text-fog">
+            {t("The goals come from your Kick dashboard. While this block is here, they are not in the header.")}
+          </p>
+        </>
+      );
+    case "clip":
+      return (
+        <>
+          {text(t("Title"), "title", 60, t("The name of the clip"))}
+          <ClipField slug={slug} clip={block.clip} onChange={(clip) => set({ clip })} />
+        </>
+      );
+    case "gallery":
+      return (
+        <>
+          {title(t("Clips"))}
+          {choice(t("Which clips"), "sort", [
+            ["week", t("Most watched this week")],
+            ["newest", t("The newest")],
+          ])}
+          {choice(t("How many"), "count", counts(3, 4, 6))}
+        </>
+      );
+    case "recordings":
+      return (
+        <>
+          {title(t("Latest streams"))}
+          {choice(t("How many"), "count", counts(3, 4, 6))}
+        </>
+      );
+    case "supporters":
+      return (
+        <>
+          {title(block.source === "kicks" ? t("Top KICKs gifters") : t("Top sub gifters"))}
+          {choice(t("What counts"), "source", [
+            ["subs", t("Gifted subs")],
+            ["kicks", "KICKs"],
+          ])}
+          {choice(t("Time"), "period", [
+            ["week", t("This week")],
+            ["month", t("This month")],
+            ["allTime", t("All time")],
+          ])}
+          {block.look === "list" && choice(t("How many"), "count", counts(3, 5, 10))}
+          <p className="text-xs leading-snug text-fog">{t("A board you turned off on Kick stays empty here.")}</p>
+        </>
+      );
+    case "friends":
+      return (
+        <>
+          {title(t("Befriended streamers"))}
+          {toggle(t("Live ones first"), "liveFirst")}
+          <Rows rows={block.rows} max={12} empty={{ slug: "" }} add={t("Add a streamer")} onChange={(rows) => set({ rows })}>
+            {(row, change, remove) => (
+              <div className="flex gap-1">
+                <input
+                  value={row.slug}
+                  maxLength={100}
+                  placeholder={t("Name on Kick")}
+                  aria-label={t("Name on Kick")}
+                  // A pasted address is as good as the name.
+                  onChange={(e) => change({ slug: e.target.value.trim().replace(/^(https:\/\/)?(www\.)?kick\.com\/([^/?#]*).*$/i, "$3") })}
+                  className={INPUT}
+                />
+                {remove}
+              </div>
+            )}
+          </Rows>
+        </>
+      );
+    case "emotes":
+      return (
+        <>
+          {title(t("Emotes"))}
+          {choice(t("Which emotes"), "source", [
+            ["all", t("Kick and 7TV")],
+            ["kick", "Kick"],
+            ["7tv", "7TV"],
+          ])}
+        </>
+      );
     case "spotify":
       return (
         <>

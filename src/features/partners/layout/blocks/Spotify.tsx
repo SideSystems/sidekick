@@ -78,7 +78,7 @@ export function SpotifyBlock({ block, ctx }: { block: BlockOf<"spotify">; ctx: B
         <Out
           url={song?.url ?? null}
           ctx={ctx}
-          className="flex h-full w-full flex-col items-center justify-center gap-3 px-3.5 py-3 text-center"
+          className="flex h-full w-full flex-col [align-items:var(--ax,center)] [justify-content:var(--ay,center)] gap-3 px-3.5 py-3 [text-align:var(--tx,center)]"
         >
           <Title block={block} />
           <span className="relative block h-25 w-[150px] shrink-0">
@@ -103,10 +103,14 @@ export function SpotifyBlock({ block, ctx }: { block: BlockOf<"spotify">; ctx: B
             className="absolute -inset-[30%] size-[160%] max-w-none object-cover opacity-35 blur-3xl"
           />
         )}
-        <Out url={song?.url ?? null} ctx={ctx} className="relative flex h-full w-full items-center gap-3.5 px-3.5 py-2.5 text-left">
+        <Out
+          url={song?.url ?? null}
+          ctx={ctx}
+          className="relative flex h-full w-full [align-items:var(--ay,center)] [justify-content:var(--ax,flex-start)] gap-3.5 px-3.5 py-2.5 [text-align:var(--tx,left)]"
+        >
           <Cover song={song} className="size-22" />
-          <span className="min-w-0 flex-1">
-            <span className="mb-1.5 flex items-center gap-1.5 text-xs text-mist">
+          <span className="min-w-0 flex-[var(--fill,1)]">
+            <span className="mb-1.5 [justify-content:var(--ax,flex-start)] flex items-center gap-1.5 text-xs text-mist">
               {logo}
               {block.title || (song ? t("Now playing") : "Spotify")}
             </span>
@@ -119,11 +123,15 @@ export function SpotifyBlock({ block, ctx }: { block: BlockOf<"spotify">; ctx: B
 
   return (
     <Sheet className="p-0">
-      <Out url={song?.url ?? null} ctx={ctx} className="flex h-full w-full flex-col justify-center gap-2 px-3.5 py-2.5 text-left">
+      <Out
+        url={song?.url ?? null}
+        ctx={ctx}
+        className="flex h-full w-full flex-col [justify-content:var(--ay,center)] gap-2 px-3.5 py-2.5 [text-align:var(--tx,left)]"
+      >
         <Title block={block} />
-        <span className="flex w-full items-center gap-3">
+        <span className="flex w-full items-center gap-3 [justify-content:var(--ax,flex-start)]">
           <Record song={song} className="size-9" />
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-[var(--fill,1)]">
             {words()}
             {song && <Progress song={song} />}
           </span>

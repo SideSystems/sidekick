@@ -22,9 +22,12 @@ export function ListBlock({ block }: { block: BlockOf<"list"> }) {
       <Title block={block} />
       {rows.length === 0 && <Nothing />}
       {look === "tiles" ? (
-        <dl className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2">
+        <dl className="grid flex-[var(--tall,1)] grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2">
           {rows.map((row, i) => (
-            <div key={i} className="flex min-w-0 items-center gap-3 rounded-[14px] bg-raised px-3 py-2">
+            <div
+              key={i}
+              className="flex min-w-0 items-center [justify-content:var(--ax,flex-start)] gap-3 rounded-[14px] bg-raised px-3 py-2"
+            >
               <RowIcon icon={row.icon} gap={false} large />
               <div className="min-w-0">
                 <dt className="text-2xs text-fog">{row.name}</dt>
@@ -36,15 +39,18 @@ export function ListBlock({ block }: { block: BlockOf<"list"> }) {
       ) : look === "names" ? (
         <dl className="flex flex-col gap-2">
           {rows.map((row, i) => (
-            <div key={i} className="flex min-w-0 items-center gap-x-2.5 gap-y-1 @max-[230px]:flex-wrap">
+            <div
+              key={i}
+              className="flex min-w-0 items-center [justify-content:var(--ax,flex-start)] gap-x-2.5 gap-y-1 @max-[230px]:flex-wrap"
+            >
               <RowIcon icon={row.icon} gap={gap} />
               <dt className="max-w-[60%] rounded-full bg-signal px-3 py-0.5 text-xs font-bold text-signal-ink">{row.name}</dt>
-              <dd className="min-w-0 flex-1 text-mist @max-[230px]:basis-full">{row.value}</dd>
+              <dd className="min-w-0 flex-[var(--fill,1)] text-mist @max-[230px]:basis-full">{row.value}</dd>
             </div>
           ))}
         </dl>
       ) : (
-        <dl className="flex flex-1 flex-col divide-y divide-seam">
+        <dl className="flex flex-[var(--tall,1)] flex-col divide-y divide-seam">
           {rows.map((row, i) => (
             <div key={i} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-between gap-3 py-1">
               <dt className="flex min-w-[40%] items-center gap-2.5 text-fog">

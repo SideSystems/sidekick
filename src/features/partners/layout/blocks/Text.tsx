@@ -11,7 +11,7 @@ export function TextBlock({ block }: { block: BlockOf<"text"> }) {
     <Sheet
       top={!banner}
       tint={highlight ? "var(--color-signal-soft)" : undefined}
-      className={cn(banner && "items-center text-center", highlight && "bg-signal-soft px-4.5 py-4")}
+      className={cn(banner && "[align-items:var(--ax,center)] text-center", highlight && "bg-signal-soft px-4.5 py-4")}
     >
       {highlight && (
         <Watermark className="-top-6 -right-4 size-28 text-signal">

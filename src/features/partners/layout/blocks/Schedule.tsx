@@ -32,7 +32,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
 
   if (block.look === "next") {
     return (
-      <Sheet className="flex-row items-center justify-start gap-4">
+      <Sheet row className="flex-row items-center justify-start gap-4">
         <span className="flex size-21 shrink-0 flex-col items-center justify-center rounded-[20px] bg-signal font-semibold text-signal-ink tabular">
           {next && !paused ? (
             <>
@@ -73,7 +73,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
     return (
       <Sheet top>
         {title}
-        <ol className={cn("grid flex-1 grid-cols-7 gap-1.5", paused && "opacity-45")}>
+        <ol className={cn("grid flex-[var(--tall,1)] grid-cols-7 gap-1.5", paused && "opacity-45")}>
           {Array.from({ length: 7 }, (_, day) => {
             const streams = slots.filter((slot) => weekdayIn(slot.start, zone) === day);
             const today = weekdayIn(now, zone) === day;
@@ -108,7 +108,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
     <Sheet top>
       {title}
       {week.length === 0 && <Nothing />}
-      <ol className={cn("flex flex-1 flex-col gap-1.5", paused && "opacity-45")}>
+      <ol className={cn("flex flex-[var(--tall,1)] flex-col gap-1.5", paused && "opacity-45")}>
         {week.map((slot, i) => {
           const isNext = slot === next && !paused;
           return (

@@ -166,3 +166,30 @@ test("leaves out empty looks and what a part cannot have", () => {
   const clean = cleanLayout({ v: 1, blocks: [], theme: {}, zone: null, page: { accent: "#000000" }, chat: { radius: 3, opacity: 0 } });
   assert.deepEqual(clean, { v: 1, blocks: [], chat: { opacity: 0 } });
 });
+
+test("the blocks with data from Kick take only what they offer", () => {
+  refusesField("clip", "clip", "https://kick.com/x");
+  refusesField("clip", "clip", "clip_../../evil00");
+  refusesField("gallery", "sort", "oldest");
+  refusesField("gallery", "count", 5);
+  refusesField("recordings", "count", "4");
+  refusesField("supporters", "source", "money");
+  refusesField("supporters", "period", "constructor");
+  refusesField("friends", "rows.0.slug", "a/b");
+  refusesField("friends", "liveFirst", 1);
+  refusesField("emotes", "source", "");
+  refusesField("game", "past", "yes");
+});
+
+test("a card takes only colours, a known place and a link that is safe", () => {
+  refusesField("card", "bg", "red");
+  refusesField("card", "ink", "url(x)");
+  refusesField("card", "height", 241);
+  refusesField("card", "url", "javascript:alert(1)");
+});
+
+test("a block is aligned only to a side it has", () => {
+  refusesField("card", "align.x", "top");
+  refusesField("card", "align.y", 1);
+  refusesField("card", "align", "left");
+});

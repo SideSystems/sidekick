@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import SAMPLE from "../../../../server/testing/layout-sample.json";
-import { blockProblem, isDiscordInvite, platformHost, safeHost } from "./links";
+import { blockProblem, clipIdOf, isDiscordInvite, platformHost, safeHost } from "./links";
 import { BLOCKS, parseLayout, type Block, type BlockOf, type BlockType } from "./schema";
 
 const sample = () => structuredClone(SAMPLE) as { v: number; blocks: Record<string, unknown>[] };
@@ -114,4 +114,12 @@ it("leaves out a block whose day or time does not exist, which no clock could sh
   expect(ids({ ...schedule, rows: [{ day: 0, start: "25:00" }] })).toEqual([]);
   expect(ids({ ...schedule, pause: "soon" })).toEqual([]);
   expect(ids({ ...code, until: { day: "2027-02-30", tz: "Europe/Prague" } })).toEqual([]);
+});
+
+it("finds a clip in its link", () => {
+  const id = "clip_01JABCDEFGHJKMNPQRSTVWXYZ0";
+  for (const link of [id, ` ${id} `, `https://kick.com/rivercat/clips/${id}`, `https://kick.com/rivercat?clip=${id}&t=1`])
+    expect(clipIdOf(link), link).toBe(id);
+  for (const link of ["", "https://kick.com/rivercat", "clip_short", `${id}${"A".repeat(40)}`])
+    expect(clipIdOf(link), link).toBeUndefined();
 });

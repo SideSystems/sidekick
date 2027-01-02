@@ -72,6 +72,12 @@ export function blerpNameOf(raw: string): string | null | undefined {
   return name === "" ? null : /^[A-Za-z0-9_-]{1,50}$/.test(name) ? name : undefined;
 }
 
+/** The id of a Kick clip in its link, or by itself. */
+export const clipIdOf = (link: string) => /(?:^|[/=])(clip_[A-Za-z0-9]{10,40})(?![A-Za-z0-9])/.exec(link.trim())?.[1];
+
+/** The name in kick.com/<name>. */
+export const isChannelName = (name: string) => /^[A-Za-z0-9_-]{1,40}$/.test(name);
+
 /** `YYYY-MM-DD`, a day that exists. */
 export const isDay = (day: string) => z.iso.date().safeParse(day).success;
 
@@ -98,6 +104,10 @@ export function blockProblem(block: Block): string | null {
       if (!block.code.trim()) return "Add the code";
       if (block.until && !isDay(block.until.day)) return BAD_DAY;
       return !block.url || safeHost(block.url) ? null : BAD_URL;
+    case "card":
+      return !block.url || safeHost(block.url) ? null : BAD_URL;
+    case "friends":
+      return block.rows.every((row) => isChannelName(row.slug)) ? null : "A channel has only the name from its address on Kick";
     default:
       return null;
   }

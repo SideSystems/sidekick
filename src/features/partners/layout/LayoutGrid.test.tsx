@@ -36,6 +36,15 @@ it("draws every block of the sample, in every look", () => {
     code: "RIVERCAT10",
     faq: "Přesně v rozvrhu.",
     team: "Hlavní moderátor",
+    card: "Můj setup",
+    clip: "",
+    gallery: "",
+    recordings: "",
+    supporters: "Top KICKs gifters",
+    friends: "Kamarádi",
+    emotes: "Emotes",
+    goals: "",
+    game: "",
   };
   for (const block of layout.blocks)
     for (const look of BLOCKS[block.type].looks) {
@@ -106,3 +115,13 @@ it("an empty block is drawn only in the dashboard", () => {
 });
 
 it("nothing opens from the dashboard", () => expect(draw(layout, { ctx: { ...ctx, interactive: false } })).not.toContain("<button"));
+
+it("puts the content where the partner wants it, in every block and look", () => {
+  for (const block of layout.blocks)
+    for (const look of BLOCKS[block.type].looks) {
+      const html = one({ ...block, look: look.name, align: { x: "right", y: "bottom" } });
+      expect(html, `${block.type} ${look.name}`).toContain("--ax:flex-end;--tx:right");
+      expect(html, `${block.type} ${look.name}`).toContain("--ay:flex-end");
+      expect(one({ ...block, look: look.name, align: undefined })).not.toContain("--ax:");
+    }
+});

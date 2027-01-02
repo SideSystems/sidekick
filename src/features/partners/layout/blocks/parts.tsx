@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { BlockIcon } from "../BlockIcon";
 import type { Paint } from "../paint";
-import type { Block } from "../schema";
+import type { Align, Block } from "../schema";
 
 export interface BlockContext {
   slug: string;
@@ -20,26 +20,51 @@ export interface BlockContext {
 /** How the partner coloured the block; the variables are on the element around it (`paintProps`). */
 export const PaintContext = createContext<Pick<Paint, "background" | "radius"> | null>(null);
 
+export const AlignContext = createContext<Align | undefined>(undefined);
+
+const ACROSS = { left: "flex-start", center: "center", right: "flex-end" };
+const DOWN = { top: "flex-start", middle: "center", bottom: "flex-end" };
+
+/**
+ * The partner's alignment for the parts of a block: `--ax` and `--ay` place them, `--tx` the text. So that there is something to move,
+ * `--fill` stops a text from taking the rest of its row, and `--tall` and `--push` a part from taking the rest of the height.
+ * Each part falls back to what its look has: `[justify-content:var(--ax,flex-start)]`.
+ */
+function alignVars({ x, y }: Align): CSSProperties {
+  return {
+    ...(x && { "--ax": ACROSS[x], "--tx": x, "--fill": "0 1 auto", textAlign: x }),
+    ...(y && { "--ay": DOWN[y], "--tall": "0 0 auto", "--push": "0px" }),
+  } as CSSProperties;
+}
+
 /**
  * The flat sheet a block is drawn on. `top`: its content starts at the top, or else is centred. `tint` is a colour over the background
  * the partner chose; without one the sheet has the colour from its class.
  */
 export function Sheet({
   top = false,
+  row = false,
   tint,
   className,
   children,
 }: {
   top?: boolean;
+  /** Its parts are beside each other. */
+  row?: boolean;
   tint?: string;
   className?: string;
   children: ReactNode;
 }) {
   const { background, radius } = useContext(PaintContext) ?? {};
+  const align = useContext(AlignContext) ?? {};
   return (
     <div
       style={{
         borderRadius: radius,
+        ...alignVars(align),
+        ...(row
+          ? { ...(align.x && { justifyContent: ACROSS[align.x] }), ...(align.y && { alignItems: DOWN[align.y] }) }
+          : align.y && { justifyContent: DOWN[align.y] }),
         ...(background && {
           background: tint ? `linear-gradient(${tint}, ${tint}), ${background}` : background,
           color: "var(--color-paper)",
@@ -58,13 +83,18 @@ export function Sheet({
 
 /** The block's heading with its icon, or `fallback` when the partner wrote none; `aside` is at its right end. */
 export function Title({ block, fallback, aside, className }: { block: Block; fallback?: string; aside?: ReactNode; className?: string }) {
+  const centred = useContext(AlignContext)?.x === "center" && !!aside;
   const text = block.title || fallback;
   if (!text && !block.titleIcon && !aside) return null;
   return (
     <h3 className={cn("flex min-w-0 items-center gap-2 text-sm font-semibold", className)}>
-      {block.titleIcon && <BlockIcon name={block.titleIcon} className="text-signal" />}
-      <span className="min-w-0 flex-1">{text}</span>
-      {aside}
+      {/* As wide as what is at the right end, so that the middle is the block's. */}
+      {centred && <span className="flex-1" />}
+      <span className={cn("flex min-w-0 items-center gap-2 [justify-content:var(--ax,flex-start)]", !centred && "flex-1")}>
+        {block.titleIcon && <BlockIcon name={block.titleIcon} className="text-signal" />}
+        <span className="min-w-0">{text}</span>
+      </span>
+      {centred ? <span className="flex flex-1 justify-end">{aside}</span> : aside}
     </h3>
   );
 }

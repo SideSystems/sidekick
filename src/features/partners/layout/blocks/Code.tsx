@@ -118,9 +118,9 @@ export function CodeBlock({ block, ctx }: { block: BlockOf<"code">; ctx: BlockCo
   const meta = (block.ad || block.url || day) && (
     <div
       className={cn(
-        "flex min-w-0 gap-x-3 text-xs [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:-left-[9px] [&>*+*]:before:content-['·']",
+        "flex min-w-0 [justify-content:var(--ax,flex-start)] gap-x-3 text-xs [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:-left-[9px] [&>*+*]:before:content-['·']",
         look === "line" ? "overflow-hidden whitespace-nowrap" : "flex-wrap overflow-hidden",
-        look === "large" && "justify-center",
+        look === "large" && "[justify-content:var(--ax,center)]",
         voucher ? "opacity-80" : "text-fog",
       )}
     >
@@ -158,10 +158,15 @@ export function CodeBlock({ block, ctx }: { block: BlockOf<"code">; ctx: BlockCo
     return (
       <div className="h-full" style={LARGE}>
         <Sheet className="gap-0 p-0 text-center">
-          <div className={cn("flex min-h-0 flex-1 flex-col items-center justify-center px-4 pt-4.5 pb-1 text-signal", faded)}>
+          <div
+            className={cn(
+              "flex min-h-0 flex-1 flex-col [align-items:var(--ax,center)] [justify-content:var(--ay,center)] px-4 pt-4.5 pb-1 text-signal",
+              faded,
+            )}
+          >
             {value("text-[3.5rem]", "text-[2rem]")}
           </div>
-          <div className="flex min-w-0 flex-col items-center gap-1 px-4.5 pb-3">
+          <div className="flex min-w-0 flex-col [align-items:var(--ax,center)] gap-1 px-4.5 pb-3">
             {title}
             {meta}
           </div>
@@ -183,7 +188,12 @@ export function CodeBlock({ block, ctx }: { block: BlockOf<"code">; ctx: BlockCo
         >
           {line ? value("text-[1.3125rem]", "text-[0.8125rem]") : value("text-[1.6875rem]", "text-base")}
         </div>
-        <div className={cn("flex min-w-0 flex-1 pl-5", line ? "items-center gap-3 pr-2.5" : "flex-col justify-center gap-1 py-3 pr-3.5")}>
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 pl-5",
+            line ? "[align-items:var(--ay,center)] gap-3 pr-2.5" : "flex-col [justify-content:var(--ay,center)] gap-1 py-3 pr-3.5",
+          )}
+        >
           <div className={cn("min-w-0", line ? "flex-1 [&>h3]:line-clamp-1" : "flex flex-col gap-1")}>
             {title}
             {meta}

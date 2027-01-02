@@ -22,7 +22,7 @@ export function FaqBlock({ block, interactive }: { block: BlockOf<"faq">; intera
                 tabIndex={interactive ? undefined : -1}
                 className="flex cursor-pointer list-none items-center justify-between gap-2.5 px-3 py-2 font-semibold"
               >
-                <span className="min-w-0">{row.q}</span>
+                <span className="min-w-0 flex-1">{row.q}</span>
                 <ChevronDown aria-hidden className="size-4 shrink-0 text-fog transition-transform duration-200 group-open/faq:rotate-180" />
               </summary>
               <p className="px-3 pb-2.5 whitespace-pre-line text-mist">{row.a}</p>

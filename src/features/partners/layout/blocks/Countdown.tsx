@@ -9,7 +9,7 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
   const left = Math.floor((Date.parse(block.at) - useNow()) / 1000);
   if (!(left > 0))
     return (
-      <Sheet className="items-center text-center">
+      <Sheet className="[align-items:var(--ax,center)] text-center">
         <Title block={block} className="text-xs text-fog" />
         <p className="text-xl font-bold tracking-[-0.02em] text-signal">{block.done || t("It's here!")}</p>
       </Sheet>
@@ -24,9 +24,9 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
 
   if (block.look === "line")
     return (
-      <Sheet className="flex-row flex-wrap items-center justify-between gap-x-3">
+      <Sheet row className="flex-row flex-wrap items-center justify-between gap-x-3">
         {block.titleIcon && <BlockIcon name={block.titleIcon} className="text-signal" />}
-        <h3 className="min-w-24 flex-1 text-sm font-semibold">{block.title}</h3>
+        <h3 className="min-w-24 flex-[var(--fill,1)] text-sm font-semibold">{block.title}</h3>
         <span role="timer" className="flex flex-wrap gap-1.5">
           {parts.map(([value, , unit]) => (
             <span
@@ -44,7 +44,10 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
   return (
     <Sheet>
       <Title block={block} />
-      <div role="timer" className={flip ? "flex gap-2" : "flex items-start gap-[7px] @max-[270px]:gap-1"}>
+      <div
+        role="timer"
+        className={flip ? "flex gap-2" : "flex items-start [justify-content:var(--ax,flex-start)] gap-[7px] @max-[270px]:gap-1"}
+      >
         {parts.map(([value, name], i) => (
           <Fragment key={name}>
             {!flip && i > 0 && (

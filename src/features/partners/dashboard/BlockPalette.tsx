@@ -1,5 +1,26 @@
 import { useDraggable } from "@dnd-kit/core";
-import { CalendarDays, CircleHelp, Link, List, Plus, Share2, TicketPercent, Timer, Type, UsersRound, type LucideIcon } from "lucide-react";
+import {
+  CalendarDays,
+  CircleHelp,
+  Clapperboard,
+  GalleryThumbnails,
+  Gamepad2,
+  HeartHandshake,
+  History,
+  LayoutGrid,
+  Link,
+  List,
+  Plus,
+  Share2,
+  Smile,
+  Target,
+  TicketPercent,
+  Timer,
+  Trophy,
+  Type,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import blerpLogo from "@/assets/blerp.png";
 import { SocialIcon } from "@/components/SocialIcon";
 import { Switch } from "@/components/Switch";
@@ -7,7 +28,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { MAX_BLOCKS } from "../layout/grid";
 import { blerpNameOf } from "../layout/links";
-import { BLOCKS, type BlockType } from "../layout/schema";
+import { BLOCKS, type BlockGroup, type BlockType } from "../layout/schema";
 import { NO_ROOM, paletteId } from "./BlockDnd";
 import { useDraft } from "./draft";
 import { Field, Heading, INPUT } from "./fields";
@@ -23,7 +44,25 @@ const ICONS: Record<Exclude<BlockType, "spotify" | "discord" | "blerp">, LucideI
   code: TicketPercent,
   faq: CircleHelp,
   team: UsersRound,
+  card: GalleryThumbnails,
+  game: Gamepad2,
+  goals: Target,
+  clip: Clapperboard,
+  gallery: LayoutGrid,
+  recordings: History,
+  supporters: Trophy,
+  friends: HeartHandshake,
+  emotes: Smile,
 };
+
+const GROUPS: [BlockGroup, string][] = [
+  ["about", "About you"],
+  ["links", "Links"],
+  ["stream", "Stream"],
+  ["videos", "Videos"],
+  ["community", "Community"],
+  ["sound", "Music and sounds"],
+];
 
 export function TypeIcon({ type, className }: { type: BlockType; className?: string }) {
   const size = cn("size-4 shrink-0", className);
@@ -74,17 +113,22 @@ export function BlockPalette({ still }: { still: boolean }) {
     >
       <section>
         <Heading aside={`${count} / ${MAX_BLOCKS}`}>{t("Add a block")}</Heading>
-        <div className="mt-1.5 flex flex-col">
-          {(Object.keys(BLOCKS) as BlockType[]).map((type) => (
-            <PaletteItem
-              key={type}
-              type={type}
-              used={!BLOCKS[type].repeat && layout.blocks.some((b) => b.type === type)}
-              full={count >= MAX_BLOCKS}
-              still={still}
-            />
-          ))}
-        </div>
+        {GROUPS.map(([group, name]) => (
+          <div key={group} role="group" aria-label={t(name)} className="mt-3 flex flex-col">
+            <h3 className="px-2.5 pb-1 text-xs text-fog">{t(name)}</h3>
+            {(Object.keys(BLOCKS) as BlockType[])
+              .filter((type) => BLOCKS[type].group === group)
+              .map((type) => (
+                <PaletteItem
+                  key={type}
+                  type={type}
+                  used={!BLOCKS[type].repeat && layout.blocks.some((b) => b.type === type)}
+                  full={count >= MAX_BLOCKS}
+                  still={still}
+                />
+              ))}
+          </div>
+        ))}
       </section>
       <section className="flex flex-col gap-3 px-2.5">
         <Heading className="-mx-2.5">{t("Outside the grid")}</Heading>

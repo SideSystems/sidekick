@@ -11,7 +11,13 @@ export function TeamBlock({ block }: { block: BlockOf<"team"> }) {
     <Sheet top>
       <Title block={block} fallback={t("Team")} />
       {people.length === 0 && <Nothing />}
-      <ul className={cards ? "grid flex-1 grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2" : "flex flex-1 flex-col gap-1.5"}>
+      <ul
+        className={
+          cards
+            ? "grid flex-[var(--tall,1)] grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2"
+            : "flex flex-[var(--tall,1)] flex-col gap-1.5"
+        }
+      >
         {people.map((person, i) => (
           <li
             key={i}
@@ -19,7 +25,7 @@ export function TeamBlock({ block }: { block: BlockOf<"team"> }) {
             className={cn(
               "relative min-w-0 overflow-hidden bg-raised",
               cards
-                ? "flex max-h-[150px] flex-col items-center gap-1.5 rounded-2xl px-2 pt-4 pb-3 text-center"
+                ? "flex max-h-[150px] flex-col [align-items:var(--ax,center)] gap-1.5 rounded-2xl px-2 pt-4 pb-3 [text-align:var(--tx,center)]"
                 : "flex max-h-[54px] flex-[1_0_42px] items-center gap-3 rounded-[14px] py-1 pr-3 pl-2 @max-[230px]:max-h-none @max-[230px]:flex-wrap @max-[230px]:gap-y-0.5",
             )}
           >

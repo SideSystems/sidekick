@@ -13,8 +13,10 @@ import { createPortal } from "react-dom";
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragStartEvent } from "@dnd-kit/core";
 import { t } from "@/i18n";
 import { BlockView } from "../layout/BlockView";
-import type { BlockContext } from "../layout/blocks/parts";
+import { PaintContext, type BlockContext } from "../layout/blocks/parts";
 import { COLS, MAX_ROWS, place } from "../layout/grid";
+import { paintOn } from "../layout/LayoutGrid";
+import { paintPlace, paintProps } from "../layout/paint";
 import { BLOCKS, type Block, type BlockType } from "../layout/schema";
 import { cellAt, GAP, measureGrid, ROW } from "./blockDrag";
 import { useDraft } from "./draft";
@@ -43,6 +45,34 @@ interface Drag {
   grid: ReturnType<typeof measureGrid>;
   size: { width: number; height: number };
   to: { x: number; y: number } | null;
+}
+
+/** The block under the pointer. It is drawn outside the canvas, so it brings the colours of the page and its own along. */
+function Held({ drag: { block, size, grid }, ctx }: { drag: Drag; ctx: BlockContext }) {
+  const layout = useDraft((s) => s.content.layout);
+  const page = layout.page && paintPlace(layout.page);
+  const painted = paintOn(layout, page)(block);
+  const { style: colors, ...colorData } = paintProps(painted);
+  return (
+    <div {...(page && paintProps(page))}>
+      <div
+        {...colorData}
+        className="cursor-grabbing rounded-2xl opacity-95 shadow-[var(--shadow-pop)]"
+        style={{
+          ...colors,
+          borderRadius: painted.radius,
+          width: size.width / grid.scale,
+          height: size.height / grid.scale,
+          transform: `scale(${grid.scale})`,
+          transformOrigin: "0 0",
+        }}
+      >
+        <PaintContext value={painted}>
+          <BlockView block={block} ctx={ctx} />
+        </PaintContext>
+      </div>
+    </div>
+  );
 }
 
 export function BlockDnd({ ctx, children }: { ctx: BlockContext; children: ReactNode }) {
@@ -173,19 +203,7 @@ export function BlockDnd({ ctx, children }: { ctx: BlockContext; children: React
       <Context value={{ grid, preview, moving, resize }}>{children}</Context>
       {createPortal(
         <DragOverlay dropAnimation={null} zIndex={200} style={held ? held.size : undefined}>
-          {held && (
-            <div
-              className="cursor-grabbing rounded-2xl opacity-95 shadow-[var(--shadow-pop)]"
-              style={{
-                width: held.size.width / held.grid.scale,
-                height: held.size.height / held.grid.scale,
-                transform: `scale(${held.grid.scale})`,
-                transformOrigin: "0 0",
-              }}
-            >
-              <BlockView block={held.block} ctx={ctx} />
-            </div>
-          )}
+          {held && <Held drag={held} ctx={ctx} />}
         </DragOverlay>,
         document.body,
       )}

@@ -209,6 +209,14 @@ export async function partnerRow(kickUserId, columns = "*") {
   return rows[0] ?? null;
 }
 
+export const isAdmin = (owner) => parseAdminIds(process.env.PARTNER_ADMIN_IDS).has(owner.kickUserId);
+
+export async function requireAdmin(req) {
+  const owner = await verifyKickToken(req);
+  if (!isAdmin(owner)) throw new HttpError(403);
+  return owner;
+}
+
 /** Lets only an approved partner through. */
 export async function requirePartner(req) {
   const owner = await verifyKickToken(req);

@@ -24,4 +24,23 @@ create table if not exists sidekick_partner_editors (
 create index if not exists sidekick_partner_editors_editor on sidekick_partner_editors (editor_id);
 alter table sidekick_partner_editors enable row level security; -- only the service key (this server) reads and writes
 
+-- The partners' own icons and pictures. `id` is the file's name in the bucket. Viewers see an approved one only.
+create table if not exists sidekick_partner_media (
+  id text primary key,
+  partner_id bigint not null references sidekick_partners (kick_user_id) on delete cascade,
+  kind text not null check (kind in ('icon', 'picture')),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists sidekick_partner_media_partner on sidekick_partner_media (partner_id);
+alter table sidekick_partner_media enable row level security;
+revoke all on sidekick_partner_media from anon, authenticated;
+grant select, insert, update, delete on sidekick_partner_media to service_role;
+
+-- Private: the files leave only through this server.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('sidekick-partner-media', 'sidekick-partner-media', false, 1048576, array['image/png', 'image/jpeg'])
+  on conflict (id) do nothing;
+
 commit;

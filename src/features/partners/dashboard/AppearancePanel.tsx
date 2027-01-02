@@ -63,7 +63,7 @@ export function AppearancePanel({ tab, onTab }: { tab: LookTab; onTab(tab: LookT
           <StyleFields
             style={layout.theme}
             onChange={(change) => setStyle("theme", change)}
-            kinds={["color", "gradient", "none"]}
+            kinds={["color", "gradient", "picture", "none"]}
             extras={["opacity", "text", "accent", "button", "radius"]}
             fallback={t("By the viewer's theme")}
             problem={paint(layout.theme, zone?.under ?? page?.under, page?.under).problem}
@@ -73,7 +73,7 @@ export function AppearancePanel({ tab, onTab }: { tab: LookTab; onTab(tab: LookT
             <StyleFields
               style={layout.zone}
               onChange={(change) => setStyle("zone", change)}
-              kinds={["color", "gradient"]}
+              kinds={["color", "gradient", "picture"]}
               extras={[]}
               fallback={t("Nothing")}
               problem={null}
@@ -85,7 +85,7 @@ export function AppearancePanel({ tab, onTab }: { tab: LookTab; onTab(tab: LookT
         <StyleFields
           style={layout.page}
           onChange={(change) => setStyle("page", change)}
-          kinds={["color", "gradient"]}
+          kinds={["color", "gradient", "picture"]}
           extras={layout.page?.bgType ? ["text"] : []}
           fallback={t("By the viewer's theme")}
           problem={page?.problem ?? null}
@@ -95,8 +95,9 @@ export function AppearancePanel({ tab, onTab }: { tab: LookTab; onTab(tab: LookT
         <StyleFields
           style={layout.chat}
           onChange={(change) => setStyle("chat", change)}
-          kinds={["color", "gradient", "none"]}
+          kinds={["color", "gradient", "picture", "none"]}
           extras={["opacity", "text"]}
+          startDark={65}
           fallback={t("By the viewer's theme")}
           problem={(layout.chat && paintChannel(layout, true).chat?.problem) ?? null}
         />

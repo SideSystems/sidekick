@@ -69,6 +69,11 @@ A partner arranges blocks on their channel, and may let up to five other Kick us
 | `editor-find`   | the partner                                  | The Kick user behind a name (`?slug=`), to confirm before adding                          |
 | `editor-add`    | the partner                                  | `{ kickUserId }`; name and picture come from Kick                                         |
 | `editor-remove` | the partner; an editor only themselves       | `{ partnerId, kickUserId }`                                                               |
+| `media` | the partner or their editor | `{ partnerId, kind, data }`: an own `icon` (PNG) or `picture` (JPEG) in base64; waits for an admin |
+| `media-file` | public once approved; before, the partner, their editors and admins | The file (`?id=`) |
+| `media-remove` | the partner or their editor | `{ partnerId, id }` |
+| `media-pending` | admin | What waits for approval and what viewers see |
+| `media-decide` | admin | `{ id, status }`: `approved` or `rejected`, which also takes one down |
 
 `me` lists the channels the user may edit in `editorOf`.
 

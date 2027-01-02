@@ -4,6 +4,7 @@ import { KickMark } from "@/components/PlatformMark";
 import { SOCIAL_NAMES, SocialIcon } from "@/components/SocialIcon";
 import { cn } from "@/lib/cn";
 import type { LinkPlatform } from "@/kick/knownLink";
+import { pictureVar } from "./pictures";
 
 type Icons = Readonly<Record<string, ComponentType<{ className?: string; "aria-hidden"?: boolean }>>>;
 
@@ -25,7 +26,7 @@ const subscribe = (tell: () => void) => {
 };
 const loaded = () => icons;
 
-/** An icon by its saved name: `brand:youtube` or `lucide:Gift`. One this app does not know is a globe. */
+/** An icon by its saved name: `brand:youtube`, `lucide:Gift` or the partner's `own:<file>` (useOwnPictures loads it). One this app does not know is a globe. */
 export function BlockIcon({ name, className }: { name: string; className?: string }) {
   const all = useSyncExternalStore(subscribe, loaded, loaded);
   const [kind, id = ""] = name.split(":");
@@ -36,6 +37,10 @@ export function BlockIcon({ name, className }: { name: string; className?: strin
   const size = cn("size-4 shrink-0", className);
   if (kind === "brand" && id === "kick") return <KickMark className={cn(size, "fill-current")} />;
   if (kind === "brand" && Object.hasOwn(SOCIAL_NAMES, id)) return <SocialIcon platform={id as LinkPlatform} className={size} />;
+  if (kind === "own" && id.endsWith(".png"))
+    return (
+      <span aria-hidden className={cn(size, "inline-block")} style={{ background: `${pictureVar(name)} center / contain no-repeat` }} />
+    );
   // Holds the place until the icons arrive.
   if (general && !all) return <span aria-hidden className={size} />;
   const Icon = (general && all && Object.hasOwn(all, id) && all[id]) || Globe;

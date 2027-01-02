@@ -1,8 +1,9 @@
 // The partners' Streamer Dashboard: who may edit a channel's blocks, and the blocks themselves. Served by
 // server/api/partners/[route].js. Tested in server/test/dashboard.js.
 
-import { cleanBlerpName, cleanLayout } from "./_layout.js";
+import { cleanBlerpName, cleanLayout, onlyPictures, ownPictures } from "./_layout.js";
 import { HttpError, kickByIds, partnerRow, readBody, requirePartner, supabase, verifyKickToken } from "./_partners.js";
+import { mediaOf } from "./_partnerMedia.js";
 import { supabaseFetch } from "./_supabase.js";
 
 const MAX_EDITORS = 5;
@@ -96,6 +97,13 @@ export async function editorRemove(req) {
   await supabaseFetch(`${EDITORS}?partner_id=eq.${partnerId}&editor_id=eq.${kickUserId}`, { method: "DELETE" });
 }
 
+/** The layout as viewers may see it: without pictures no admin has approved. */
+async function approvedOnly(partnerId, layout) {
+  if (ownPictures(layout).length === 0) return layout;
+  const approved = (await mediaOf(partnerId)).filter((m) => m.status === "approved");
+  return onlyPictures(layout, new Set(approved.map((m) => m.id)));
+}
+
 /** For every viewer: the blocks with their look and their version, or null. Who edited them stays on the dashboard. */
 export async function layout(req, res) {
   const id = Number(req.query.id);
@@ -109,7 +117,7 @@ export async function layout(req, res) {
     if (error.databaseStatus !== 400) throw error;
   }
   res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-  return row?.status === "approved" && row.layout ? { ...row.layout, at: row.layout_at } : null;
+  return row?.status === "approved" && row.layout ? { ...(await approvedOnly(id, row.layout)), at: row.layout_at } : null;
 }
 
 export async function dashboard(req) {
@@ -126,6 +134,7 @@ export async function dashboard(req) {
     blerpHidden: Boolean(row.blerp_hidden),
     blerpName: row.blerp_name ?? null,
     hasDiscord: Boolean(row.discord_id),
+    media: await mediaOf(row.kick_user_id),
     ...(isOwner && { editors: await editorsOf(row.kick_user_id) }),
   };
 }
@@ -137,8 +146,14 @@ export async function layoutSave(req) {
   const { partnerId, base, spotifyHidden, blerpHidden } = body;
   const { user } = await requireEditor(req, partnerId);
   if (!isVersion(base) || typeof spotifyHidden !== "boolean" || typeof blerpHidden !== "boolean") throw new HttpError(400);
+  const layout = cleanLayout(body.layout);
+  const used = ownPictures(layout);
+  if (used.length > 0) {
+    const mine = (await mediaOf(partnerId)).filter((m) => m.status !== "rejected");
+    if (!used.every(({ id, kind }) => mine.some((m) => m.id === id && m.kind === kind))) throw new HttpError(400, { error: "no_picture" });
+  }
   const values = {
-    layout: cleanLayout(body.layout),
+    layout,
     layout_at: new Date().toISOString(),
     layout_by: user.name,
     spotify_hidden: spotifyHidden,

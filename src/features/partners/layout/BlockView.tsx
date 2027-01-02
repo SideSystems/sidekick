@@ -34,7 +34,8 @@ export function isEmpty(block: Block): boolean {
     case "friends":
       return block.rows.length === 0;
     case "card":
-      return !block.title && !block.titleIcon && !block.text;
+      // `dark` stays of a picture viewers may not see yet: its colour holds the place.
+      return !block.title && !block.titleIcon && !block.text && !block.picture && block.dark === undefined;
     case "faq":
       return !block.rows.some((row) => row.q);
     case "team":

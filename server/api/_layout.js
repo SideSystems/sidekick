@@ -56,7 +56,9 @@ const oneOf =
   (value, at) =>
     values.includes(value) ? value : refuse(at);
 
-const icon = pattern(/^(brand:[a-z]{1,20}|lucide:[A-Za-z0-9]{1,40})$/);
+const UUID = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const icon = pattern(new RegExp(`^(brand:[a-z]{1,20}|lucide:[A-Za-z0-9]{1,40}|own:${UUID}\\.png)$`));
+const picture = pattern(new RegExp(`^own:${UUID}\\.jpg$`));
 const time = pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 function bool(value, at) {
@@ -117,19 +119,23 @@ const color = pattern(/^#[0-9a-f]{6}$/i);
 
 const whole = (max) => (value, at) => (Number.isInteger(value) && value >= 0 && value <= max ? value : refuse(at));
 
+/** `bg` is also the colour under a picture, and what stands in for one that viewers may not see. `dark` is black over it, in percent. */
+const PICTURE = { picture: optional(picture), dark: optional(whole(100)) };
 const BACKGROUNDS = {
   bg: optional(color),
   bg2: optional(color),
+  ...PICTURE,
 };
 const TEXT = { text: optional(color) };
 const OPACITY = { opacity: optional(whole(100)) };
-const ANY_KIND = ["color", "gradient", "none"];
+const FILLED = ["color", "gradient", "picture"];
+const ANY_KIND = [...FILLED, "none"];
 
 /** How something looks, with `kinds` of background; an empty one is left out. Only colours and whole numbers, as they end up in CSS. */
 const style = (kinds, fields) => (value, at) => {
   const bgType = (kind, where) => (kinds.includes(kind) ? kind : refuse(where));
   const clean = object({ bgType: optional(bgType), ...BACKGROUNDS, ...fields })(value, at);
-  if ((clean.bgType === "color" || clean.bgType === "gradient") && !clean.bg) refuse(`${at}.bg`);
+  if (FILLED.includes(clean.bgType) && !clean.bg) refuse(`${at}.bg`);
   if (clean.bgType === "gradient" && !clean.bg2) refuse(`${at}.bg2`);
   return Object.keys(clean).length > 0 ? clean : undefined;
 };
@@ -140,8 +146,8 @@ const blockStyle = optional(
 /** All the blocks, what is behind them, the whole page, and its chat. */
 const LOOKS = {
   theme: blockStyle,
-  zone: optional(style(["color", "gradient"], {})),
-  page: optional(style(["color", "gradient"], TEXT)),
+  zone: optional(style(FILLED, {})),
+  page: optional(style(FILLED, TEXT)),
   chat: optional(style(ANY_KIND, { ...TEXT, ...OPACITY })),
 };
 
@@ -239,6 +245,10 @@ const TYPES = {
       bg: optional(color),
       bg2: optional(color),
       ink: optional(color),
+      ...PICTURE,
+      /** Which part of the picture a low banner shows, in percent from the top. */
+      focus: optional(whole(100)),
+      alt: optional(str(120)),
       height: optional((value, at) => (Number.isInteger(value) && value >= 48 && value <= 240 ? value : refuse(at))),
       url: optional(https),
       cta: optional(str(24)),
@@ -306,4 +316,24 @@ export function cleanBlerpName(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
   const name = typeof raw === "string" ? raw.trim().replace(/^(https:\/\/)?(www\.)?blerp\.com\/x\/([^/]*)\/?$/i, "$3") : "";
   return /^[A-Za-z0-9_-]{1,50}$/.test(name) ? name : refuse("blerpName");
+}
+
+const PICTURE_FIELDS = { icon: "icon", titleIcon: "icon", picture: "picture" };
+
+/** The partner's own pictures in a layout as `{ id, kind }`. */
+export function ownPictures(value) {
+  if (Array.isArray(value)) return value.flatMap(ownPictures);
+  if (!isObject(value)) return [];
+  return Object.entries(value).flatMap(([name, v]) => (isOwn(name, v) ? [{ id: v.slice(4), kind: PICTURE_FIELDS[name] }] : ownPictures(v)));
+}
+
+/** Only these fields: a text may say anything. */
+const isOwn = (name, value) => Object.hasOwn(PICTURE_FIELDS, name) && typeof value === "string" && value.startsWith("own:");
+
+/** A layout without the own pictures that are not among `ids`: a colour or the usual icon takes their place. */
+export function onlyPictures(value, ids) {
+  if (Array.isArray(value)) return value.map((v) => onlyPictures(v, ids));
+  if (!isObject(value)) return value;
+  const kept = Object.entries(value).filter(([name, v]) => !isOwn(name, v) || ids.has(v.slice(4)));
+  return Object.fromEntries(kept.map(([name, v]) => [name, onlyPictures(v, ids)]));
 }

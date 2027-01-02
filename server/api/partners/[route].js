@@ -1,5 +1,5 @@
 // SideKick Partners: streamers apply from the app, the admin approves. One function for all routes (/api/partners/<route>).
-// Every route but `list`, `showcase` and `layout` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
+// Every route but `list`, `showcase`, `layout` and `media-file` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
 // so nobody can apply for someone else's channel. Admins are the Kick user ids in PARTNER_ADMIN_IDS. See server/README.md.
 
 import {
@@ -7,21 +7,23 @@ import {
   discordAccount,
   discordUser,
   findCode,
+  isAdmin,
   isDecision,
   isDiscordId,
   isOAuthCode,
   kickByIds,
   makeCode,
-  parseAdminIds,
   partnerRow,
   patchPartner,
   readBody,
+  requireAdmin,
   requirePartner,
   showcaseFrom,
   supabase,
   verifyKickToken,
 } from "../_partners.js";
 import { channelsToEdit, dashboard, editorAdd, editorFind, editorRemove, layout, layoutSave } from "../_dashboard.js";
+import { media, mediaDecide, mediaFile, mediaPending, mediaRemove } from "../_partnerMedia.js";
 
 const CODE_TTL_MS = 15 * 60_000;
 const LANYARD = "https://api.lanyard.rest/v1/users";
@@ -47,6 +49,11 @@ const ROUTES = {
   dashboard: { method: "GET", run: dashboard },
   "layout-save": { method: "POST", run: layoutSave },
   "layout-reset": { method: "POST", run: layoutReset },
+  media: { method: "POST", run: media },
+  "media-file": { method: "GET", run: mediaFile },
+  "media-remove": { method: "POST", run: mediaRemove },
+  "media-pending": { method: "GET", run: mediaPending },
+  "media-decide": { method: "POST", run: mediaDecide },
 };
 
 export default async function handler(req, res) {
@@ -60,22 +67,17 @@ export default async function handler(req, res) {
     const result = await route.run(req, res);
     if (result === undefined) return res.status(204).end();
     if (!res.getHeader("Cache-Control")) res.setHeader("Cache-Control", "no-store");
+    if (result?.file) {
+      res.setHeader("Content-Type", result.type);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.status(200).send(result.file);
+    }
     return res.status(200).json(result);
   } catch (error) {
     if (error instanceof HttpError) return error.body ? res.status(error.status).json(error.body) : res.status(error.status).end();
     console.error("partners", req.query.route, error?.message);
     return res.status(500).end();
   }
-}
-
-function isAdmin(owner) {
-  return parseAdminIds(process.env.PARTNER_ADMIN_IDS).has(owner.kickUserId);
-}
-
-async function requireAdmin(req) {
-  const owner = await verifyKickToken(req);
-  if (!isAdmin(owner)) throw new HttpError(403);
-  return owner;
 }
 
 /** The columns of `list`, newest first: a database that does not have the newer ones yet still answers. */

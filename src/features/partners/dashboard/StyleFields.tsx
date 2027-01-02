@@ -1,19 +1,25 @@
 /** The colours and the background of one part: all the blocks, a single one, what is behind them, the page or the chat. */
-import { X } from "lucide-react";
+import { useState } from "react";
+import { ImagePlus, X } from "lucide-react";
 import { ColorPicker } from "@/components/ColorPicker";
 import { Select } from "@/components/Select";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import type { Paint } from "../layout/paint";
 import type { Style } from "../layout/schema";
+import { pictureVar } from "../layout/pictures";
 import { SQUARE } from "./fields";
+import { useMedia } from "./media";
+import { PicturePicker } from "./OwnPictures";
 
 type Kind = NonNullable<Style["bgType"]>;
 type Extra = "opacity" | "button" | "accent" | "text" | "radius";
 
-const KINDS: Record<Kind, string> = { color: "Colour", gradient: "Gradient", none: "No background" };
+const KINDS: Record<Kind, string> = { color: "Colour", gradient: "Gradient", picture: "Own picture", none: "No background" };
 const START = { bg: "#141c33", bg2: "#5b2a86" };
 const MAX_RADIUS = 28;
+/** How much black goes over a new picture, so that text on it can be read. The chat has the most of it. */
+const START_DARK = 45;
 /** The corners blocks have by themselves. */
 const USUAL_RADIUS = 16;
 
@@ -25,6 +31,7 @@ export function StyleFields({
   fallback,
   inherited = {},
   problem,
+  startDark = START_DARK,
 }: {
   style: Style | undefined;
   onChange(change: Partial<Style>): void;
@@ -35,12 +42,17 @@ export function StyleFields({
   /** What counts where this part sets nothing. */
   inherited?: Style;
   problem: Paint["problem"];
+  startDark?: number;
 }) {
+  const [picking, setPicking] = useState(false);
   const { bgType } = style;
   const pickKind = (kind: Kind | "default") => {
+    // Only a chosen picture changes anything.
+    if (kind === "picture") return setPicking(true);
+    const none = { picture: undefined, dark: undefined };
     if (kind === "default" || kind === "none")
-      return onChange({ bgType: kind === "none" ? kind : undefined, bg: undefined, bg2: undefined });
-    onChange({ bgType: kind, bg: style.bg ?? START.bg, bg2: kind === "gradient" ? (style.bg2 ?? START.bg2) : undefined });
+      return onChange({ ...none, bgType: kind === "none" ? kind : undefined, bg: undefined, bg2: undefined });
+    onChange({ ...none, bgType: kind, bg: style.bg ?? START.bg, bg2: kind === "gradient" ? (style.bg2 ?? START.bg2) : undefined });
   };
   const usual = { opacity: inherited.opacity ?? 100, radius: inherited.radius ?? USUAL_RADIUS };
   const has = (extra: Extra) => extras.includes(extra);
@@ -65,7 +77,22 @@ export function StyleFields({
         />
       )}
       {bgType === "gradient" && <Color label={t("To")} value={style.bg2} usual={START.bg2} onChange={(bg2) => onChange({ bg2 })} />}
-      {has("opacity") && bgType !== "none" && (
+      {bgType === "picture" && (
+        <>
+          <PictureButton picture={style.picture} onClick={() => setPicking(true)} />
+          <Slider label={t("Darkening")} value={style.dark ?? 0} max={100} unit=" %" onChange={(dark) => onChange({ dark })} />
+        </>
+      )}
+      {picking && (
+        <PicturePicker
+          onClose={() => setPicking(false)}
+          onPick={(picture, bg) => {
+            onChange({ bgType: "picture", picture, bg, bg2: undefined, opacity: undefined, dark: style.dark ?? startDark });
+            setPicking(false);
+          }}
+        />
+      )}
+      {has("opacity") && bgType !== "none" && bgType !== "picture" && (
         <Slider
           label={t("Opacity")}
           value={style.opacity ?? usual.opacity}
@@ -95,6 +122,30 @@ export function StyleFields({
           {problem === "text" ? t("The text is hard to read on this background.") : t("The accent is hard to see on this background.")}
         </p>
       )}
+    </div>
+  );
+}
+
+/** Shows the chosen picture; a click chooses another. */
+export function PictureButton({ picture, onClick }: { picture: string | undefined; onClick(): void }) {
+  const waits = useMedia((s) => s.items.some((m) => `own:${m.id}` === picture && m.status === "pending"));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex items-center gap-3 rounded-2xl bg-raised p-1.5 text-left text-[0.8125rem] text-paper transition-colors duration-150 hover:bg-hover"
+      >
+        <span
+          aria-hidden
+          className="grid h-11 w-[78px] shrink-0 place-items-center rounded-xl bg-graphite text-fog"
+          style={picture ? { background: `${pictureVar(picture)} center / cover` } : undefined}
+        >
+          {!picture && <ImagePlus className="size-4" />}
+        </span>
+        {picture ? t("Change the picture") : t("Choose a picture")}
+      </button>
+      {waits && <p className="text-2xs leading-snug text-amber">{t("Viewers see only its colour until SideKick approves it.")}</p>}
     </div>
   );
 }
@@ -143,7 +194,7 @@ export function Color({
   );
 }
 
-function Slider({
+export function Slider({
   label,
   value,
   max,

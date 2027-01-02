@@ -3,6 +3,7 @@
  * know about it, so every block and every look works with every colour.
  */
 import type { CSSProperties } from "react";
+import { pictureVar } from "./pictures";
 import type { Block, Style } from "./schema";
 
 const WHITE = "#ffffff";
@@ -40,6 +41,15 @@ function blend(top: string, bottom: string, percent: number): string {
   return `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** A colour with `percent` of black over it. */
+export const darkened = (color: string, percent: number) => blend(BLACK, color, percent);
+
+/** A picture as a `background`: darkened, over its own colour, which is also all there is until it loads. `focus` is in percent from the top. */
+export function pictureBackground(picture: string | undefined, color: string, dark: number, focus = 50): string {
+  const shade = mix(BLACK, dark);
+  return `linear-gradient(${shade}, ${shade}), ${picture ? pictureVar(picture) : "none"} 50% ${focus}% / cover no-repeat ${color}`;
+}
+
 const over = (stops: readonly string[], behind: readonly string[], percent: number) =>
   stops.flatMap((stop) => behind.map((below) => blend(stop, below, percent)));
 
@@ -60,18 +70,23 @@ export interface Paint {
 
 /** `behind` is what shows through: the `under` of the part below this one. `sheet` is what the default background looks like there. */
 export function paint(style: Style | undefined, behind: readonly string[] = GROUND, sheet: readonly string[] = SHEET): Paint {
-  const { bgType, bg, bg2, opacity = 100, button, accent, text, radius } = style ?? {};
-  const stops = bgType === "color" && bg ? [bg] : bgType === "gradient" && bg && bg2 ? [bg, bg2] : null;
+  const { bgType, bg, bg2, picture, dark = 0, button, accent, text, radius } = style ?? {};
+  // shortcut: the text is chosen by the picture's average colour, so a picture with both bright and dark places needs darkening.
+  const isPicture = bgType === "picture" && bg !== undefined;
+  const opacity = isPicture ? 100 : (style?.opacity ?? 100);
+  const stops = isPicture ? [darkened(bg, dark)] : bgType === "color" && bg ? [bg] : bgType === "gradient" && bg && bg2 ? [bg, bg2] : null;
   const faded = (color: string) => (opacity < 100 ? mix(color, opacity) : color);
-  const background = stops
-    ? stops.length > 1
-      ? `linear-gradient(135deg, ${stops.map(faded).join(", ")})`
-      : faded(stops[0]!)
-    : bgType === "none"
-      ? "transparent"
-      : opacity < 100
-        ? faded("var(--color-graphite)")
-        : undefined;
+  const background = isPicture
+    ? pictureBackground(picture, bg, dark)
+    : stops
+      ? stops.length > 1
+        ? `linear-gradient(135deg, ${stops.map(faded).join(", ")})`
+        : faded(stops[0]!)
+      : bgType === "none"
+        ? "transparent"
+        : opacity < 100
+          ? faded("var(--color-graphite)")
+          : undefined;
   const under = bgType === "none" ? behind : over(stops ?? sheet, behind, opacity);
 
   const vars: Paint["vars"] = {};
@@ -149,7 +164,7 @@ export const isCard = ({ type, look }: Block) =>
 export function paintBlock(block: Block, theme: Style | undefined, behind?: readonly string[], sheet?: readonly string[]): Paint {
   const own = block.style;
   // The theme's text and see-through belong to the theme's background, so they go with it.
-  const { bgType, bg, bg2, opacity, text, ...rest } = theme ?? {};
+  const { bgType, bg, bg2, picture, dark, opacity, text, ...rest } = theme ?? {};
   const keepsColor = own?.bgType !== undefined || isCard(block);
   return paint({ ...(keepsColor ? rest : theme), ...own }, behind, sheet);
 }

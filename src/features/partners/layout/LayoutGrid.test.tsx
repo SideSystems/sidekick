@@ -134,3 +134,10 @@ it("puts the content where the partner wants it, in every block and look", () =>
       expect(one({ ...block, look: look.name, align: undefined })).not.toContain("--ax:");
     }
 });
+
+it("keeps a card whose only picture is not approved yet, as its colour", () => {
+  const card: BlockOf<"card"> = { ...find("card"), title: undefined, titleIcon: undefined, text: "", url: undefined };
+  const bare = one({ ...card, look: "banner", bg: "#9a6d46", bg2: undefined, dark: 0 });
+  expect(bare).toContain("#9a6d46");
+  expect(one({ ...card, look: "banner", bg: "#9a6d46", dark: undefined })).not.toContain("#9a6d46");
+});

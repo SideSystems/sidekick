@@ -1,7 +1,7 @@
 // The partners' routes on http://localhost:4599 over a made-up Kick and database, to try the Streamer Dashboard without touching the live
 // ones. Run it with `node server/testing/dashboard-server.js`. Whoever asks says who they are: `Authorization: Bearer token-of-user-42-0123456789`
 // is the partner, 7 their editor, 9 a stranger, 1 the admin. The real app can use it too (SIDEKICK_LOCAL_PARTNERS in src-tauri/.env.local): a real
-// Kick token only reads its owner's name and the channels they look up from Kick, and makes them a partner here. What is saved stays in a file in
+// Kick token only reads its owner's name and the channels they look up from Kick, and makes them a partner and an admin here. What is saved stays in a file in
 // the system's temporary folder.
 
 import fs from "node:fs";
@@ -19,7 +19,7 @@ const MADE_UP = /^Bearer token-of-user-\d+-/;
 
 resetDb();
 if (fs.existsSync(FILE)) Object.assign(db, JSON.parse(fs.readFileSync(FILE, "utf8")));
-const save = () => fs.writeFileSync(FILE, JSON.stringify({ partners: db.partners, editors: db.editors }));
+const save = () => fs.writeFileSync(FILE, JSON.stringify({ partners: db.partners, editors: db.editors, media: db.media, files: db.files }));
 
 const kick = globalThis.fetch;
 /** The real partners from the live server's public list, so the app looks as usual. Only read, and without a token. */
@@ -50,7 +50,11 @@ async function askKick(url) {
   }
   const answer = await response.json();
   const first = answer.data?.[0];
-  if (url.pathname.endsWith("/users") && !url.search) realUser = first;
+  if (url.pathname.endsWith("/users") && !url.search) {
+    realUser = first;
+    // Whoever tries the app here can also approve pictures.
+    if (first) process.env.PARTNER_ADMIN_IDS = `1,${first.user_id}`;
+  }
   const own = url.pathname.endsWith("/channels") && first && first.broadcaster_user_id === realUser?.user_id;
   if (own && !db.partners.some((p) => p.kick_user_id === realUser.user_id)) {
     db.partners.push({

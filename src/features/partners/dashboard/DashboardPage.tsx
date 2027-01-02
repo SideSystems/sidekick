@@ -14,6 +14,7 @@ import { formatAgo } from "@/lib/format";
 import { t } from "@/i18n";
 import type { BlockContext } from "../layout/blocks/parts";
 import { blerpNameOf, blockProblem } from "../layout/links";
+import { useOwnPictures } from "../layout/pictures";
 import { setChannelLayout } from "../layout/useChannelLayout";
 import { setPartnerSwitchesLocal, useEditableChannels, usePartnerMe, type EditableChannel } from "../partners";
 import { AppearancePanel, type LookTab } from "./AppearancePanel";
@@ -25,6 +26,7 @@ import { flushDraft, isDirty, useDraft, type DashboardAnswer, type PublishResult
 import { offerDashboardTip } from "./DashboardTip";
 import { EditorsDialog } from "./EditorsDialog";
 import { Inspector } from "./Inspector";
+import { usable, useMedia } from "./media";
 import { say, useNotice } from "./notice";
 
 export function DashboardPage({ slug }: { slug?: string }) {
@@ -108,6 +110,14 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
   const blerpName = blerpNameOf(content.blerpName) ?? null;
   const ctx: BlockContext = useMemo(() => ({ slug: channel.slug, live: false, blerpName, interactive: false }), [channel.slug, blerpName]);
 
+  const media = useMedia((s) => s.items);
+  useOwnPictures(
+    [...usable(media)],
+    media.filter((m) => m.status === "pending").map((m) => m.id),
+  );
+  // One that was removed leaves the blocks too, or the server would refuse them.
+  useEffect(() => useDraft.getState().keepPictures(usable(media)), [media]);
+
   useEffect(() => void offerDashboardTip(), []);
 
   const run = async (action: () => Promise<PublishResult>, done: string) => {
@@ -117,6 +127,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
     setEnded(result === "no_access");
     if (result === "too_big") say(t("There is too much text in the blocks. Shorten some of it."));
     if (result === "refused") say(t("SideKick's server refused a block. Check its texts and addresses."));
+    if (result === "no_picture") say(t("An admin turned down a picture you use. Open the dashboard again and choose another."));
     if (result === "error") say(t("It did not work. Your changes are kept, try again."));
     if (result !== "ok") return;
     const { published } = useDraft.getState();

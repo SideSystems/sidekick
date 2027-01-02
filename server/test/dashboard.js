@@ -206,6 +206,7 @@ test("dashboard hides the editors from an editor", async () => {
     blerpHidden: false,
     blerpName: "river_cat",
     hasDiscord: false,
+    media: [],
     editors: [editor],
   });
   const { editors: _, ...rest } = own;

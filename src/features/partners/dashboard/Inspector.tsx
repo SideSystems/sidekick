@@ -27,7 +27,8 @@ import { useDraft, withStyle } from "./draft";
 import { AREA, Field, Heading, INPUT, SQUARE } from "./fields";
 import { IconPicker } from "./IconPicker";
 import { say } from "./notice";
-import { Color, StyleFields } from "./StyleFields";
+import { PicturePicker } from "./OwnPictures";
+import { Color, PictureButton, Slider, StyleFields } from "./StyleFields";
 import { withModerators } from "./team";
 import { describeError, toKickError } from "@/kick/errors";
 import { getChannelModerators } from "@/kick/unofficial/modTools";
@@ -182,7 +183,7 @@ function BlockColors({ block }: { block: Block }) {
       <StyleFields
         style={block.style}
         onChange={(change) => set(withStyle(block.style, change))}
-        kinds={["color", "gradient", "none"]}
+        kinds={["color", "gradient", "picture", "none"]}
         extras={["opacity", "text", "accent", "button", "radius"]}
         fallback={t("Like the other blocks")}
         inherited={{ radius: layout.theme?.radius, opacity: block.style?.bgType || isCard(block) ? undefined : layout.theme?.opacity }}
@@ -296,15 +297,25 @@ function Fields({ block, slug, set, title, pick, hasDiscord }: FieldsProps) {
           <Field label={t("Description")}>
             <textarea value={block.text} maxLength={500} rows={4} onChange={(e) => set({ text: e.target.value })} className={AREA} />
           </Field>
+          <BannerPicture block={block} set={set} />
+          {block.picture && !block.title && (
+            <Field label={t("What is on the picture")} hint={t("Read out to viewers who cannot see it.")}>
+              <input value={block.alt ?? ""} maxLength={120} onChange={(e) => set({ alt: optional(e.target.value) })} className={INPUT} />
+            </Field>
+          )}
           <div className="text-xs text-mist">
-            <Color
-              label={t("Banner colour")}
-              value={block.bg}
-              usual="#1d1d20"
-              clear
-              onChange={(bg) => set({ bg, ...(!bg && { bg2: undefined }) })}
-            />
-            {block.bg && <Color label={t("Blends into")} value={block.bg2} usual={block.bg} clear onChange={(bg2) => set({ bg2 })} />}
+            {!block.picture && (
+              <Color
+                label={t("Banner colour")}
+                value={block.bg}
+                usual="#1d1d20"
+                clear
+                onChange={(bg) => set({ bg, dark: undefined, ...(!bg && { bg2: undefined }) })}
+              />
+            )}
+            {block.bg && !block.picture && (
+              <Color label={t("Blends into")} value={block.bg2} usual={block.bg} clear onChange={(bg2) => set({ bg2 })} />
+            )}
             <Color label={t("Text on the banner")} value={block.ink} usual="#ffffff" clear onChange={(ink) => set({ ink })} />
           </div>
           {block.look === "banner" && (
@@ -610,6 +621,39 @@ function Fields({ block, slug, set, title, pick, hasDiscord }: FieldsProps) {
         </>
       );
   }
+}
+
+function BannerPicture({ block, set }: { block: BlockOf<"card">; set(change: object): void }) {
+  const [picking, setPicking] = useState(false);
+  const { picture, dark = 0, focus = 50 } = block;
+  return (
+    <div className="flex flex-col gap-3 text-[0.8125rem] text-mist">
+      <PictureButton picture={picture} onClick={() => setPicking(true)} />
+      {picture && (
+        <>
+          <Slider label={t("Darkening")} value={dark} max={100} unit=" %" onChange={(value) => set({ dark: value })} />
+          <Slider label={t("Which part is seen")} value={focus} max={100} unit=" %" onChange={(value) => set({ focus: value })} />
+          <Button
+            size="sm"
+            className="self-start"
+            onClick={() => set({ picture: undefined, dark: undefined, focus: undefined, alt: undefined })}
+          >
+            {t("Without a picture")}
+          </Button>
+        </>
+      )}
+      {picking && (
+        <PicturePicker
+          onClose={() => setPicking(false)}
+          onPick={(chosen, bg) => {
+            // A picture alone may have words of its own, so it is darkened only under ours.
+            set({ picture: chosen, bg, bg2: undefined, dark: block.dark ?? (block.title ? 40 : 0) });
+            setPicking(false);
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 /** The server takes no more people (server/api/_layout.js). */

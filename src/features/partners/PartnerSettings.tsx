@@ -13,6 +13,7 @@ import { t } from "@/i18n";
 import { PartnerBadge, PartnerSeal } from "./PartnerBadge";
 import { BackgroundsAdmin } from "@/features/supporters/BackgroundsAdmin";
 import { PartnerAdmin } from "./PartnerAdmin";
+import { PicturesAdmin } from "./PicturesAdmin";
 import { BadgesAdmin } from "@/features/badges/BadgesAdmin";
 import { PARTNER_STATUS, useEditableChannels, usePartnerMe } from "./partners";
 import { openPartnerWizard } from "./partnerWizardStore";
@@ -134,6 +135,7 @@ export function PartnerSettings() {
       {me.data?.isAdmin && (
         <>
           <PartnerAdmin />
+          <PicturesAdmin />
           <BackgroundsAdmin />
           <BadgesAdmin />
         </>

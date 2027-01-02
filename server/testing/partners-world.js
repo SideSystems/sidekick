@@ -16,7 +16,7 @@ const user = (id) => ({ user_id: Number(id), name: KICK[id], profile_picture: `h
 const channel = (id) => ({ broadcaster_user_id: Number(id), slug: KICK[id].toLowerCase().replace("_", "-") });
 
 /** The database. `broken` is set by a test to fail a request to it. */
-export const db = { partners: [], editors: [], broken: () => undefined };
+export const db = { partners: [], editors: [], media: [], files: {}, broken: () => undefined };
 
 export function resetDb() {
   db.partners = [
@@ -33,6 +33,9 @@ export function resetDb() {
     },
   ];
   db.editors = [{ partner_id: 42, editor_id: 7, name: "nightowl", slug: "nightowl", avatar_url: null }];
+  db.media = [];
+  /** The bucket: base64 by name. */
+  db.files = {};
   db.broken = () => undefined;
 }
 
@@ -71,6 +74,22 @@ export function world({ host, path, table, query, method, body, headers }) {
   if (host !== "db.test") return undefined;
   const failure = db.broken({ table, query, method });
   if (failure) return failure;
+  if (path.startsWith("/storage/")) {
+    const id = path.split("/").at(-1);
+    if (method === "POST") db.files[id] = Buffer.from(body).toString("base64");
+    if (method === "DELETE") delete db.files[id];
+    return method === "GET" ? new Response(Buffer.from(db.files[id], "base64")) : {};
+  }
+  if (table === "sidekick_partner_media") {
+    if (method === "POST") {
+      db.media.unshift({ created_at: new Date().toISOString(), ...body });
+      return new Response(null, { status: 201 });
+    }
+    const found = pick(db.media, query);
+    if (method === "DELETE") db.media = db.media.filter((m) => !found.includes(m));
+    if (method === "PATCH") for (const row of found) Object.assign(row, body);
+    return found.map((m) => ({ ...m, sidekick_partners: db.partners.find((p) => p.kick_user_id === m.partner_id) }));
+  }
   if (table === "sidekick_partners") {
     const rows = pick(db.partners, query);
     if (method === "PATCH") for (const row of rows) Object.assign(row, body);

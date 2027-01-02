@@ -20,6 +20,8 @@ import {
   type LookPart,
   type Style,
 } from "../layout/schema";
+import { onlyFiles } from "../layout/pictures";
+import { usable, useMedia, type Media } from "./media";
 
 const WRITE_MS = 400;
 /** The server takes no more (server/api/_layout.js). */
@@ -39,6 +41,8 @@ export interface DashboardAnswer {
   blerpHidden: boolean;
   blerpName: string | null;
   hasDiscord: boolean;
+  /** The partner's own pictures. */
+  media?: Media[];
   /** Only for the partner. */
   editors?: { kickUserId: number; slug: string; name: string; avatarUrl: string | null }[];
 }
@@ -50,7 +54,7 @@ export interface Content {
   blerpName: string;
 }
 
-export type PublishResult = "ok" | "changed" | "no_access" | "too_big" | "refused" | "error";
+export type PublishResult = "ok" | "changed" | "no_access" | "too_big" | "refused" | "no_picture" | "error";
 
 interface DraftState {
   partnerId: number | null;
@@ -76,6 +80,8 @@ interface DraftState {
   /** Replaces all four parts at once. What single blocks have of their own stays. */
   setTheme(look: ChannelLook): void;
   remove(id: string): void;
+  /** Takes the own pictures that are not among `known` out of the blocks and backgrounds. */
+  keepPictures(known: ReadonlySet<string>): void;
   discard(): void;
   publish(): Promise<PublishResult>;
   resolve(choice: "theirs" | "mine"): Promise<PublishResult>;
@@ -96,7 +102,8 @@ const same = (a: Content, b: Content) => a === b || plain(a) === plain(b);
 
 function contentOf(server: DashboardAnswer): Content {
   return {
-    layout: parseLayout(server.layout) ?? EMPTY.layout,
+    // Without pictures an admin turned down, which the server would refuse.
+    layout: onlyFiles(parseLayout(server.layout) ?? EMPTY.layout, usable(server.media)),
     spotifyHidden: server.spotifyHidden,
     blerpHidden: server.blerpHidden,
     blerpName: server.blerpName ?? "",
@@ -162,6 +169,7 @@ export const useDraft = create<DraftState>()((set, get) => {
   const ask = () => call<DashboardAnswer>("partners_dashboard", { kickUserId: get().partnerId });
   const refused = (error: unknown): PublishResult => {
     const status = error instanceof KickError ? error.status : undefined;
+    if (error instanceof KickError && error.detail === "no_picture") return "no_picture";
     return status === 403 ? "no_access" : status === 400 ? "refused" : "error";
   };
 
@@ -182,7 +190,8 @@ export const useDraft = create<DraftState>()((set, get) => {
       if (turn !== opening) return;
       tried = null;
       const published = contentOf(server);
-      const layout = stored && parseDraft(stored.layout);
+      const layout = stored && onlyFiles(parseDraft(stored.layout), usable(server.media));
+      useMedia.setState({ partnerId, items: server.media ?? [] });
       const content = layout
         ? { layout, spotifyHidden: stored.spotifyHidden, blerpHidden: stored.blerpHidden, blerpName: stored.blerpName }
         : published;
@@ -265,6 +274,13 @@ export const useDraft = create<DraftState>()((set, get) => {
       );
     },
 
+    keepPictures(known) {
+      const { content, published } = get();
+      tried = null;
+      // The server gives viewers the published one without them too.
+      change({ layout: onlyFiles(content.layout, known) }, { published: { ...published, layout: onlyFiles(published.layout, known) } });
+    },
+
     discard() {
       tried = null;
       change(get().published, { selected: null });
@@ -304,6 +320,7 @@ export const useDraft = create<DraftState>()((set, get) => {
         return refused(error);
       }
       if (get().partnerId !== partnerId) return "error";
+      useMedia.setState({ items: server.media ?? [] });
       const published = contentOf(server);
       const outdated = isOutdated(server);
       if (outdated && choice === "mine") {

@@ -2,12 +2,14 @@ import { cn } from "@/lib/cn";
 import { tn } from "@/i18n";
 import { useWaitingBackgrounds } from "@/features/supporters/BackgroundsAdmin";
 import { usePartnerMe } from "./partners";
+import { useWaitingPictures } from "./PicturesAdmin";
 
-/** For admins: how many partner applications and supporters' backgrounds wait, as a green dot. Nothing for everyone else. */
+/** For admins: how many partner applications, partners' pictures and supporters' backgrounds wait, as a green dot. Nothing for everyone else. */
 export function PendingDot({ className }: { className?: string }) {
   const me = usePartnerMe().data;
   const backgrounds = useWaitingBackgrounds(me?.isAdmin ?? false);
-  const count = (me?.pendingCount ?? 0) + backgrounds;
+  const pictures = useWaitingPictures(me?.isAdmin ?? false);
+  const count = (me?.pendingCount ?? 0) + backgrounds + pictures;
   if (count === 0) return null;
   return (
     <span

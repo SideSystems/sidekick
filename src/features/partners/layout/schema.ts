@@ -18,20 +18,30 @@ const color = z
   .regex(/^#[0-9a-f]{6}$/i)
   .optional();
 
+/** `bg` is also the colour under a picture, and all there is of one that viewers may not see yet. `dark` is black over it, in percent. */
+const PICTURE = {
+  picture: z
+    .string()
+    .regex(/^own:[0-9a-f-]{36}\.jpg$/)
+    .optional(),
+  dark: z.int().min(0).max(100).optional(),
+};
+
 /** How something looks. What is left out takes the viewer's theme. Only colours and whole numbers, because they end up in CSS. */
 const StyleSchema = z
   .object({
-    bgType: z.enum(["color", "gradient", "none"]).optional(),
+    bgType: z.enum(["color", "gradient", "picture", "none"]).optional(),
     bg: color,
     /** Where a gradient ends. */
     bg2: color,
+    ...PICTURE,
     opacity: z.int().min(0).max(100).optional(),
     button: color,
     accent: color,
     text: color,
     radius: z.int().min(0).max(28).optional(),
   })
-  .refine((s) => (s.bgType !== "color" && s.bgType !== "gradient") || (s.bg && (s.bgType === "color" || s.bg2)));
+  .refine((s) => !s.bgType || s.bgType === "none" || (s.bg && (s.bgType !== "gradient" || s.bg2)));
 export type Style = z.infer<typeof StyleSchema>;
 /** One this version cannot read is as if it was not set. */
 const style = StyleSchema.optional().catch(undefined);
@@ -121,6 +131,11 @@ const shapes = (draft: boolean) => {
       bg2: color,
       /** The colour of the words over the banner. */
       ink: color,
+      ...PICTURE,
+      /** Which part of the picture a low banner shows, in percent from the top. */
+      focus: z.int().min(0).max(100).optional(),
+      /** Says what is on a picture that has no words over it. */
+      alt: maybe,
       /** Of the banner with a description under it; without one it takes the space that is left. */
       height: z.int().min(48).max(240).optional(),
       url: url.optional(),

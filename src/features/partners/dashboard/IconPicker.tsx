@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { BlockIcon, loadIcons } from "../layout/BlockIcon";
 import { Heading, INPUT, Modal } from "./fields";
 import { searchIcons } from "./iconSearch";
+import { OwnPictures } from "./OwnPictures";
 
 const BRANDS = ["kick", ...Object.keys(SOCIAL_NAMES)];
 const FAVOURITES =
@@ -74,6 +75,7 @@ export function IconPicker({ optional, onPick, onClose }: { optional: boolean; o
           if (el.scrollTop + el.clientHeight > el.scrollHeight - 300 && shown < found.length) setShown(shown + MORE);
         }}
       >
+        {!searching && <OwnPictures kind="icon" onPick={onPick} />}
         {brands.length > 0 && (
           <section className="flex flex-col gap-1.5">
             <Heading>{t("Networks and brands")}</Heading>

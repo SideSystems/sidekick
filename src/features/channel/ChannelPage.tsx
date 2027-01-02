@@ -34,6 +34,7 @@ import { useChannel } from "./useChannel";
 import { DROP_ATTR, MultiDropOverlay, tileTransitionName, usePlayerDropToMulti } from "@/features/multistream/channelDrag";
 import { ChannelLayout } from "@/features/partners/layout/ChannelLayout";
 import { paintProps, type Paint } from "@/features/partners/layout/paint";
+import { ownFiles, useOwnPictures } from "@/features/partners/layout/pictures";
 import { paintChannel, useChannelLook } from "@/features/partners/layout/useChannelLook";
 import { t } from "@/i18n";
 
@@ -70,6 +71,7 @@ export function ChannelPage({ slug }: { slug: string }) {
   usePlayerDropToMulti(slug);
   const chatCard = useSettings((s) => s.chatBackground) || theater;
   const { look } = useChannelLook(slug);
+  useOwnPictures(bigPicture ? [] : ownFiles(look));
   // Big Picture keeps the viewer's look; in the theatre only the chat is seen.
   const { page, chat: chatPaint } = bigPicture ? {} : paintChannel(theater ? { chat: look.chat } : look, !chatCard);
   // Not on the player: its controls lie on the picture, whatever the page looks like.

@@ -9,7 +9,6 @@ import { isDiscordInvite, LINK_PLATFORMS, platformHost, safeHost } from "./links
 
 const text = z.string();
 const maybe = z.string().optional();
-const url = z.string().refine((value) => safeHost(value) !== null);
 
 /** `YYYY-MM-DD`, a day that exists. */
 const day = z.iso.date();
@@ -27,49 +26,56 @@ const base = {
   titleIcon: maybe,
 };
 
-const SHAPES = {
-  spotify: z.object({ ...base, type: z.literal("spotify"), idle: maybe }),
-  discord: z.object({ ...base, type: z.literal("discord"), label: text, url: url.refine(isDiscordInvite), icon: maybe, cta: maybe }),
-  blerp: z.object({ ...base, type: z.literal("blerp"), text: maybe }),
-  schedule: z.object({
-    ...base,
-    type: z.literal("schedule"),
-    tz: text.refine(isTimeZone),
-    pause: day.optional(),
-    liveText: maybe,
-    freeText: maybe,
-    rows: z.array(z.object({ day: z.int().min(0).max(6), start: time, end: time.optional(), title: maybe })),
-  }),
-  countdown: z.object({
-    ...base,
-    type: z.literal("countdown"),
-    at: text.refine((value) => !Number.isNaN(Date.parse(value))),
-    done: maybe,
-  }),
-  links: z.object({
-    ...base,
-    type: z.literal("links"),
-    rows: z.array(
-      z
-        .object({ platform: z.enum(LINK_PLATFORMS), label: text, url, icon: maybe, note: maybe })
-        .refine((row) => platformHost(row.platform, row.url) !== null),
-    ),
-  }),
-  list: z.object({ ...base, type: z.literal("list"), rows: z.array(z.object({ name: text, value: text, icon: maybe })) }),
-  link: z.object({ ...base, type: z.literal("link"), label: text, url, icon: maybe, cta: maybe }),
-  text: z.object({ ...base, type: z.literal("text"), text }),
-  code: z.object({
-    ...base,
-    type: z.literal("code"),
-    value: maybe,
-    code: text,
-    url: url.optional(),
-    until: z.object({ day, tz: text.refine(isTimeZone) }).optional(),
-    ad: z.boolean(),
-  }),
-  faq: z.object({ ...base, type: z.literal("faq"), rows: z.array(z.object({ q: text, a: text })) }),
-  team: z.object({ ...base, type: z.literal("team"), rows: z.array(z.object({ name: text, role: text })) }),
+/** What a field may hold only once the block is finished is left unchecked in a draft. */
+const shapes = (draft: boolean) => {
+  const done = (check: (value: string) => boolean) => text.refine((value) => draft || check(value));
+  const url = done((value) => safeHost(value) !== null);
+  return {
+    spotify: z.object({ ...base, type: z.literal("spotify"), idle: maybe }),
+    discord: z.object({ ...base, type: z.literal("discord"), label: text, url: done(isDiscordInvite), icon: maybe, cta: maybe }),
+    blerp: z.object({ ...base, type: z.literal("blerp"), text: maybe }),
+    schedule: z.object({
+      ...base,
+      type: z.literal("schedule"),
+      tz: text.refine(isTimeZone),
+      pause: day.optional(),
+      liveText: maybe,
+      freeText: maybe,
+      rows: z.array(z.object({ day: z.int().min(0).max(6), start: draft ? text : time, end: time.optional(), title: maybe })),
+    }),
+    countdown: z.object({
+      ...base,
+      type: z.literal("countdown"),
+      at: done((value) => !Number.isNaN(Date.parse(value))),
+      done: maybe,
+    }),
+    links: z.object({
+      ...base,
+      type: z.literal("links"),
+      rows: z.array(
+        z
+          .object({ platform: z.enum(LINK_PLATFORMS), label: text, url, icon: maybe, note: maybe })
+          .refine((row) => draft || platformHost(row.platform, row.url) !== null),
+      ),
+    }),
+    list: z.object({ ...base, type: z.literal("list"), rows: z.array(z.object({ name: text, value: text, icon: maybe })) }),
+    link: z.object({ ...base, type: z.literal("link"), label: text, url, icon: maybe, cta: maybe }),
+    text: z.object({ ...base, type: z.literal("text"), text }),
+    code: z.object({
+      ...base,
+      type: z.literal("code"),
+      value: maybe,
+      code: text,
+      url: url.optional(),
+      until: z.object({ day, tz: text.refine(isTimeZone) }).optional(),
+      ad: z.boolean(),
+    }),
+    faq: z.object({ ...base, type: z.literal("faq"), rows: z.array(z.object({ q: text, a: text })) }),
+    team: z.object({ ...base, type: z.literal("team"), rows: z.array(z.object({ name: text, role: text })) }),
+  };
 };
+const SHAPES = shapes(false);
+const DRAFT_SHAPES = shapes(true);
 
 export type BlockType = keyof typeof SHAPES;
 type Shapes = { [T in BlockType]: z.infer<(typeof SHAPES)[T]> };
@@ -220,15 +226,19 @@ export const BLOCKS: Record<BlockType, BlockSpec> = {
 };
 
 /** Reads a saved layout block by block: an unknown or broken one is left out, an unknown look is the type's first. Null for no layout. */
-export function parseLayout(raw: unknown): Layout | null {
+export const parseLayout = (raw: unknown) => parseWith(SHAPES, raw);
+/** Reads a draft saved on this computer, whose blocks may not be finished. */
+export const parseDraft = (raw: unknown) => parseWith(DRAFT_SHAPES, raw);
+
+function parseWith(known: typeof SHAPES, raw: unknown): Layout | null {
   const outer = z.object({ v: z.literal(1), blocks: z.array(z.record(z.string(), z.unknown())) }).safeParse(raw);
   if (!outer.success) return null;
   const blocks: Block[] = [];
   for (const saved of outer.data.blocks) {
-    if (typeof saved.type !== "string" || !Object.hasOwn(SHAPES, saved.type)) continue;
+    if (typeof saved.type !== "string" || !Object.hasOwn(known, saved.type)) continue;
     const type = saved.type as BlockType;
     const { looks } = BLOCKS[type];
-    const block = SHAPES[type].safeParse({ ...saved, look: looks.some((l) => l.name === saved.look) ? saved.look : looks[0]!.name }).data;
+    const block = known[type].safeParse({ ...saved, look: looks.some((l) => l.name === saved.look) ? saved.look : looks[0]!.name }).data;
     if (!block || block.x + block.w > COLS || block.y + block.h > MAX_ROWS || blocks.some((b) => b.id === block.id)) continue;
     blocks.push(block);
   }

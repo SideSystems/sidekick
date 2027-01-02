@@ -60,12 +60,14 @@ export const texts: Readonly<Record<string, string>> = {
   "Turn off this channel's background": "Vypnout pozadí tohoto kanálu",
   "Show this channel's background": "Zobrazit pozadí tohoto kanálu",
   "Channel backgrounds from partners": "Pozadí kanálů od partnerů",
-  "SideKick partners can give their channel page and its chat a background. Off shows your theme everywhere.":
-    "Partneři SideKicku můžou dát své stránce kanálu a jejímu chatu pozadí. Po vypnutí uvidíš všude svůj motiv.",
+  "SideKick partners can give their channel page and its chat a background. Off shows your theme there; blocks keep the partner's colours.":
+    "Partneři SideKicku můžou dát své stránce kanálu a jejímu chatu pozadí. Po vypnutí tam uvidíš svůj motiv, bloky si barvy partnera nechají.",
   Paper: "Papír",
   Neon: "Neon",
   Colour: "Barva",
   "No background": "Bez pozadí",
+  "Colour code": "Kód barvy",
+  "Pick a colour from the screen": "Nabrat barvu z obrazovky",
   "Load the channel's moderators": "Načíst moderátory kanálu",
   "The moderators are in the team.": "Moderátoři jsou v týmu.",
   "The channel has no moderators.": "Kanál nemá žádné moderátory.",

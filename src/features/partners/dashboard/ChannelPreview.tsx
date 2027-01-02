@@ -144,7 +144,7 @@ function Chat({ live, blerp, painted, first }: { live: boolean; blerp: boolean; 
         {live &&
           CHAT.map(({ name, color, text }) => (
             <li key={name} className="text-mist">
-              <b className="font-semibold" style={{ color }}>
+              <b data-chat-name className="font-semibold" style={{ color }}>
                 {name}
               </b>{" "}
               {t(text)}

@@ -79,7 +79,7 @@ export function TwitchMessageRow({ message, extras, me }: { message: TwitchChatM
       })}
       <SideKickBadges platform="twitch" username={message.login} />
       {supporter && <ChatHeart supporter={supporter} />}
-      <span className="font-semibold" style={paint ?? (message.color ? { color: message.color } : undefined)}>
+      <span data-chat-name className="font-semibold" style={paint ?? (message.color ? { color: message.color } : undefined)}>
         {message.displayName}
       </span>
       <span className="text-mist">{message.action ? " " : ": "}</span>

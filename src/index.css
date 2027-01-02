@@ -2255,6 +2255,25 @@ body.ctrl-held:not(.shift-held) [data-ctrl-copy] {
   -webkit-mask-image: none !important;
 }
 
+/* The colour picker (src/components/ColorPicker.tsx) over react-colorful's own look. */
+.color-picker.react-colorful {
+  width: 100%;
+  gap: 12px;
+}
+.color-picker :is(.react-colorful__saturation, .react-colorful__saturation::after) {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.color-picker .react-colorful__hue {
+  height: 12px;
+  border-radius: 999px;
+}
+.color-picker .react-colorful__pointer {
+  width: 20px;
+  height: 20px;
+}
+
 /*
  * A partner's colours (src/features/partners/layout/paint.ts). What lies on a button of their colour reads on that colour; in the base
  * layer, so an element with a text colour of its own only gets the changed variable.
@@ -2268,7 +2287,7 @@ body.ctrl-held:not(.shift-held) [data-ctrl-copy] {
   }
 }
 /* On a light chat the names, chosen for a dark one, get darker, and the shadow under plain messages goes. */
-[data-light] :is([data-chat-user], .font-semibold[style*="color"]) {
+[data-light] :is([data-chat-user], [data-chat-name]) {
   filter: brightness(0.45);
 }
 [data-light] [data-chat-plain] {

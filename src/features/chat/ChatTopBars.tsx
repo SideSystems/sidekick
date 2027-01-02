@@ -73,7 +73,7 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
               <Pin animateOnHover animateOnTap role="img" aria-label={t("Pinned message")} className="size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate">
                 {t("Pinned by")}{" "}
-                <span className="font-semibold" style={{ color: pinnedBy?.color ?? undefined }}>
+                <span data-chat-name className="font-semibold" style={{ color: pinnedBy?.color ?? undefined }}>
                   {pinnedBy?.username ?? t("a moderator")}
                 </span>
               </span>
@@ -103,7 +103,7 @@ export function PinnedMessageBanner({ buffer, slug }: { buffer: ChatBuffer; slug
             </div>
             <p data-selectable className="pt-1 pr-3 pb-2.5 pl-3 text-[0.8125rem] leading-snug break-words text-paper">
               <RoleBadges roles={message.sender.roles} />
-              <span className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
+              <span data-chat-name className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
                 {message.sender.username}
               </span>
               <span className="text-fog">: </span>

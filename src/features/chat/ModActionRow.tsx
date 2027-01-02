@@ -181,7 +181,7 @@ function QuotedMessage({ message }: { message: ChatMessage }) {
   const content = useMemo(() => renderMessage(message.parts, words), [message, words]);
   return (
     <p className="mt-1 border-l-2 border-seam-strong pl-2 text-[0.95em] leading-snug break-words text-paper/90">
-      <span className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
+      <span data-chat-name className="font-semibold" style={{ color: message.sender.color ?? undefined }}>
         {message.sender.username}
       </span>
       <span className="text-fog">: </span>

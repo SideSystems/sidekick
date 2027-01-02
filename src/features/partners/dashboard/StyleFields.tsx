@@ -1,6 +1,8 @@
 /** The colours and the background of one part: all the blocks, a single one, what is behind them, the page or the chat. */
 import { X } from "lucide-react";
+import { ColorPicker } from "@/components/ColorPicker";
 import { Select } from "@/components/Select";
+import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import type { Paint } from "../layout/paint";
 import type { Style } from "../layout/schema";
@@ -113,17 +115,18 @@ export function Color({
 }) {
   return (
     <div className="flex h-9 items-center gap-2">
-      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        <span className="text-2xs text-fog tabular uppercase">{value ?? t("auto")}</span>
-        <input
-          type="color"
-          value={value ?? usual}
-          onChange={(e) => onChange(e.target.value)}
-          className="size-8 cursor-pointer appearance-none overflow-hidden rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-signal [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-          style={{ opacity: value ? 1 : 0.35 }}
-        />
-      </label>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ColorPicker
+        label={label}
+        value={value ?? usual}
+        onChange={onChange}
+        trigger={
+          <span className="flex items-center gap-2 text-2xs text-fog tabular uppercase">
+            {value ?? t("auto")}
+            <span className={cn("size-8 rounded-full", !value && "opacity-35")} style={{ background: value ?? usual }} />
+          </span>
+        }
+      />
       {clear && (
         <button
           type="button"

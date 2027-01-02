@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { comingSlots, dayOver, daysAway, isPaused, weekdayIn } from "./schedule";
+
+const PRAGUE = "Europe/Prague";
+const at = (iso: string) => Date.parse(iso);
+
+describe("comingSlots", () => {
+  it("keeps the hour over a clock change", () => {
+    const rows = [
+      { day: 5, start: "18:00" },
+      { day: 6, start: "18:00" },
+    ];
+    expect(comingSlots(rows, PRAGUE, at("2027-03-27T10:00:00Z")).map((s) => s.start)).toEqual([
+      at("2027-03-27T17:00:00Z"),
+      at("2027-03-28T16:00:00Z"),
+    ]);
+  });
+
+  it("counts a stream over midnight as running", () => {
+    const [slot] = comingSlots([{ day: 6, start: "23:00", end: "02:00" }], PRAGUE, at("2027-01-04T00:30:00Z"));
+    expect(slot).toMatchObject({ start: at("2027-01-03T22:00:00Z"), end: at("2027-01-04T01:00:00Z") });
+  });
+
+  it("moves a stream that has ended to next week", () => {
+    const rows = [{ day: 0, start: "18:00", end: "20:00", title: "Ranked" }];
+    expect(comingSlots(rows, PRAGUE, at("2027-01-04T18:59:00Z"))[0]!.start).toBe(at("2027-01-04T17:00:00Z"));
+    expect(comingSlots(rows, PRAGUE, at("2027-01-04T19:01:00Z"))).toEqual([
+      { start: at("2027-01-11T17:00:00Z"), end: at("2027-01-11T19:00:00Z"), title: "Ranked" },
+    ]);
+  });
+
+  it("gives a valid time for an hour the clock change skips", () => {
+    const [slot] = comingSlots([{ day: 6, start: "02:30" }], PRAGUE, at("2027-03-27T10:00:00Z"));
+    expect(slot!.start).toBeGreaterThanOrEqual(at("2027-03-28T00:30:00Z"));
+    expect(slot!.start).toBeLessThanOrEqual(at("2027-03-28T01:30:00Z"));
+  });
+
+  it("sorts by time and leaves out a row without one", () => {
+    const rows = [
+      { day: 2, start: "18:00" },
+      { day: 0, start: "" },
+      { day: 1, start: "18:00" },
+    ];
+    expect(comingSlots(rows, PRAGUE, at("2027-01-04T10:00:00Z")).map((s) => s.start)).toEqual([at("2027-01-05T17:00:00Z"), at("2027-01-06T17:00:00Z")]);
+    expect(comingSlots([], PRAGUE, 0)).toEqual([]);
+  });
+});
+
+it("moves the day for a viewer far away", () => {
+  expect(weekdayIn(at("2027-01-04T17:00:00Z"), "Asia/Tokyo")).toBe(1);
+  expect(weekdayIn(at("2027-01-04T17:00:00Z"), PRAGUE)).toBe(0);
+});
+
+it("daysAway counts days, not hours", () => {
+  expect(daysAway(at("2027-01-04T23:30:00Z"), at("2027-01-04T22:30:00Z"), PRAGUE)).toBe(1);
+  expect(daysAway(at("2027-01-04T22:30:00Z"), at("2027-01-04T08:00:00Z"), PRAGUE)).toBe(0);
+});
+
+it("a break holds until its day begins in the partner's zone", () => {
+  expect(isPaused("2027-02-28", PRAGUE, at("2027-02-27T22:59:59Z"))).toBe(true);
+  expect(isPaused("2027-02-28", PRAGUE, at("2027-02-27T23:00:00Z"))).toBe(false);
+  expect(isPaused(undefined, PRAGUE, 0)).toBe(false);
+});
+
+it("a day is over at its midnight in the partner's zone", () => {
+  expect(dayOver("2027-02-01", PRAGUE, at("2027-02-01T22:59:59Z"))).toBe(false);
+  expect(dayOver("2027-02-01", PRAGUE, at("2027-02-01T23:00:00Z"))).toBe(true);
+});

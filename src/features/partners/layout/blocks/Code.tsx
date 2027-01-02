@@ -4,7 +4,7 @@ import { useNow } from "@/components/useNow";
 import { cn } from "@/lib/cn";
 import { getLanguage, t } from "@/i18n";
 import { BlockIcon } from "../BlockIcon";
-import { safeHost } from "../links";
+import { isDay, safeHost } from "../links";
 import { dayOver } from "../schedule";
 import type { BlockOf } from "../schema";
 import { Out, Sheet, Watermark, type BlockContext } from "./parts";
@@ -96,6 +96,7 @@ export function CodeBlock({ block, ctx }: { block: BlockOf<"code">; ctx: BlockCo
   const long = (block.value?.length ?? 0) > 6;
   const day =
     until &&
+    isDay(until.day) &&
     new Intl.DateTimeFormat(getLanguage(), { day: "numeric", month: "numeric", timeZone: "UTC" }).format(
       Date.parse(`${until.day}T00:00:00Z`),
     );

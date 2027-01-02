@@ -51,6 +51,8 @@ export interface PartnerMe {
   /** Missing from an older server, as is `editorOf`. */
   kickUserId?: number;
   editorOf?: EditableChannel[];
+  /** The user's own channel; also missing from an older server. */
+  channel?: EditableChannel;
   status: PartnerStatus | null;
   discordId: string | null;
   isAdmin: boolean;
@@ -172,17 +174,24 @@ export function usePartnersSync(): void {
   }, [query.data]);
 }
 
+/** The same outside React. `listed` is the user in the public list, which a new partner reaches later than `me`. */
+export function editableChannels(
+  { data: me, isError }: { data: PartnerMe | undefined; isError: boolean },
+  listed: Partner | undefined,
+): EditableChannel[] | undefined {
+  // A later question that failed changes nothing about the last answer.
+  if (!me) return isError ? [] : undefined;
+  const own = me.channel ?? (listed && { kickUserId: listed.kickUserId, slug: listed.slug, name: listed.name, avatarUrl: null });
+  return [...(own && me.status === "approved" ? [own] : []), ...(me.editorOf ?? [])];
+}
+
 /** The channels the signed-in user may edit, their own first; undefined while that is not known. */
 export function useEditableChannels(): EditableChannel[] | undefined {
-  const { data: me, isPending, isError } = usePartnerMe();
+  const me = usePartnerMe();
   const signedOut = useSession((s) => s.phase === "signed_out");
-  const own = usePartnerStore((s) =>
-    me?.status === "approved" && me.kickUserId !== undefined ? s.byUserId.get(me.kickUserId) : undefined,
-  );
-  if (signedOut || isError) return [];
-  if (isPending) return undefined;
-  const mine = own ? [{ kickUserId: own.kickUserId, slug: own.slug, name: own.name, avatarUrl: null }] : [];
-  return [...mine, ...(me.editorOf ?? [])];
+  const ownId = me.data?.kickUserId;
+  const listed = usePartnerStore((s) => (ownId === undefined ? undefined : s.byUserId.get(ownId)));
+  return signedOut ? [] : editableChannels(me, listed);
 }
 
 /** The signed-in user's own partner status, whether they are an admin and how many applications wait. */

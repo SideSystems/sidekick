@@ -12,6 +12,8 @@ import { blerpNameOf, blockProblem } from "../layout/links";
 import { BLOCKS, parseDraft, parseLayout, type Block, type BlockType, type Layout } from "../layout/schema";
 
 const WRITE_MS = 400;
+/** The server takes no more (server/api/_layout.js). */
+const MAX_BYTES = 32 * 1024;
 
 /** The server's answer about a channel the user may edit. */
 export interface DashboardAnswer {
@@ -38,7 +40,7 @@ export interface Content {
   blerpName: string;
 }
 
-export type PublishResult = "ok" | "changed" | "no_access" | "error";
+export type PublishResult = "ok" | "changed" | "no_access" | "too_big" | "refused" | "error";
 
 interface DraftState {
   partnerId: number | null;
@@ -50,7 +52,7 @@ interface DraftState {
   selected: string | null;
   /** Somebody published since `base`. */
   conflict: { by: string | null; at: string | null } | null;
-  /** The published layout has blocks this version does not know; publishing would delete them. */
+  /** The published layout has something this version does not know and would delete, so nothing can be changed. */
   outdated: boolean;
   open(partnerId: number, server: DashboardAnswer): Promise<void>;
   select(id: string | null): void;
@@ -87,10 +89,21 @@ function contentOf(server: DashboardAnswer): Content {
   };
 }
 
-const isOutdated = (server: DashboardAnswer) => {
-  const blocks = (server.layout as { blocks?: unknown[] } | null)?.blocks;
-  return !!blocks && blocks.length !== (parseLayout(server.layout)?.blocks.length ?? 0);
-};
+/** A value as text whatever the order of its fields, which the database does not keep. */
+const plain = (value: unknown) =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+
+const isOutdated = (server: DashboardAnswer) => server.layout !== null && plain(server.layout) !== plain(parseLayout(server.layout));
+
+/** Without the characters the server refuses: a tab from a spreadsheet, control ones and those that turn the text around. */
+function clean<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/\t/g, " ").replace(/(?!\n)[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "") as T;
+  if (Array.isArray(value)) return value.map(clean) as T;
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v)])) as T;
+  return value;
+}
 
 export const isDirty = (s: Pick<DraftState, "content" | "published">) => !same(s.content, s.published);
 
@@ -119,13 +132,18 @@ const newId = () => Math.random().toString(36).slice(2, 10) || "b";
 
 export const useDraft = create<DraftState>()((set, get) => {
   const change = (content: Partial<Content>, more: Partial<DraftState> = {}) => {
+    // A draft without what this version cannot read would delete it once the app is updated.
+    if (get().outdated) return;
     set({ content: { ...get().content, ...content }, ...more });
     writeSoon();
   };
   const blocks = () => get().content.layout.blocks;
   const setBlocks = (next: Block[], more?: Partial<DraftState>) => change({ layout: { v: 1, blocks: next } }, more);
   const ask = () => call<DashboardAnswer>("partners_dashboard", { kickUserId: get().partnerId });
-  const refused = (error: unknown): PublishResult => (error instanceof KickError && error.status === 403 ? "no_access" : "error");
+  const refused = (error: unknown): PublishResult => {
+    const status = error instanceof KickError ? error.status : undefined;
+    return status === 403 ? "no_access" : status === 400 ? "refused" : "error";
+  };
 
   return {
     partnerId: null,
@@ -195,7 +213,7 @@ export const useDraft = create<DraftState>()((set, get) => {
 
     update(id, values) {
       tried = null;
-      setBlocks(blocks().map((b) => (b.id === id ? ({ ...b, ...values } as Block) : b)));
+      setBlocks(blocks().map((b) => (b.id === id ? ({ ...b, ...clean(values) } as Block) : b)));
     },
 
     setLook(id, name) {
@@ -228,11 +246,14 @@ export const useDraft = create<DraftState>()((set, get) => {
       const { partnerId, base, content, outdated } = get();
       if (partnerId === null || outdated || blerpNameOf(content.blerpName) === undefined || content.layout.blocks.some(blockProblem))
         return "error";
+      if (new TextEncoder().encode(JSON.stringify(content.layout)).length > MAX_BYTES) return "too_big";
       try {
         const saved = await call<{ at: string; by: string }>("partners_layout_save", { body: { partnerId, base, ...content } });
         if (get().partnerId !== partnerId) {
-          // Another channel is open by now: only the draft on disk is left to tidy up.
-          await writePersisted(keyOf(partnerId), null).catch(() => {});
+          // Another channel is open by now: only the draft on disk is left to tidy up, with any change made after the click.
+          const left = await readPersisted(keyOf(partnerId), StoredSchema).catch(() => undefined);
+          const done = !left || plain(left) === plain({ base, ...content });
+          await writePersisted(keyOf(partnerId), done ? null : { ...left, base: saved.at }).catch(() => {});
           return "ok";
         }
         set({ base: saved.at, by: saved.by, published: content, conflict: null });
@@ -256,13 +277,21 @@ export const useDraft = create<DraftState>()((set, get) => {
       }
       if (get().partnerId !== partnerId) return "error";
       const published = contentOf(server);
-      set({ base: server.at, by: server.by, published, conflict: null, outdated: isOutdated(server) });
+      const outdated = isOutdated(server);
+      if (outdated && choice === "mine") {
+        // The draft keeps its old base, so that after an update the conflict is still there.
+        await flushDraft();
+        set({ outdated });
+        return "error";
+      }
+      set({ base: server.at, by: server.by, published, conflict: null, outdated });
       if (choice === "mine") {
         writeSoon();
         return get().publish();
       }
       tried = null;
-      change(published, { selected: null });
+      set({ content: published, selected: null });
+      writeSoon();
       return "ok";
     },
   };

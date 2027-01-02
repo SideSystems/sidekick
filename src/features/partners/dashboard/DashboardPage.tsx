@@ -108,6 +108,8 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
     const result = await action().catch((): PublishResult => "error");
     setBusy(false);
     setEnded(result === "no_access");
+    if (result === "too_big") say(t("There is too much text in the blocks. Shorten some of it."));
+    if (result === "refused") say(t("SideKick's server refused a block. Check its texts and addresses."));
     if (result === "error") say(t("It did not work. Your changes are kept, try again."));
     if (result !== "ok") return;
     const { published } = useDraft.getState();
@@ -156,13 +158,15 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
           ]}
         />
         {editors && <Button onClick={() => setEditing(true)}>{t("Editors")}</Button>}
-        <DiscardButton disabled={!dirty || busy} />
+        <DiscardButton disabled={!dirty || busy || outdated} />
         <Button variant="primary" disabled={!dirty || busy || outdated || conflict !== null} onClick={publish}>
           {t("Publish")}
         </Button>
       </header>
 
-      {outdated && <Bar>{t("This channel has blocks from a newer SideKick. Update SideKick to publish, or they would be lost.")}</Bar>}
+      {outdated && (
+        <Bar>{t("This channel has blocks from a newer SideKick. Update SideKick to edit them, or something would be lost.")}</Bar>
+      )}
       {ended && <Bar>{t("You can no longer edit this channel. Your changes stay on this computer.")}</Bar>}
       {conflict && (
         <Bar
@@ -177,7 +181,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
               </Button>
               <Button
                 size="sm"
-                disabled={busy}
+                disabled={busy || outdated}
                 onClick={() => void run(() => useDraft.getState().resolve("mine"), t("Published. Viewers see it within a few minutes."))}
               >
                 {t("Publish mine over it")}
@@ -193,7 +197,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
 
       <BlockDnd ctx={ctx}>
         {/* Without room for both panels, the selected block takes the palette's place. */}
-        <div data-selected={selected || undefined} className="group/dash @container/dash flex min-h-0 flex-1 gap-3">
+        <div inert={outdated} data-selected={selected || undefined} className="group/dash @container/dash flex min-h-0 flex-1 gap-3">
           <BlockPalette still={narrow} />
           <Canvas ctx={ctx} narrow={narrow}>
             <div className="flex items-center gap-4 px-1 pb-5">

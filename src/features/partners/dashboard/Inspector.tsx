@@ -313,6 +313,7 @@ function Fields({ block, set, title, pick, hasDiscord }: FieldsProps) {
           <Field label={t("Last day, optional")}>
             <input
               type="date"
+              max="9999-12-31"
               value={block.until?.day ?? ""}
               onChange={(e) => set({ until: e.target.value ? { day: e.target.value, tz: homeZone() } : undefined })}
               className={INPUT}
@@ -645,7 +646,13 @@ function ScheduleRows({
         )}
       </p>
       <Field label={t("A break until")} hint={t("The day you are back. Until then the schedule says so.")}>
-        <input type="date" value={block.pause ?? ""} onChange={(e) => set({ pause: optional(e.target.value) })} className={INPUT} />
+        <input
+          type="date"
+          max="9999-12-31"
+          value={block.pause ?? ""}
+          onChange={(e) => set({ pause: optional(e.target.value) })}
+          className={INPUT}
+        />
       </Field>
       {text(t("While you are live"), "liveText", 60, t("Live now"))}
       {block.look === "week" && text(t("On a day without a stream"), "freeText", 60, t("free"))}

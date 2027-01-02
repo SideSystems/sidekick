@@ -101,7 +101,11 @@ export function comingSlots(rows: readonly ScheduleRow[], tz: string, now: numbe
   return slots.sort((a, b) => a.start - b.start);
 }
 
-const midnight = (day: string, tz: string) => fromWallTime(Date.parse(`${day}T00:00:00Z`), tz);
+/** When `day` begins in `tz`, or `days` later; NaN, which is neither before nor after anything, for a day that does not exist. */
+function midnight(day: string, tz: string, days = 0): number {
+  const wall = Date.parse(`${day}T00:00:00Z`);
+  return Number.isNaN(wall) ? NaN : fromWallTime(wall + days * DAY, tz);
+}
 
 /** Whether the partner has a break: until the day they are back begins in their zone. */
 export function isPaused(pause: string | undefined, tz: string, now: number): boolean {
@@ -110,5 +114,5 @@ export function isPaused(pause: string | undefined, tz: string, now: number): bo
 
 /** Whether the whole of `day` is over in `tz`: a discount code's last day. */
 export function dayOver(day: string, tz: string, now: number): boolean {
-  return now >= fromWallTime(Date.parse(`${day}T00:00:00Z`) + DAY, tz);
+  return now >= midnight(day, tz, 1);
 }

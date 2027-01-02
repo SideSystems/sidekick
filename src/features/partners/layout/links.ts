@@ -1,4 +1,5 @@
-/** The checks of addresses in a partner's blocks. The server makes the same ones (server/api/_layout.js). */
+/** The checks of addresses and days in a partner's blocks. The server makes the same ones (server/api/_layout.js). */
+import { z } from "zod";
 import { hostAllowed, socialHosts } from "@/kick/socials";
 import type { Block } from "./schema";
 
@@ -71,6 +72,10 @@ export function blerpNameOf(raw: string): string | null | undefined {
   return name === "" ? null : /^[A-Za-z0-9_-]{1,50}$/.test(name) ? name : undefined;
 }
 
+/** `YYYY-MM-DD`, a day that exists. */
+export const isDay = (day: string) => z.iso.date().safeParse(day).success;
+
+const BAD_DAY = "This date does not exist";
 const BAD_URL = "The address has to start with https://";
 
 /** What stops the block from being published, in English for `t()`, or null. */
@@ -85,11 +90,13 @@ export function blockProblem(block: Block): string | null {
     case "links":
       return block.rows.every((row) => platformHost(row.platform, row.url)) ? null : "A link does not lead to the site chosen for it";
     case "schedule":
+      if (block.pause && !isDay(block.pause)) return BAD_DAY;
       return block.rows.every((row) => row.start) ? null : "A stream has no start";
     case "countdown":
       return Number.isNaN(Date.parse(block.at)) ? "Choose a date and time" : null;
     case "code":
       if (!block.code.trim()) return "Add the code";
+      if (block.until && !isDay(block.until.day)) return BAD_DAY;
       return !block.url || safeHost(block.url) ? null : BAD_URL;
     default:
       return null;

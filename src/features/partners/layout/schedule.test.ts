@@ -76,3 +76,8 @@ it("says tomorrow for a stream tomorrow evening, though it is more than a day aw
   expect(startsIn(at("2027-01-04T17:00:00Z"), now, PRAGUE)).toBe("in 2 days");
   expect(startsIn(at("2027-01-02T17:00:00Z"), now, PRAGUE)).toBe("in 7 hours");
 });
+
+it("a date that does not exist is neither a break nor an end", () => {
+  expect(isPaused("20277-01-01", "Europe/Prague", Date.now())).toBe(false);
+  expect(dayOver("20277-01-01", "Europe/Prague", Date.now())).toBe(false);
+});

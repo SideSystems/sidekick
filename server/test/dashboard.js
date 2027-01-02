@@ -84,6 +84,7 @@ test("an editor may remove only themselves", async () => {
 test("me lists the channels the user may edit", async () => {
   const { body } = await as(7, "me");
   assert.equal(body.kickUserId, 7);
+  assert.deepEqual(body.channel, { kickUserId: 7, slug: "nightowl", name: "nightowl", avatarUrl: "https://img.test/7.webp" });
   assert.deepEqual(body.editorOf, [{ kickUserId: 42, slug: "rivercat", name: "Rivercat", avatarUrl: null }]);
 });
 

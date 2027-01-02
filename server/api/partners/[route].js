@@ -132,6 +132,8 @@ async function me(req) {
   }
   return {
     kickUserId: owner.kickUserId,
+    // The public list is cached, so a new partner is not in it yet.
+    channel: { kickUserId: owner.kickUserId, slug: owner.slug, name: owner.name, avatarUrl: owner.avatarUrl },
     editorOf,
     status: row?.status ?? null,
     discordId: row?.discord_id ?? null,

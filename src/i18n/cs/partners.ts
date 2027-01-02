@@ -20,8 +20,11 @@ export const texts: Readonly<Record<string, string>> = {
   Narrow: "Úzké",
   Editors: "Správci",
   Publish: "Publikovat",
-  "This channel has blocks from a newer SideKick. Update SideKick to publish, or they would be lost.":
-    "Na kanálu jsou bloky z novějšího SideKicku. Před publikováním SideKick aktualizuj, jinak by se ztratily.",
+  "This channel has blocks from a newer SideKick. Update SideKick to edit them, or something would be lost.":
+    "Na kanálu jsou bloky z novějšího SideKicku. Než je začneš upravovat, aktualizuj SideKick, jinak by se něco ztratilo.",
+  "This date does not exist": "Tohle datum neexistuje",
+  "There is too much text in the blocks. Shorten some of it.": "V blocích je moc textu. Něco zkrať.",
+  "SideKick's server refused a block. Check its texts and addresses.": "Server SideKicku odmítl některý blok. Zkontroluj texty a adresy.",
   "You can no longer edit this channel. Your changes stay on this computer.":
     "Tenhle kanál už upravovat nemůžeš. Změny zůstávají v tomhle počítači.",
   "Their version is loaded.": "Jejich verze je načtená.",

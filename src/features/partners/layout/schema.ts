@@ -5,13 +5,11 @@
 import { z } from "zod";
 import { t } from "@/i18n";
 import { COLS, MAX_ROWS } from "./grid";
-import { isDiscordInvite, LINK_PLATFORMS, platformHost, safeHost } from "./links";
+import { isDay, isDiscordInvite, LINK_PLATFORMS, platformHost, safeHost } from "./links";
 
 const text = z.string();
 const maybe = z.string().optional();
 
-/** `YYYY-MM-DD`, a day that exists. */
-const day = z.iso.date();
 /** `HH:MM` */
 const time = z.iso.time({ precision: -1 });
 
@@ -29,6 +27,7 @@ const base = {
 /** What a field may hold only once the block is finished is left unchecked in a draft. */
 const shapes = (draft: boolean) => {
   const done = (check: (value: string) => boolean) => text.refine((value) => draft || check(value));
+  const day = done(isDay);
   const url = done((value) => safeHost(value) !== null);
   return {
     spotify: z.object({ ...base, type: z.literal("spotify"), idle: maybe }),

@@ -236,3 +236,89 @@ describe("publishing", () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
+
+describe("nothing is lost", () => {
+  const newer = (at = "2027-02-01T10:00:00+00:00") =>
+    answer({
+      at,
+      layout: { v: 1, blocks: [link("a", { style: { color: "red" } }), { ...spot, id: "z", type: "poll", look: "row", y: 1 }] },
+    });
+
+  it.each([
+    ["an unknown look", { look: "neon" }],
+    ["an unknown field", { style: { color: "red" } }],
+  ])("%s makes the layout outdated", async (_, more) => {
+    await draft().open(1, answer({ layout: { v: 1, blocks: [link("a", more)] } }));
+    expect(draft().outdated).toBe(true);
+  });
+
+  it("the order of fields does not make a layout outdated", async () => {
+    await draft().open(1, answer({ layout: { blocks: [Object.fromEntries(Object.entries(link("a")).reverse())], v: 1 } }));
+    expect(draft().outdated).toBe(false);
+  });
+
+  it("an outdated layout cannot be edited, so no draft without its blocks is saved", async () => {
+    await draft().open(1, newer());
+    draft().update("a", { label: "x" });
+    draft().remove("a");
+    await flushDraft();
+    expect(isDirty(draft())).toBe(false);
+    expect(disk.get("dashboard-draft-1") ?? null).toBeNull();
+  });
+
+  it("a draft refused by a newer layout still meets a conflict after the update", async () => {
+    await draft().open(1, answer());
+    draft().update("a", { label: "Mine" });
+    call.mockResolvedValueOnce(newer());
+    expect(await draft().resolve("mine")).toBe("error");
+    await flushDraft();
+    restart();
+    await draft().open(1, answer({ at: "2027-02-01T10:00:00+00:00" }));
+    expect(block("a")).toMatchObject({ label: "Mine" });
+    expect(draft().conflict).not.toBeNull();
+  });
+
+  it("a wrong date keeps its block in the draft and stops the publish", async () => {
+    await draft().open(1, answer({ layout: { v: 1, blocks: [] } }));
+    draft().add("code");
+    const { id } = draft().content.layout.blocks[0]!;
+    draft().update(id, { until: { day: "20277-01-01", tz: "Europe/Prague" } });
+    await flushDraft();
+    restart();
+    await draft().open(1, answer({ layout: { v: 1, blocks: [] } }));
+    expect(block(id)).toBeDefined();
+    expect(await draft().publish()).toBe("error");
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("pasted characters the server refuses are cleaned", async () => {
+    await draft().open(1, answer());
+    draft().update("a", { label: "My\tshop\u202e\u0007", rows: [{ a: "one\ntwo\u2066" }] });
+    expect(block("a")).toMatchObject({ label: "My shop", rows: [{ a: "one\ntwo" }] });
+  });
+
+  it("says when there is too much text, and when the server refuses a block", async () => {
+    await draft().open(1, answer());
+    draft().update("a", { label: "ž".repeat(17_000) });
+    expect(await draft().publish()).toBe("too_big");
+    expect(call).not.toHaveBeenCalled();
+    draft().update("a", { label: "Fine" });
+    call.mockRejectedValueOnce(new KickError("http", "", { status: 400, detail: "bad_layout" }));
+    expect(await draft().publish()).toBe("refused");
+  });
+
+  it("changes made during a publish survive a switch to another channel", async () => {
+    await draft().open(1, answer());
+    draft().update("a", { label: "Sent" });
+    let done!: (value: object) => void;
+    call.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+    const publishing = draft().publish();
+    draft().update("a", { label: "Later" });
+    await draft().open(2, answer({ kickUserId: 2 }));
+    done({ at: "2027-01-03T10:00:00+00:00", by: "Rivercat" });
+    expect(await publishing).toBe("ok");
+    await draft().open(1, answer({ at: "2027-01-03T10:00:00+00:00", layout: { v: 1, blocks: [link("a", { label: "Sent" })] } }));
+    expect(block("a")).toMatchObject({ label: "Later" });
+    expect(draft().conflict).toBeNull();
+  });
+});

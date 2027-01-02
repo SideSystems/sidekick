@@ -95,11 +95,13 @@ test("a former partner's editors lose access", async () => {
 });
 
 test("me works before the table exists", async () => {
-  db.broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: 404 }) : undefined);
-  const { status, body } = await as(42, "me");
-  assert.equal(status, 200);
-  assert.deepEqual(body.editorOf, []);
-  assert.equal(body.status, "approved");
+  for (const refusal of [400, 404]) {
+    db.broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: refusal }) : undefined);
+    const { status, body } = await as(42, "me");
+    assert.equal(status, 200);
+    assert.deepEqual(body.editorOf, []);
+    assert.equal(body.status, "approved");
+  }
 });
 
 test("me says so when the editors cannot be read, so the app keeps what it has", async () => {

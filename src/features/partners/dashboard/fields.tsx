@@ -52,8 +52,12 @@ export function Modal({
   close.current = onClose;
   // While it is drawn for the first time: a field with autoFocus takes the focus before any effect runs.
   const [before] = useState(() => document.activeElement as HTMLElement | null);
+  const first = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!card.current?.contains(document.activeElement)) card.current?.focus();
+    const field = document.activeElement as HTMLElement | null;
+    // Remembered, as StrictMode runs this twice and the focus is back outside by then.
+    first.current ??= card.current?.contains(field) ? field : card.current;
+    first.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();

@@ -44,8 +44,8 @@ export async function channelsToEdit(userId) {
       .filter((p) => p?.status === "approved")
       .map((p) => ({ kickUserId: p.kick_user_id, slug: p.slug, name: p.name, avatarUrl: p.avatar_url }));
   } catch (error) {
-    // Before sql/partner-dashboard.sql has run, there is no such table.
-    if (error.databaseStatus !== 404) throw error;
+    // Before sql/partner-dashboard.sql has run, there is no such table, or nothing to join it by.
+    if (![400, 404].includes(error.databaseStatus)) throw error;
     return [];
   }
 }

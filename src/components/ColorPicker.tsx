@@ -69,10 +69,11 @@ function Panel({ value, onChange }: { value: string; onChange(color: string): vo
         <HexColorInput
           prefixed
           color={color}
-          onChange={(next) => {
-            const code = next.toLowerCase();
-            if (/^#[0-9a-f]{6}$/.test(code)) pick(code);
-            else short.current = /^#[0-9a-f]{3}$/.test(code) ? code.replace(/[0-9a-f]/g, "$&$&") : null;
+          // Called for whole codes only, of three digits too.
+          onChange={(next) => /^#[0-9a-f]{6}$/i.test(next) && pick(next.toLowerCase())}
+          onInput={(event) => {
+            const digits = event.currentTarget.value.toLowerCase().replace(/[^0-9a-f]/g, "");
+            short.current = digits.length === 3 ? `#${digits.replace(/./g, "$&$&")}` : null;
           }}
           onBlur={settle}
           aria-label={t("Colour code")}

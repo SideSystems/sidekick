@@ -6,6 +6,7 @@ import {
   parseClipPageV1,
   parseKickDate,
   parsePlaybackSource,
+  parseLiveRecording,
   parseRecordings,
   parseSingleClip,
   parseSingleClipV1,
@@ -113,6 +114,13 @@ describe("parseVideos", () => {
 
   it("drops entries whose stream isn't on Kick's VOD host", () => {
     expect(parseVideos([{ ...vod, source: "https://evil.example/master.m3u8" }, { id: "x" }])).toEqual([]);
+  });
+
+  it("keeps a recording whose uuid is malformed, and takes a good one as its id", () => {
+    const withUuid = (uuid: unknown, is_live = false) => [{ ...vod, is_live, video: { uuid } }];
+    expect(parseVideos(withUuid(5))).toMatchObject([{ id: 130101, recordingId: null }]);
+    expect(parseVideos(withUuid("01a22738"))).toMatchObject([{ recordingId: "01a22738" }]);
+    expect(parseLiveRecording(withUuid(5, true))).not.toBeNull();
   });
 
   // Since 2026-12-01 the v2 list has `source: ""`; web.kick.com/api/v1/channels/{id}/videos has the ids (trimmed).

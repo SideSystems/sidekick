@@ -1,0 +1,144 @@
+{
+  "v": 1,
+  "blocks": [
+    {
+      "id": "sched",
+      "type": "schedule",
+      "look": "list",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 4,
+      "title": "Kdy vysílám",
+      "titleIcon": "lucide:Calendar",
+      "tz": "Europe/Prague",
+      "pause": "2027-02-28",
+      "liveText": "Jsem živě!",
+      "freeText": "odpočívám",
+      "rows": [
+        { "day": 0, "start": "18:00", "end": "22:00", "title": "Just Chatting" },
+        { "day": 6, "start": "23:00", "end": "02:00", "title": "Noční hraní" },
+        { "day": 4, "start": "20:00" }
+      ]
+    },
+    {
+      "id": "disc",
+      "type": "discord",
+      "look": "row",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 1,
+      "label": "Přidej se na Discord",
+      "url": "https://discord.gg/rivercat",
+      "icon": "brand:discord",
+      "cta": "Připojit se"
+    },
+    { "id": "spot", "type": "spotify", "look": "cover", "x": 8, "y": 1, "w": 4, "h": 2, "idle": "Zrovna je ticho" },
+    { "id": "blerp", "type": "blerp", "look": "row", "x": 8, "y": 3, "w": 4, "h": 1, "text": "Pošli mi zvuk" },
+    {
+      "id": "links",
+      "type": "links",
+      "look": "list",
+      "x": 0,
+      "y": 4,
+      "w": 4,
+      "h": 3,
+      "title": "Kde mě najdeš",
+      "rows": [
+        { "platform": "youtube", "label": "Rivercat TV", "url": "https://www.youtube.com/@rivercat", "note": "Nová videa v neděli" },
+        { "platform": "web", "label": "Můj merch", "url": "https://shop.example.com/merch", "icon": "lucide:Shirt" }
+      ]
+    },
+    {
+      "id": "list",
+      "type": "list",
+      "look": "table",
+      "x": 4,
+      "y": 4,
+      "w": 4,
+      "h": 3,
+      "title": "Moje PC",
+      "rows": [
+        { "name": "Procesor", "value": "Ryzen 7", "icon": "lucide:Cpu" },
+        { "name": "Mikrofon", "value": "SM7B" }
+      ]
+    },
+    {
+      "id": "text",
+      "type": "text",
+      "look": "highlight",
+      "x": 8,
+      "y": 4,
+      "w": 4,
+      "h": 2,
+      "title": "Ahoj!",
+      "text": "Streamuju hry a občas vařím.\nDíky, že jsi tady."
+    },
+    {
+      "id": "link",
+      "type": "link",
+      "look": "button",
+      "x": 8,
+      "y": 6,
+      "w": 4,
+      "h": 1,
+      "label": "Můj e-shop",
+      "url": "https://example.com/shop",
+      "icon": "lucide:Gift",
+      "cta": "Otevřít obchod"
+    },
+    {
+      "id": "count",
+      "type": "countdown",
+      "look": "numbers",
+      "x": 0,
+      "y": 7,
+      "w": 4,
+      "h": 2,
+      "title": "Subathon začíná za",
+      "at": "2027-06-05T16:00:00Z",
+      "done": "Subathon běží!"
+    },
+    {
+      "id": "code",
+      "type": "code",
+      "look": "coupon",
+      "x": 4,
+      "y": 7,
+      "w": 4,
+      "h": 2,
+      "title": "Sleva na vybavení",
+      "value": "−10 %",
+      "code": "RIVERCAT10",
+      "url": "https://example.com/shop",
+      "until": { "day": "2027-12-31", "tz": "Europe/Prague" },
+      "ad": true
+    },
+    {
+      "id": "team",
+      "type": "team",
+      "look": "list",
+      "x": 8,
+      "y": 7,
+      "w": 4,
+      "h": 3,
+      "title": "Tým",
+      "rows": [
+        { "name": "nightowl", "role": "Hlavní moderátor" },
+        { "name": "mossy", "role": "Střih videí" }
+      ]
+    },
+    {
+      "id": "faq",
+      "type": "faq",
+      "look": "fold",
+      "x": 0,
+      "y": 9,
+      "w": 6,
+      "h": 3,
+      "title": "Časté otázky",
+      "rows": [{ "q": "Kdy streamuješ?", "a": "Nejčastěji po 18:00.\nPřesně v rozvrhu." }]
+    }
+  ]
+}

@@ -8,7 +8,9 @@ import type { LiveStream } from "@/kick/types";
 import { channelHref } from "@/lib/channelKey";
 import { cn } from "@/lib/cn";
 import { formatViewers } from "@/lib/format";
+import { useDebounced } from "@/hooks/useDebounced";
 import { t } from "@/i18n";
+import { isChannelName } from "../links";
 import type { BlockOf } from "../schema";
 import { Blank, Go, Shot } from "./live";
 import { Nothing, Sheet, Title, type BlockContext } from "./parts";
@@ -35,7 +37,10 @@ async function getFriends(slugs: readonly string[]): Promise<Friend[]> {
 }
 
 export function FriendsBlock({ block, ctx }: { block: BlockOf<"friends">; ctx: BlockContext }) {
-  const slugs = block.rows.map((row) => row.slug.trim().toLowerCase()).filter(Boolean);
+  const names = block.rows.map((row) => row.slug.toLowerCase()).filter(isChannelName);
+  // As one text, so that it changes only with the names; the dashboard draws the block at every letter typed.
+  const settled = useDebounced(names.join(" "), 600);
+  const slugs = settled ? settled.split(" ") : [];
   const hidden = useSettings((s) => s.hiddenChannels);
   const { data, isLoading } = useQuery({
     queryKey: ["partner-friends", slugs],

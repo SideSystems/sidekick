@@ -60,7 +60,11 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
               </span>
             )}
             <span
-              className={flip ? "min-w-0 flex-[var(--col,1)] text-center text-2xs text-fog" : "group/part text-center text-2xs text-fog"}
+              className={
+                flip
+                  ? "min-w-0 flex-[var(--col,1)] [--col-w:52px] text-center text-2xs text-fog"
+                  : "group/part text-center text-2xs text-fog"
+              }
             >
               {flip ? (
                 <b className="relative mb-1 block overflow-hidden whitespace-nowrap rounded-xl bg-[linear-gradient(var(--color-hover)_50%,var(--color-raised)_50%)] text-[2rem] leading-[54px] @max-[270px]:text-xl tracking-[-0.03em] text-paper tabular">

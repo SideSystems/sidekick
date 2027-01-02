@@ -33,7 +33,7 @@ const DOWN = { top: "flex-start", middle: "center", bottom: "flex-end" };
  */
 function alignVars({ x, y }: Align): CSSProperties {
   return {
-    ...(x && { "--ax": ACROSS[x], "--tx": x, "--fill": "0 1 auto", "--col": "0 1 112px", "--least": "0px", textAlign: x }),
+    ...(x && { "--ax": ACROSS[x], "--tx": x, "--fill": "0 1 auto", "--col": "0 1 var(--col-w, 96px)", "--least": "0px", textAlign: x }),
     ...(y && { "--ay": DOWN[y], "--tall": "0 0 auto", "--push": "0px" }),
   } as CSSProperties;
 }

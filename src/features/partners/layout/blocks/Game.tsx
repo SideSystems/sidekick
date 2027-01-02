@@ -1,5 +1,6 @@
 import { Gamepad2 } from "lucide-react";
-import { useChannel } from "@/features/channel/useChannel";
+import { useQuery } from "@tanstack/react-query";
+import { channelQuery } from "@/features/channel/useChannel";
 import { useWebChannel } from "@/features/channel/useWebChannel";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
@@ -12,7 +13,8 @@ const MOST_PAST = 3;
 /** The category of the stream, or of the last one; the cover and the earlier ones come from the channel's recent categories. */
 export function GameBlock({ block, ctx }: { block: BlockOf<"game">; ctx: BlockContext }) {
   const web = useWebChannel(ctx.slug);
-  const now = useChannel(ctx.slug).channel.data?.category?.name;
+  // Not useChannel: it puts the channel among the watched ones, and the dashboard draws this block too.
+  const now = useQuery(channelQuery(ctx.slug)).data?.category?.name;
   const recent = web.data?.about.recentCategories ?? [];
   const name = (ctx.live ? now : undefined) ?? recent[0]?.name ?? now;
   const cover = recent.find((c) => c.name === name)?.imageUrl ?? null;

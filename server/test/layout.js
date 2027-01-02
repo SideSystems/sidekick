@@ -176,6 +176,7 @@ test("the blocks with data from Kick take only what they offer", () => {
   refusesField("supporters", "source", "money");
   refusesField("supporters", "period", "constructor");
   refusesField("friends", "rows.0.slug", "a/b");
+  refusesField("friends", "rows.0.slug", "a".repeat(26));
   refusesField("friends", "liveFirst", 1);
   refusesField("emotes", "source", "");
   refusesField("game", "past", "yes");

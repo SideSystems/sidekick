@@ -36,7 +36,7 @@ export function Blank({ loading, children }: { loading: boolean; children: strin
   );
 }
 
-/** Leads to a page of the app, or does something in it; a plain box in the dashboard. */
+/** Leads to a page of the app, or does something in it; a plain box in the dashboard and with nowhere to go. */
 export function Go({
   ctx,
   href,
@@ -52,7 +52,12 @@ export function Go({
   className?: string;
   children: ReactNode;
 }) {
-  if (!ctx.interactive) return <div className={className}>{children}</div>;
+  if (!ctx.interactive || (!href && !onClick))
+    return (
+      <div title={title} className={className}>
+        {children}
+      </div>
+    );
   const look = cn(className, "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-signal");
   return href ? (
     <Link href={href} title={title} className={look}>

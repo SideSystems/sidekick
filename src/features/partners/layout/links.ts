@@ -75,8 +75,8 @@ export function blerpNameOf(raw: string): string | null | undefined {
 /** The id of a Kick clip in its link, or by itself. */
 export const clipIdOf = (link: string) => /(?:^|[/=])(clip_[A-Za-z0-9]{10,40})(?![A-Za-z0-9])/.exec(link.trim())?.[1];
 
-/** The name in kick.com/<name>. */
-export const isChannelName = (name: string) => /^[A-Za-z0-9_-]{1,40}$/.test(name);
+/** The name in kick.com/<name>. Kick refuses a whole question with a name over 25 characters in it. */
+export const isChannelName = (name: string) => /^[A-Za-z0-9_-]{1,25}$/.test(name);
 
 /** `YYYY-MM-DD`, a day that exists. */
 export const isDay = (day: string) => z.iso.date().safeParse(day).success;

@@ -259,7 +259,7 @@ const TYPES = {
   },
   friends: {
     looks: { list: [3, 2], row: [3, 2] },
-    fields: { liveFirst: bool, rows: rows(12, { slug: pattern(/^[A-Za-z0-9_-]{1,40}$/) }) },
+    fields: { liveFirst: bool, rows: rows(12, { slug: pattern(/^[A-Za-z0-9_-]{1,25}$/) }) },
   },
   emotes: { looks: { grid: [3, 2], large: [3, 2] }, fields: { source: oneOf("all", "kick", "7tv") } },
   spotify: { looks: { row: [3, 1], cover: [4, 2], record: [3, 3] }, fields: { idle: optional(title) } },

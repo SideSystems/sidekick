@@ -12,11 +12,20 @@ const layout = parseLayout(SAMPLE)!;
 const ctx: BlockContext = { slug: "rivercat", live: false, blerpName: null, interactive: true };
 const draw = (shown: Layout, more?: { narrow?: boolean; ctx?: BlockContext }) =>
   renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <LayoutGrid layout={shown} ctx={ctx} {...more} />
     </QueryClientProvider>,
   );
 const find = <T extends BlockType>(type: T) => layout.blocks.find((b) => b.type === type) as BlockOf<T>;
+/** What Kick would have said. */
+const client = new QueryClient();
+client.setQueryData(["channel-goals", "rivercat"], [{ id: "g", type: "followers", current: 1840, target: 2000, endsAt: null }]);
+client.setQueryData(["web-channel", "rivercat"], {
+  about: { recentCategories: [{ name: "Starfall Tactics", slug: "s", imageUrl: null }] },
+});
+for (const sort of ["week", "newest"]) client.setQueryData(["partner-clips", "rivercat", sort], []);
+client.setQueryData(["clip", find("clip").clip], null);
+for (const signedIn of [true, false]) client.setQueryData(["channel-videos", "rivercat", signedIn], []);
 const one = (block: Block, more?: Parameters<typeof draw>[1]) => draw({ v: 1, blocks: [block] }, more);
 const ids = (html: string) => [...html.matchAll(/data-block="(\w+)"/g)].map((m) => m[1]);
 
@@ -37,14 +46,14 @@ it("draws every block of the sample, in every look", () => {
     faq: "Přesně v rozvrhu.",
     team: "Hlavní moderátor",
     card: "Můj setup",
-    clip: "",
-    gallery: "",
-    recordings: "",
+    clip: "No clip right now",
+    gallery: "No clip right now",
+    recordings: "No recordings right now",
     supporters: "Top KICKs gifters",
     friends: "Kamarádi",
     emotes: "Emotes",
-    goals: "",
-    game: "",
+    goals: "1,840",
+    game: "Starfall Tactics",
   };
   for (const block of layout.blocks)
     for (const look of BLOCKS[block.type].looks) {

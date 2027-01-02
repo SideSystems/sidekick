@@ -1,7 +1,9 @@
 /** One clip, a gallery of clips, and the latest recordings. */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { Lock, Play } from "lucide-react";
+import { useKickSession } from "@/features/auth/kickSession";
+import { useChannelMe } from "@/features/emotes/useChannelMe";
 import { clipQuery, useChannelVideos } from "@/features/channel/channelMediaQueries";
 import { clipChannelKey, ClipModal } from "@/features/channel/ClipModal";
 import { webChannelQuery } from "@/features/channel/useWebChannel";
@@ -149,6 +151,10 @@ export function RecordingsBlock({ block, ctx }: { block: BlockOf<"recordings">; 
   const now = useNow();
   const { data, isLoading } = useChannelVideos(ctx.slug);
   const videos = data?.slice(0, block.count) ?? [];
+  const signedIn = useKickSession((s) => s.status === "connected");
+  const me = useChannelMe(ctx.slug);
+  // As on the Videos tab: undefined while it loads, so no lock flashes before a subscriber.
+  const subAccess = signedIn ? me.data?.subAccess : false;
   const list = block.look === "list";
   return (
     <Sheet top>
@@ -160,7 +166,7 @@ export function RecordingsBlock({ block, ctx }: { block: BlockOf<"recordings">; 
             key={video.id}
             ctx={ctx}
             title={video.title}
-            href={`${channelHref(ctx.slug)}/videos/${video.id}`}
+            href={video.subOnly && subAccess === false ? undefined : `${channelHref(ctx.slug)}/videos/${video.id}`}
             className={cn(
               "min-w-0 rounded-[11px] [text-align:var(--tx,left)]",
               list ? "flex items-center [justify-content:var(--ax,flex-start)] gap-3" : "block",
@@ -174,6 +180,12 @@ export function RecordingsBlock({ block, ctx }: { block: BlockOf<"recordings">; 
             <span className={cn("block min-w-0", list ? "flex-[var(--fill,1)]" : "mt-1.5")}>
               <span className="block truncate font-semibold">{t(video.title)}</span>
               {video.startedAt && <span className="block truncate text-xs text-fog">{formatAgo(video.startedAt, now)}</span>}
+              {video.subOnly && (
+                <span className="flex items-center gap-1 text-2xs text-amber [justify-content:var(--ax,flex-start)]">
+                  <Lock aria-hidden className="size-3 shrink-0" />
+                  {t("Subscribers only")}
+                </span>
+              )}
             </span>
           </Go>
         ))}

@@ -1,4 +1,5 @@
-import { useChannelIdentity } from "@/features/channel/useChannelIdentity";
+import { useQuery } from "@tanstack/react-query";
+import { channelQuery } from "@/features/channel/useChannel";
 import { useKickEmotes, useSevenTvSets } from "@/features/emotes/useEmoteCatalog";
 import { KICK_CHANNEL_SET_ID } from "@/kick/unofficial/kickEmotes";
 import { cn } from "@/lib/cn";
@@ -11,7 +12,8 @@ import { Sheet, Title, type BlockContext } from "./parts";
 const MOST = 60;
 
 export function EmotesBlock({ block, ctx }: { block: BlockOf<"emotes">; ctx: BlockContext }) {
-  const userId = useChannelIdentity(ctx.slug)?.userId ?? null;
+  // Not useChannel: it puts the channel among the watched ones, and the dashboard draws this block too.
+  const userId = useQuery(channelQuery(ctx.slug)).data?.userId ?? null;
   const kick = useKickEmotes(ctx.slug, block.source !== "7tv");
   const seven = useSevenTvSets(block.source === "kick" ? null : userId).channel;
   const emotes = [

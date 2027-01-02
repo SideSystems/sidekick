@@ -1,7 +1,8 @@
 // The partners' Streamer Dashboard: who may edit a channel's blocks, and the blocks themselves. Served by
 // server/api/partners/[route].js. Tested in server/test/dashboard.js.
 
-import { HttpError, kickByIds, partnerRow, readBody, requirePartner, verifyKickToken } from "./_partners.js";
+import { cleanBlerpName, cleanLayout } from "./_layout.js";
+import { HttpError, kickByIds, partnerRow, readBody, requirePartner, supabase, verifyKickToken } from "./_partners.js";
 import { supabaseFetch } from "./_supabase.js";
 
 const MAX_EDITORS = 5;
@@ -89,4 +90,66 @@ export async function editorRemove(req) {
   if (!isId(partnerId) || !isId(kickUserId)) throw new HttpError(400);
   if (user.kickUserId !== partnerId && user.kickUserId !== kickUserId) throw new HttpError(403);
   await supabaseFetch(`${EDITORS}?partner_id=eq.${partnerId}&editor_id=eq.${kickUserId}`, { method: "DELETE" });
+}
+
+/** For every viewer: the blocks and their version, or null. Who edited them stays on the dashboard. */
+export async function layout(req, res) {
+  const id = Number(req.query.id);
+  if (!isId(id)) throw new HttpError(400);
+  let row;
+  try {
+    row = await partnerRow(id, "status,layout,layout_at");
+  } catch (error) {
+    // Before sql/partner-dashboard.sql has run, the database refuses the unknown columns. Anything else is an outage: as an
+    // error nobody keeps it, and an open channel keeps its blocks.
+    if (error.databaseStatus !== 400) throw error;
+  }
+  res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+  return row?.status === "approved" && row.layout ? { blocks: row.layout.blocks, at: row.layout_at } : null;
+}
+
+export async function dashboard(req) {
+  const { row, isOwner } = await requireEditor(req, Number(req.query.id));
+  return {
+    kickUserId: row.kick_user_id,
+    slug: row.slug,
+    name: row.name,
+    avatarUrl: row.avatar_url ?? null,
+    layout: row.layout ?? null,
+    at: row.layout_at ?? null,
+    by: row.layout_by ?? null,
+    spotifyHidden: Boolean(row.spotify_hidden),
+    blerpHidden: Boolean(row.blerp_hidden),
+    blerpName: row.blerp_name ?? null,
+    hasDiscord: Boolean(row.discord_id),
+    ...(isOwner && { editors: await editorsOf(row.kick_user_id) }),
+  };
+}
+
+const isVersion = (value) => value === null || (typeof value === "string" && /^[\d:.TZ+-]{10,40}$/.test(value));
+
+export async function layoutSave(req) {
+  const body = readBody(req);
+  const { partnerId, base, spotifyHidden, blerpHidden } = body;
+  const { user } = await requireEditor(req, partnerId);
+  if (!isVersion(base) || typeof spotifyHidden !== "boolean" || typeof blerpHidden !== "boolean") throw new HttpError(400);
+  const values = {
+    layout: cleanLayout(body.layout),
+    layout_at: new Date().toISOString(),
+    layout_by: user.name,
+    spotify_hidden: spotifyHidden,
+    blerp_hidden: blerpHidden,
+    blerp_name: cleanBlerpName(body.blerpName),
+  };
+  // The version is a filter of the write itself, so of two saves from the same version the database lets only one through.
+  const version = base === null ? "is.null" : `eq.${encodeURIComponent(base)}`;
+  const response = await supabase(`?kick_user_id=eq.${partnerId}&status=eq.approved&layout_at=${version}&select=layout_at,layout_by`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(values),
+  });
+  const [saved] = await response.json();
+  if (saved) return { at: saved.layout_at, by: saved.layout_by };
+  const now = await partnerRow(partnerId, "layout_at,layout_by");
+  throw new HttpError(409, { error: "changed", at: now?.layout_at ?? null, by: now?.layout_by ?? null });
 }

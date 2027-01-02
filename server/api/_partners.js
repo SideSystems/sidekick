@@ -199,7 +199,7 @@ export async function supabase(query, init = {}) {
       ...init.headers,
     },
   });
-  if (!response.ok) throw new HttpError(502);
+  if (!response.ok) throw Object.assign(new HttpError(502), { databaseStatus: response.status });
   return response;
 }
 

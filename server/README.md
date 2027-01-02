@@ -26,7 +26,7 @@ SideKick builds keep working because they never contained it.
 
 ## SideKick Partners (`/api/partners/<route>`)
 
-Streamers apply from the app; the admin approves in the app. Every route but `list` and `showcase` (the partners with their live streams, for the website) checks the user's Kick token with
+Streamers apply from the app; the admin approves in the app. Every route but `list`, `showcase` (the partners with their live streams, for the website) and `layout` checks the user's Kick token with
 `api.kick.com/public/v1/users` and `/channels`, so an application is always for the caller's own channel. Only tokens given to SideKick (`KICK_CLIENT_ID`) count, here and for supporters. The Discord link is
 proven with a code in the streamer's Discord custom status, which the server reads from Lanyard itself.
 
@@ -62,6 +62,10 @@ A partner arranges blocks on their channel, and may let up to five other Kick us
 
 | Route           | Who                                          | What                                                                                      |
 | --------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `layout`        | public                                       | The blocks of an approved partner (`?id=`), or `null`; cached for 60 s                    |
+| `dashboard`     | the partner or their editor                  | Blocks, switches, Blerp name, who published last; for the partner also the editors        |
+| `layout-save`   | the partner or their editor                  | Checks and saves them; 409 `changed` when `base` is no longer the last version            |
+| `layout-reset`  | admin                                        | `{ kickUserId }`: takes the blocks and the Blerp name away                                |
 | `editor-find`   | the partner                                  | The Kick user behind a name (`?slug=`), to confirm before adding                          |
 | `editor-add`    | the partner                                  | `{ kickUserId }`; name and picture come from Kick                                         |
 | `editor-remove` | the partner; an editor only themselves       | `{ partnerId, kickUserId }`                                                               |

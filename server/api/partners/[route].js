@@ -1,5 +1,5 @@
 // SideKick Partners: streamers apply from the app, the admin approves. One function for all routes (/api/partners/<route>).
-// Every route but `list` and `showcase` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
+// Every route but `list`, `showcase` and `layout` needs the user's Kick access token (`Authorization: Bearer ...`); the server asks Kick whose it is,
 // so nobody can apply for someone else's channel. Admins are the Kick user ids in PARTNER_ADMIN_IDS. See server/README.md.
 
 import {
@@ -21,7 +21,7 @@ import {
   supabase,
   verifyKickToken,
 } from "../_partners.js";
-import { channelsToEdit, editorAdd, editorFind, editorRemove } from "../_dashboard.js";
+import { channelsToEdit, dashboard, editorAdd, editorFind, editorRemove, layout, layoutSave } from "../_dashboard.js";
 
 const CODE_TTL_MS = 15 * 60_000;
 const LANYARD = "https://api.lanyard.rest/v1/users";
@@ -43,6 +43,10 @@ const ROUTES = {
   "editor-find": { method: "GET", run: editorFind },
   "editor-add": { method: "POST", run: editorAdd },
   "editor-remove": { method: "POST", run: editorRemove },
+  layout: { method: "GET", run: layout },
+  dashboard: { method: "GET", run: dashboard },
+  "layout-save": { method: "POST", run: layoutSave },
+  "layout-reset": { method: "POST", run: layoutReset },
 };
 
 export default async function handler(req, res) {
@@ -74,13 +78,22 @@ async function requireAdmin(req) {
   return owner;
 }
 
+/** The columns of `list`, newest first: a database that does not have the newer ones yet still answers. */
+const LIST_COLUMNS = [
+  "kick_user_id,slug,name,discord_id,badge_hidden,spotify_hidden,blerp_hidden,blerp_name",
+  "kick_user_id,slug,name,discord_id,badge_hidden",
+  "kick_user_id,slug,name,discord_id",
+];
+
 async function list(_req, res) {
   let rows;
-  try {
-    rows = await (await supabase("?status=eq.approved&select=kick_user_id,slug,name,discord_id,badge_hidden")).json();
-  } catch {
-    // Backwards compatibility before `badge_hidden` column is added to `sidekick_partners`.
-    rows = await (await supabase("?status=eq.approved&select=kick_user_id,slug,name,discord_id")).json();
+  for (const [i, columns] of LIST_COLUMNS.entries()) {
+    try {
+      rows = await (await supabase(`?status=eq.approved&select=${columns}`)).json();
+      break;
+    } catch (error) {
+      if (i === LIST_COLUMNS.length - 1) throw error;
+    }
   }
   res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
   return rows.map((r) => ({
@@ -89,6 +102,9 @@ async function list(_req, res) {
     name: r.name,
     discordId: r.discord_id,
     badgeHidden: Boolean(r.badge_hidden),
+    spotifyHidden: Boolean(r.spotify_hidden),
+    blerpHidden: Boolean(r.blerp_hidden),
+    blerpName: r.blerp_name ?? null,
   }));
 }
 
@@ -162,6 +178,15 @@ async function decide(req) {
   const { kickUserId, status } = readBody(req);
   if (!Number.isSafeInteger(kickUserId) || !isDecision(status)) throw new HttpError(400);
   const rows = await patchPartner(kickUserId, { status, decided_at: new Date().toISOString() });
+  if (rows.length === 0) throw new HttpError(404);
+}
+
+/** Takes a partner's blocks and Blerp name away. The new version makes an open dashboard of theirs answer 409, not bring them back. */
+async function layoutReset(req) {
+  await requireAdmin(req);
+  const { kickUserId } = readBody(req);
+  if (!Number.isSafeInteger(kickUserId)) throw new HttpError(400);
+  const rows = await patchPartner(kickUserId, { layout: null, layout_at: new Date().toISOString(), layout_by: null, blerp_name: null });
   if (rows.length === 0) throw new HttpError(404);
 }
 

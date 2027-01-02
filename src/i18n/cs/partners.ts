@@ -151,6 +151,8 @@ export const texts: Readonly<Record<string, string>> = {
   "Add a streamer": "Přidat streamera",
   "Which emotes": "Které emoty",
   "Kick and 7TV": "Kick i 7TV",
+  "Search blocks": "Hledat blok",
+  "No block is called that.": "Takový blok tu není.",
   "Load the channel's moderators": "Načíst moderátory kanálu",
   "The moderators are in the team.": "Moderátoři jsou v týmu.",
   "The channel has no moderators.": "Kanál nemá žádné moderátory.",

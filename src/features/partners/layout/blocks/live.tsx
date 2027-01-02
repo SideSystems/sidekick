@@ -32,7 +32,7 @@ export function Blank({ loading, children }: { loading: boolean; children: strin
       <Skeleton className="h-3 w-1/2" />
     </span>
   ) : (
-    <p className="my-auto py-1 text-center text-fog">{children}</p>
+    <p className="[margin-block:var(--push,auto)] py-1 [text-align:var(--tx,center)] text-fog">{children}</p>
   );
 }
 

@@ -52,8 +52,8 @@ export function ListBlock({ block }: { block: BlockOf<"list"> }) {
       ) : (
         <dl className="flex flex-[var(--tall,1)] flex-col divide-y divide-seam">
           {rows.map((row, i) => (
-            <div key={i} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-between gap-3 py-1">
-              <dt className="flex min-w-[40%] items-center gap-2.5 text-fog">
+            <div key={i} className="flex min-h-[38px] min-w-0 flex-1 items-center [justify-content:var(--ax,space-between)] gap-3 py-1">
+              <dt className="flex min-w-[var(--least,40%)] items-center gap-2.5 text-fog">
                 <RowIcon icon={row.icon} gap={gap} />
                 {row.name}
               </dt>

@@ -43,12 +43,12 @@ export function SupportersBlock({ block, ctx }: { block: BlockOf<"supporters">; 
       />
       {people.length === 0 && <Blank loading={isLoading}>{t("Nobody here yet")}</Blank>}
       {people.length > 0 && block.look === "podium" ? (
-        <ol className="flex flex-[var(--tall,1)] items-end gap-2">
+        <ol className="flex flex-[var(--tall,1)] items-end [justify-content:var(--ax,flex-start)] gap-2">
           {people.map((person, i) => (
             <li
               key={person.userId}
               className={cn(
-                "flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center",
+                "flex min-w-0 flex-[var(--col,1)] flex-col items-center gap-1.5 text-center",
                 i === 0 ? "order-2" : i === 1 ? "order-1" : "order-3",
               )}
             >
@@ -72,7 +72,7 @@ export function SupportersBlock({ block, ctx }: { block: BlockOf<"supporters">; 
           {people.map((person, i) => (
             <li
               key={person.userId}
-              className="relative flex max-h-12 flex-[1_0_34px] items-center gap-2.5 overflow-hidden rounded-xl bg-raised px-2.5"
+              className="relative flex max-h-12 flex-[1_0_34px] items-center [justify-content:var(--ax,flex-start)] gap-2.5 overflow-hidden rounded-xl bg-raised px-2.5"
             >
               <span
                 aria-hidden
@@ -83,7 +83,7 @@ export function SupportersBlock({ block, ctx }: { block: BlockOf<"supporters">; 
                 {i === 0 ? <Crown aria-label="1" className="size-4 text-signal" /> : i + 1}
               </span>
               <Face name={person.username} className="relative size-6 text-2xs" />
-              <span className="relative min-w-0 flex-1 truncate font-semibold">{person.username}</span>
+              <span className="relative min-w-0 flex-[var(--fill,1)] truncate font-semibold">{person.username}</span>
               <span className="relative shrink-0 text-xs text-mist tabular">{amount(person)}</span>
             </li>
           ))}

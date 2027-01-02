@@ -46,7 +46,11 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
       <Title block={block} />
       <div
         role="timer"
-        className={flip ? "flex gap-2" : "flex items-start [justify-content:var(--ax,flex-start)] gap-[7px] @max-[270px]:gap-1"}
+        className={
+          flip
+            ? "flex [justify-content:var(--ax,flex-start)] gap-2"
+            : "flex items-start [justify-content:var(--ax,flex-start)] gap-[7px] @max-[270px]:gap-1"
+        }
       >
         {parts.map(([value, name], i) => (
           <Fragment key={name}>
@@ -55,7 +59,9 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
                 :
               </span>
             )}
-            <span className={flip ? "min-w-0 flex-1 text-center text-2xs text-fog" : "group/part text-center text-2xs text-fog"}>
+            <span
+              className={flip ? "min-w-0 flex-[var(--col,1)] text-center text-2xs text-fog" : "group/part text-center text-2xs text-fog"}
+            >
               {flip ? (
                 <b className="relative mb-1 block overflow-hidden whitespace-nowrap rounded-xl bg-[linear-gradient(var(--color-hover)_50%,var(--color-raised)_50%)] text-[2rem] leading-[54px] @max-[270px]:text-xl tracking-[-0.03em] text-paper tabular">
                   {two(value)}

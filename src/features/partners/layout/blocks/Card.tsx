@@ -55,7 +55,12 @@ export function CardBlock({ block, ctx }: { block: BlockOf<"card">; ctx: BlockCo
           {alone && link}
         </span>
         {!alone && (text || link || !title) && (
-          <span className={cn("flex min-w-0 flex-col gap-2 px-4 py-3 text-mist", look === "side" ? "flex-1 justify-center" : "shrink-0")}>
+          <span
+            className={cn(
+              "flex min-w-0 flex-col gap-2 px-4 py-3 text-mist",
+              look === "side" ? "flex-1 [justify-content:var(--ay,center)]" : "shrink-0",
+            )}
+          >
             {text ? <span className="whitespace-pre-line">{text}</span> : !title && <Nothing />}
             {link && <span className="text-paper">{link}</span>}
           </span>

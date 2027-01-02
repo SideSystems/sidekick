@@ -1,6 +1,8 @@
 import { useDraggable } from "@dnd-kit/core";
+import { useState } from "react";
 import {
   CalendarDays,
+  ChevronDown,
   CircleHelp,
   Clapperboard,
   GalleryThumbnails,
@@ -32,6 +34,7 @@ import { BLOCKS, type BlockGroup, type BlockType } from "../layout/schema";
 import { NO_ROOM, paletteId } from "./BlockDnd";
 import { useDraft } from "./draft";
 import { Field, Heading, INPUT } from "./fields";
+import { plain } from "./iconSearch";
 import { say } from "./notice";
 
 const ICONS: Record<Exclude<BlockType, "spotify" | "discord" | "blerp">, LucideIcon> = {
@@ -54,6 +57,17 @@ const ICONS: Record<Exclude<BlockType, "spotify" | "discord" | "blerp">, LucideI
   friends: HeartHandshake,
   emotes: Smile,
 };
+
+/** Which groups are folded, kept for the next visit. */
+const FOLDED_KEY = "dashboard-folded-groups";
+function readFolded(): BlockGroup[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    return GROUPS.map(([group]) => group).filter((group) => Array.isArray(saved) && saved.includes(group));
+  } catch {
+    return [];
+  }
+}
 
 const GROUPS: [BlockGroup, string][] = [
   ["about", "About you"],
@@ -106,6 +120,27 @@ export function BlockPalette({ still }: { still: boolean }) {
   const { layout, spotifyHidden, blerpHidden, blerpName } = useDraft((s) => s.content);
   const set = useDraft((s) => s.set);
   const count = layout.blocks.length;
+  const [query, setQuery] = useState("");
+  const [folded, setFolded] = useState(readFolded);
+  const fold = (group: BlockGroup) => {
+    const next = folded.includes(group) ? folded.filter((g) => g !== group) : [...folded, group];
+    setFolded(next);
+    try {
+      localStorage.setItem(FOLDED_KEY, JSON.stringify(next));
+    } catch {
+      // Without storage it holds for this visit.
+    }
+  };
+  const words = plain(query).trim();
+  const types = Object.keys(BLOCKS) as BlockType[];
+  // The name of a group finds all its blocks.
+  const shown = GROUPS.map(([group, name]) => ({
+    group,
+    name,
+    types: types.filter(
+      (type) => BLOCKS[type].group === group && (plain(t(BLOCKS[type].label)).includes(words) || plain(t(name)).includes(words)),
+    ),
+  })).filter((g) => g.types.length > 0);
   return (
     <aside
       aria-label={t("Add a block")}
@@ -113,22 +148,44 @@ export function BlockPalette({ still }: { still: boolean }) {
     >
       <section>
         <Heading aside={`${count} / ${MAX_BLOCKS}`}>{t("Add a block")}</Heading>
-        {GROUPS.map(([group, name]) => (
-          <div key={group} role="group" aria-label={t(name)} className="mt-3 flex flex-col">
-            <h3 className="px-2.5 pb-1 text-xs text-fog">{t(name)}</h3>
-            {(Object.keys(BLOCKS) as BlockType[])
-              .filter((type) => BLOCKS[type].group === group)
-              .map((type) => (
-                <PaletteItem
-                  key={type}
-                  type={type}
-                  used={!BLOCKS[type].repeat && layout.blocks.some((b) => b.type === type)}
-                  full={count >= MAX_BLOCKS}
-                  still={still}
-                />
-              ))}
-          </div>
-        ))}
+        <input
+          type="search"
+          value={query}
+          placeholder={t("Search blocks")}
+          aria-label={t("Search blocks")}
+          onChange={(e) => setQuery(e.target.value)}
+          className={cn(INPUT, "mt-2.5 mb-1")}
+        />
+        {shown.length === 0 && <p className="px-2.5 py-2 text-xs text-fog">{t("No block is called that.")}</p>}
+        {shown.map(({ group, name, types }) => {
+          // What was found is never hidden in a folded group.
+          const open = words !== "" || !folded.includes(group);
+          return (
+            <div key={group} role="group" aria-label={t(name)} className="mt-1.5 flex flex-col">
+              <button
+                type="button"
+                aria-expanded={open}
+                disabled={words !== ""}
+                onClick={() => fold(group)}
+                className="flex h-8 items-center gap-2 rounded-xl px-2.5 text-left text-xs font-medium text-fog transition-colors duration-150 enabled:hover:bg-hover enabled:hover:text-paper"
+              >
+                <span className="flex-1">{t(name)}</span>
+                {!open && <span className="text-2xs tabular">{types.length}</span>}
+                <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-200", !open && "-rotate-90")} />
+              </button>
+              {open &&
+                types.map((type) => (
+                  <PaletteItem
+                    key={type}
+                    type={type}
+                    used={!BLOCKS[type].repeat && layout.blocks.some((b) => b.type === type)}
+                    full={count >= MAX_BLOCKS}
+                    still={still}
+                  />
+                ))}
+            </div>
+          );
+        })}
       </section>
       <section className="flex flex-col gap-3 px-2.5">
         <Heading className="-mx-2.5">{t("Outside the grid")}</Heading>

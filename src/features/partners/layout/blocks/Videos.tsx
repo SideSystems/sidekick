@@ -60,6 +60,7 @@ export function ClipBlock({ block, ctx }: { block: BlockOf<"clip">; ctx: BlockCo
     </span>
   );
   const heading = block.title || clip.title;
+  const y = block.align?.y;
   return (
     <Sheet className="p-0">
       {block.look === "row" ? (
@@ -80,10 +81,21 @@ export function ClipBlock({ block, ctx }: { block: BlockOf<"clip">; ctx: BlockCo
       ) : (
         <Go ctx={ctx} onClick={() => setOpen(true)} className="relative block h-full w-full [text-align:var(--tx,left)] text-white">
           <Shot srcs={[clip.thumbnailUrl]} className="absolute inset-0 rounded-none" />
-          {play("size-11")}
-          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-3.5 pt-10 pb-3">
-            <span className="line-clamp-2 font-semibold">{heading}</span>
-            <span className="block truncate text-xs text-white/75">{about}</span>
+          {/* In the middle the words go under the button instead of over it. */}
+          {y !== "middle" && play("size-11")}
+          <span
+            className={cn(
+              "absolute inset-0 flex flex-col [justify-content:var(--ay,flex-end)] px-3.5 py-3",
+              y === "top"
+                ? "bg-gradient-to-b from-black/85 to-transparent to-60%"
+                : y === "middle"
+                  ? "bg-black/50"
+                  : "bg-gradient-to-t from-black/85 to-transparent to-60%",
+            )}
+          >
+            {y === "middle" && <span className="relative mb-2 h-11 shrink-0">{play("size-11")}</span>}
+            <span className="line-clamp-2 shrink-0 font-semibold">{heading}</span>
+            <span className="block shrink-0 truncate text-xs text-white/75">{about}</span>
           </span>
         </Go>
       )}
@@ -107,7 +119,13 @@ export function GalleryBlock({ block, ctx }: { block: BlockOf<"gallery">; ctx: B
         aside={<span className="text-xs font-normal text-fog">{block.sort === "week" ? t("most watched this week") : t("newest")}</span>}
       />
       {clips.length === 0 && <Blank loading={isLoading}>{t("No clip right now")}</Blank>}
-      <div className={slide ? "-mx-3.5 flex gap-3 overflow-x-auto px-3.5 pb-1 [scrollbar-width:thin]" : GRID}>
+      <div
+        className={
+          slide
+            ? "-mx-3.5 flex max-w-[calc(100%+1.75rem)] shrink-0 [align-self:var(--ax,auto)] gap-3 overflow-x-auto px-3.5 pb-1 [scrollbar-width:thin]"
+            : GRID
+        }
+      >
         {clips.map((clip) => (
           <Go
             key={clip.id}

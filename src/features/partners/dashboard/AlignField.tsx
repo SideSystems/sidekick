@@ -53,8 +53,7 @@ export function AlignField({ block }: { block: Block }) {
     <section className="flex flex-col gap-1">
       <Heading className="px-0">{t("Alignment")}</Heading>
       {row(t("Across"), "x", ACROSS)}
-      {/* The words of a big clip lie on the bottom of its picture, clear of the play button. */}
-      {!(block.type === "clip" && block.look === "large") && row(t("Up and down"), "y", DOWN)}
+      {row(t("Up and down"), "y", DOWN)}
       {block.align && (
         <Button size="sm" className="self-start" onClick={() => set(undefined)}>
           {t("As the look has it")}

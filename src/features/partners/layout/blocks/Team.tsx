@@ -26,7 +26,7 @@ export function TeamBlock({ block }: { block: BlockOf<"team"> }) {
               "relative min-w-0 overflow-hidden bg-raised",
               cards
                 ? "flex max-h-[150px] flex-col [align-items:var(--ax,center)] gap-1.5 rounded-2xl px-2 pt-4 pb-3 [text-align:var(--tx,center)]"
-                : "flex max-h-[54px] flex-[1_0_42px] items-center gap-3 rounded-[14px] py-1 pr-3 pl-2 @max-[230px]:max-h-none @max-[230px]:flex-wrap @max-[230px]:gap-y-0.5",
+                : "flex max-h-[54px] flex-[1_0_42px] items-center [justify-content:var(--ax,flex-start)] gap-3 rounded-[14px] py-1 pr-3 pl-2 @max-[230px]:max-h-none @max-[230px]:flex-wrap @max-[230px]:gap-y-0.5",
             )}
           >
             {cards && <span aria-hidden className="absolute inset-x-0 top-0 h-10 bg-(--person) opacity-30" />}
@@ -39,7 +39,12 @@ export function TeamBlock({ block }: { block: BlockOf<"team"> }) {
             >
               {[...person.name.trim()][0]}
             </span>
-            <span className={cn("truncate", cards ? "max-w-full font-bold" : "min-w-0 flex-1 font-semibold @max-[230px]:basis-1/2")}>
+            <span
+              className={cn(
+                "truncate",
+                cards ? "max-w-full font-bold" : "min-w-0 flex-[var(--fill,1)] font-semibold @max-[230px]:basis-1/2",
+              )}
+            >
               {person.name}
             </span>
             {person.role && (

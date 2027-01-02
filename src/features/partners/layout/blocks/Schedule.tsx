@@ -81,7 +81,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
               <li
                 key={day}
                 className={cn(
-                  "flex min-w-0 flex-col items-center rounded-[14px] px-1.5 py-2.5 text-center text-xs",
+                  "flex min-w-0 flex-col [align-items:var(--ax,center)] rounded-[14px] px-1.5 py-2.5 [text-align:var(--tx,center)] text-xs",
                   streams.length > 0 ? "bg-raised" : "ring-1 ring-seam ring-inset",
                 )}
               >
@@ -115,7 +115,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
             <li
               key={i}
               className={cn(
-                "flex max-h-14 min-w-0 flex-[1_0_38px] items-center gap-3 rounded-[14px] py-1 pr-3.5 pl-1",
+                "flex max-h-14 min-w-0 flex-[1_0_38px] items-center [justify-content:var(--ax,flex-start)] gap-3 rounded-[14px] py-1 pr-3.5 pl-1",
                 isNext ? "bg-signal-soft" : "bg-raised",
               )}
             >
@@ -127,7 +127,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
               >
                 {weekdayName(weekdayIn(slot.start, zone))}
               </span>
-              <span className="min-w-0 flex-1 truncate font-semibold">{slot.title || t("Stream")}</span>
+              <span className="min-w-0 flex-[var(--fill,1)] truncate font-semibold">{slot.title || t("Stream")}</span>
               {isNext && <span className="shrink-0 text-xs font-semibold text-signal">{startsIn(slot.start, now, zone)}</span>}
               <span className="shrink-0 text-mist tabular">
                 {formatClock(slot.start)}

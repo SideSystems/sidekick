@@ -27,12 +27,13 @@ const DOWN = { top: "flex-start", middle: "center", bottom: "flex-end" };
 
 /**
  * The partner's alignment for the parts of a block: `--ax` and `--ay` place them, `--tx` the text. So that there is something to move,
- * `--fill` stops a text from taking the rest of its row, and `--tall` and `--push` a part from taking the rest of the height.
+ * `--fill`, `--col` and `--least` stop a text or a column from taking the rest of its row, `--tall` and `--push` a part from taking
+ * the rest of the height.
  * Each part falls back to what its look has: `[justify-content:var(--ax,flex-start)]`.
  */
 function alignVars({ x, y }: Align): CSSProperties {
   return {
-    ...(x && { "--ax": ACROSS[x], "--tx": x, "--fill": "0 1 auto", textAlign: x }),
+    ...(x && { "--ax": ACROSS[x], "--tx": x, "--fill": "0 1 auto", "--col": "0 1 112px", "--least": "0px", textAlign: x }),
     ...(y && { "--ay": DOWN[y], "--tall": "0 0 auto", "--push": "0px" }),
   } as CSSProperties;
 }

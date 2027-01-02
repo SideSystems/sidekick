@@ -47,7 +47,7 @@ function CopyCode({
   }, [state]);
   const Icon = state === "copied" ? Check : state === "failed" ? X : Copy;
   const look = cn(
-    "flex h-[38px] min-w-0 items-center gap-2 rounded-full pr-1 pl-4 text-left transition-colors duration-200",
+    "flex h-[38px] min-w-0 items-center gap-2 rounded-full pr-1 pl-4 [text-align:var(--tx,left)] transition-colors duration-200",
     dark ? "bg-ink text-paper" : "bg-raised enabled:hover:bg-hover",
     ended && "line-through opacity-50",
     className,

@@ -73,7 +73,7 @@ export function FriendsBlock({ block, ctx }: { block: BlockOf<"friends">; ctx: B
             <Go
               key={slug}
               {...go}
-              className="flex items-center gap-3 rounded-[14px] bg-raised p-1.5 [text-align:var(--tx,left)] transition-colors hover:bg-hover"
+              className="flex items-center [justify-content:var(--ax,flex-start)] gap-3 rounded-[14px] bg-raised p-1.5 [text-align:var(--tx,left)] transition-colors hover:bg-hover"
             >
               <span className="relative">
                 <Shot srcs={[live.thumbnailUrl]} className="h-12 w-[86px]" />
@@ -82,7 +82,7 @@ export function FriendsBlock({ block, ctx }: { block: BlockOf<"friends">; ctx: B
                   {formatViewers(live.viewers)}
                 </span>
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-[var(--fill,1)]">
                 <span className="block truncate font-semibold">{name}</span>
                 <span className="block truncate text-xs text-fog">{live.category?.name ?? live.title}</span>
               </span>
@@ -91,10 +91,10 @@ export function FriendsBlock({ block, ctx }: { block: BlockOf<"friends">; ctx: B
             <Go
               key={slug}
               {...go}
-              className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 [text-align:var(--tx,left)] transition-colors hover:bg-raised"
+              className="flex items-center [justify-content:var(--ax,flex-start)] gap-2.5 rounded-xl px-1.5 py-1 [text-align:var(--tx,left)] transition-colors hover:bg-raised"
             >
               <Avatar src={avatarUrl} name={name} size={24} className="opacity-70" />
-              <span className="min-w-0 flex-1 truncate text-mist">{name}</span>
+              <span className="min-w-0 flex-[var(--fill,1)] truncate text-mist">{name}</span>
               <span className="text-xs text-fog">{t("offline")}</span>
             </Go>
           );

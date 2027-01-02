@@ -36,6 +36,7 @@ mod secrets;
 mod service_status;
 mod shazam;
 mod partners;
+mod state_backup;
 #[cfg(target_os = "linux")]
 mod stderr_log;
 mod supporters;
@@ -414,7 +415,7 @@ pub fn run() {
         // Its click script runs in every window and takes over `target="_blank"` links, then fails where the page has no IPC:
         // in the Blerp window the login link did nothing. The app opens its own links through `open_external`.
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
-        .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(state_backup::plugin())
         .plugin(tauri_plugin_notification::init())
         .plugin(navigation_guard())
         // Animated chat emotes as still sprites on Linux (see emote_cache.rs); answered off the main thread.
@@ -443,6 +444,7 @@ pub fn run() {
         })
         .setup(|app| {
             detailed_log::init(app.handle());
+            state_backup::init(app.handle());
             // First, so a report that starts with this run has everything below.
             diagnostics::log_startup(app.handle());
             #[cfg(target_os = "linux")]

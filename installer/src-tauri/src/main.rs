@@ -147,15 +147,42 @@ fn state_file() -> PathBuf {
     env_dir("APPDATA").join(id().identifier).join("app-state.json")
 }
 
+/// What the app last saved. For a file torn by a power cut that is the app's backup (src-tauri/src/state_backup.rs):
+/// writing a new file over the torn one would hide the loss from the app, and it would not restore its settings.
+/// An error means there is a file that cannot be opened, so nothing may be written over it.
+fn read_state(path: &Path) -> std::io::Result<Option<Value>> {
+    for file in [path, &path.with_file_name("app-state.backup.json")] {
+        let Some(bytes) = read_if_there(file)? else { return Ok(None) };
+        if let Ok(state) = serde_json::from_slice(&bytes) {
+            return Ok(Some(state));
+        }
+    }
+    Ok(None)
+}
+
+/// Another program, such as an antivirus, may hold the file for a moment.
+fn read_if_there(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    let mut attempt = 1;
+    loop {
+        match fs::read(path) {
+            Ok(bytes) => return Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if attempt == 5 => return Err(e),
+            Err(_) => attempt += 1,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 fn read_update_mode() -> Option<String> {
-    let state: Value = serde_json::from_str(&fs::read_to_string(state_file()).ok()?).ok()?;
+    let state = read_state(&state_file()).ok()??;
     state.get("settings")?.get("updateMode")?.as_str().map(str::to_owned)
 }
 
 /// Writes the app's `settings.updateMode` into its store file. The app is not running at this point.
 fn write_update_mode(mode: &str) -> Result<(), String> {
     let path = state_file();
-    let mut state: Value = fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
+    let mut state: Value = read_state(&path).map_err(|e| e.to_string())?.unwrap_or_else(|| json!({}));
     if !state.is_object() {
         state = json!({});
     }
@@ -512,5 +539,28 @@ mod tests {
         }
         assert_eq!(n.legacy_key, None);
         assert_eq!(n.legacy_exe, None);
+    }
+
+    #[test]
+    fn a_torn_state_file_is_read_from_the_apps_backup() {
+        let dir = std::env::temp_dir().join(format!("sidekick-setup-state-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app-state.json");
+        fs::write(dir.join("app-state.backup.json"), r#"{"volume":1}"#).unwrap();
+        let missing = read_state(&path).unwrap();
+        fs::write(&path, "").unwrap();
+        let torn = read_state(&path).unwrap();
+        fs::write(&path, r#"{"volume":2}"#).unwrap();
+        let whole = read_state(&path).unwrap();
+        // A folder in its place cannot be opened as a file.
+        fs::write(&path, "").unwrap();
+        fs::remove_file(dir.join("app-state.backup.json")).unwrap();
+        fs::create_dir(dir.join("app-state.backup.json")).unwrap();
+        let unopened = read_state(&path);
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(unopened.is_err(), "nothing may be written over it");
+        assert_eq!(missing, None, "a fresh start");
+        assert_eq!(torn, Some(json!({"volume":1})));
+        assert_eq!(whole, Some(json!({"volume":2})));
     }
 }

@@ -56,8 +56,12 @@ function CanvasBlock({ block, ctx, narrow }: { block: Block; ctx: BlockContext; 
       style={spotStyle(block, narrow)}
       className={cn(
         "group/spot relative min-w-0 rounded-2xl bg-ink outline-none select-none",
+        // The line is inside the block: one around it leaves traces on the scaled canvas when it goes away.
+        "after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:ring-inset",
         !narrow && "cursor-grab touch-none",
-        selected ? "ring-2 ring-signal" : "hover:ring-2 hover:ring-seam-strong focus-visible:ring-2 focus-visible:ring-signal",
+        selected
+          ? "after:ring-2 after:ring-signal"
+          : "hover:after:ring-2 hover:after:ring-seam-strong focus-visible:after:ring-2 focus-visible:after:ring-signal",
         moving === block.id && "opacity-40",
       )}
     >

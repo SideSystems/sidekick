@@ -18,6 +18,7 @@ import { setPartnerSwitchesLocal, useEditableChannels, usePartnerMe, type Editab
 import { BlockDnd } from "./BlockDnd";
 import { BlockPalette } from "./BlockPalette";
 import { Canvas } from "./Canvas";
+import { ChannelPreview } from "./ChannelPreview";
 import { flushDraft, isDirty, useDraft, type DashboardAnswer, type PublishResult } from "./draft";
 import { offerDashboardTip } from "./DashboardTip";
 import { EditorsDialog } from "./EditorsDialog";
@@ -91,6 +92,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
   const client = useQueryClient();
   const [, navigate] = useLocation();
   const [width, setWidth] = useState<"wide" | "narrow">("wide");
+  const [shown, setShown] = useState<"edit" | "live" | "offline">("edit");
   const [editors, setEditors] = useState(server.editors);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -124,6 +126,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
   const publish = () => {
     const unfinished = content.layout.blocks.find(blockProblem);
     if (unfinished) {
+      setShown("edit");
       useDraft.getState().select(unfinished.id);
       return say(t("Finish the block first: {problem}", { problem: t(blockProblem(unfinished)!) }));
     }
@@ -148,15 +151,30 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
             className="w-44"
           />
         )}
-        <Segmented<"wide" | "narrow">
-          value={width}
-          onChange={setWidth}
-          label={t("Width of the preview")}
-          options={[
-            { value: "wide", label: t("Wide") },
-            { value: "narrow", label: t("Narrow") },
-          ]}
-        />
+        {shown === "edit" ? (
+          <Segmented<"wide" | "narrow">
+            value={width}
+            onChange={setWidth}
+            label={t("Width of the preview")}
+            options={[
+              { value: "wide", label: t("Wide") },
+              { value: "narrow", label: t("Narrow") },
+            ]}
+          />
+        ) : (
+          <Segmented<"live" | "offline">
+            value={shown}
+            onChange={setShown}
+            label={t("Preview")}
+            options={[
+              { value: "live", label: t("Stream on") },
+              { value: "offline", label: t("Stream off") },
+            ]}
+          />
+        )}
+        <Button onClick={() => setShown(shown === "edit" ? "live" : "edit")}>
+          {shown === "edit" ? t("Preview") : t("Back to editing")}
+        </Button>
         {editors && <Button onClick={() => setEditing(true)}>{t("Editors")}</Button>}
         <DiscardButton disabled={!dirty || busy || outdated} />
         <Button variant="primary" disabled={!dirty || busy || outdated || conflict !== null} onClick={publish}>
@@ -195,22 +213,26 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
         </Bar>
       )}
 
-      <BlockDnd ctx={ctx}>
-        {/* Without room for both panels, the selected block takes the palette's place. */}
-        <div inert={outdated} data-selected={selected || undefined} className="group/dash @container/dash flex min-h-0 flex-1 gap-3">
-          <BlockPalette still={narrow} />
-          <Canvas ctx={ctx} narrow={narrow}>
-            <div className="flex items-center gap-4 px-1 pb-5">
-              <Avatar src={channel.avatarUrl} name={channel.name} size={52} />
-              <div>
-                <p className="font-display text-xl font-semibold tracking-[-0.02em] text-paper">{channel.name}</p>
-                <p className="text-[0.8125rem] text-fog">{t("The blocks are under the video and this header.")}</p>
+      {shown !== "edit" ? (
+        <ChannelPreview channel={channel} ctx={ctx} live={shown === "live"} />
+      ) : (
+        <BlockDnd ctx={ctx}>
+          {/* Without room for both panels, the selected block takes the palette's place. */}
+          <div inert={outdated} data-selected={selected || undefined} className="group/dash @container/dash flex min-h-0 flex-1 gap-3">
+            <BlockPalette still={narrow} />
+            <Canvas ctx={ctx} narrow={narrow}>
+              <div className="flex items-center gap-4 px-1 pb-5">
+                <Avatar src={channel.avatarUrl} name={channel.name} size={52} />
+                <div>
+                  <p className="font-display text-xl font-semibold tracking-[-0.02em] text-paper">{channel.name}</p>
+                  <p className="text-[0.8125rem] text-fog">{t("The blocks are under the video and this header.")}</p>
+                </div>
               </div>
-            </div>
-          </Canvas>
-          <Inspector ctx={ctx} hasDiscord={server.hasDiscord} />
-        </div>
-      </BlockDnd>
+            </Canvas>
+            <Inspector ctx={ctx} hasDiscord={server.hasDiscord} />
+          </div>
+        </BlockDnd>
+      )}
       {editing && editors && <EditorsDialog owner={channel} editors={editors} onChange={setEditors} onClose={() => setEditing(false)} />}
     </div>
   );

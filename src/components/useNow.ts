@@ -23,6 +23,8 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+const snapshot = () => now;
+
 export function useNow(): number {
-  return useSyncExternalStore(subscribe, () => now);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

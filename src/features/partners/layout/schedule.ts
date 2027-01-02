@@ -37,7 +37,11 @@ function formatIn(tz: string): Intl.DateTimeFormat {
 
 /** What clocks in `tz` show at the time `at`, written as if it were UTC. */
 function wallTime(at: number, tz: string): number {
-  const part = Object.fromEntries(formatIn(tz).formatToParts(at).map((p) => [p.type, Number(p.value)])) as Record<string, number>;
+  const part = Object.fromEntries(
+    formatIn(tz)
+      .formatToParts(at)
+      .map((p) => [p.type, Number(p.value)]),
+  ) as Record<string, number>;
   return Date.UTC(part.year!, part.month! - 1, part.day, part.hour, part.minute, part.second);
 }
 

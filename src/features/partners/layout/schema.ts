@@ -110,7 +110,14 @@ function isTimeZone(tz: string): boolean {
 /** The zone of this computer. */
 export const homeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const look = (name: string, label: string, w: number, h: number, minW: number, minH: number): LookSpec => ({ name, label, w, h, minW, minH });
+const look = (name: string, label: string, w: number, h: number, minW: number, minH: number): LookSpec => ({
+  name,
+  label,
+  w,
+  h,
+  minW,
+  minH,
+});
 
 /** Every block there is, in the order the dashboard offers them. */
 export const BLOCKS: Record<BlockType, BlockSpec> = {
@@ -174,7 +181,11 @@ export const BLOCKS: Record<BlockType, BlockSpec> = {
   },
   text: {
     label: "Text",
-    looks: [look("plain", "Plain", 4, 2, 2, 1), look("highlight", "Highlighted", 4, 2, 2, 1), look("banner", "Centred heading", 12, 2, 4, 1)],
+    looks: [
+      look("plain", "Plain", 4, 2, 2, 1),
+      look("highlight", "Highlighted", 4, 2, 2, 1),
+      look("banner", "Centred heading", 12, 2, 4, 1),
+    ],
     repeat: true,
     create: () => ({ type: "text", look: "plain", w: 4, h: 2, title: t("Hi!"), text: "" }),
   },

@@ -5,7 +5,17 @@ import handler from "../api/partners/[route].js";
 import SAMPLE from "../testing/layout-sample.json" with { type: "json" };
 
 // Kick users by id: 42 is the partner, 7 their editor, 9 a stranger, 1 the admin. A token is `token-of-user-<id>-`.
-const KICK = { 1: "admin", 7: "nightowl", 9: "stranger", 42: "Rivercat", 11: "mossy", 12: "pixelfox", 13: "lumen", 14: "juniper", 15: "tomato_jam" };
+const KICK = {
+  1: "admin",
+  7: "nightowl",
+  9: "stranger",
+  42: "Rivercat",
+  11: "mossy",
+  12: "pixelfox",
+  13: "lumen",
+  14: "juniper",
+  15: "tomato_jam",
+};
 const user = (id) => ({ user_id: Number(id), name: KICK[id], profile_picture: `https://img.test/${id}.webp` });
 const channel = (id) => ({ broadcaster_user_id: Number(id), slug: KICK[id].toLowerCase().replace("_", "-") });
 
@@ -16,7 +26,17 @@ let broken;
 
 beforeEach(() => {
   partners = [
-    { kick_user_id: 42, slug: "rivercat", name: "Rivercat", avatar_url: null, status: "approved", discord_id: null, layout: null, layout_at: null, layout_by: null },
+    {
+      kick_user_id: 42,
+      slug: "rivercat",
+      name: "Rivercat",
+      avatar_url: null,
+      status: "approved",
+      discord_id: null,
+      layout: null,
+      layout_at: null,
+      layout_by: null,
+    },
   ];
   editors = [{ partner_id: 42, editor_id: 7, name: "nightowl", slug: "nightowl", avatar_url: null }];
   broken = () => undefined;
@@ -38,8 +58,18 @@ function world({ host, path, table, query, method, body, headers }) {
   if (host === "api.kick.com") {
     const own = /token-of-user-(\d+)-/.exec(headers.Authorization)?.[1];
     if (path.endsWith("/users")) return { data: (query.has("id") ? query.getAll("id") : [own]).filter((id) => KICK[id]).map(user) };
-    if (query.has("slug")) return { data: Object.keys(KICK).map(channel).filter((c) => query.getAll("slug").includes(c.slug)) };
-    return { data: query.getAll("broadcaster_user_id").filter((id) => KICK[id]).map(channel) };
+    if (query.has("slug"))
+      return {
+        data: Object.keys(KICK)
+          .map(channel)
+          .filter((c) => query.getAll("slug").includes(c.slug)),
+      };
+    return {
+      data: query
+        .getAll("broadcaster_user_id")
+        .filter((id) => KICK[id])
+        .map(channel),
+    };
   }
   if (path === "/oauth/token") return { access_token: "app", expires_in: 3600 };
   if (host !== "db.test") return undefined;
@@ -66,7 +96,12 @@ const POSTS = ["editor-add", "editor-remove", "layout-save", "layout-reset"];
 /** Calls a route as a Kick user, or as nobody for `null`. Gives the answer and the requests it made. */
 async function as(id, route, data = {}) {
   const post = POSTS.includes(route);
-  const call = { method: post ? "POST" : "GET", route, token: id && `token-of-user-${id}-0123456789`, ...(post ? { body: data } : { query: data }) };
+  const call = {
+    method: post ? "POST" : "GET",
+    route,
+    token: id && `token-of-user-${id}-0123456789`,
+    ...(post ? { body: data } : { query: data }),
+  };
   const { result, seen } = await withFetch(world, () => callRoute(handler, call));
   return { ...result, seen };
 }
@@ -89,7 +124,10 @@ test("editor-find gives the user behind a name", async () => {
   assert.deepEqual([nobody.status, nobody.body], [404, { error: "no_user" }]);
   const bad = await as(42, "editor-find", { slug: "a b" });
   assert.equal(bad.status, 400);
-  assert.equal(bad.seen.some((r) => r.query.has("slug")), false);
+  assert.equal(
+    bad.seen.some((r) => r.query.has("slug")),
+    false,
+  );
   assert.equal((await as(7, "editor-find", { slug: "nightowl" })).status, 403);
 });
 
@@ -163,13 +201,16 @@ test("an editor saves for the partner", async () => {
   assert.equal(body.by, "nightowl");
   assert.equal(patches(seen)[0].query.get("kick_user_id"), "eq.42");
   const { layout, layout_by, spotify_hidden, blerp_hidden, blerp_name } = partners[0];
-  assert.deepEqual({ layout, layout_by, spotify_hidden, blerp_hidden, blerp_name }, {
-    layout: SAMPLE,
-    layout_by: "nightowl",
-    spotify_hidden: true,
-    blerp_hidden: false,
-    blerp_name: "river_cat",
-  });
+  assert.deepEqual(
+    { layout, layout_by, spotify_hidden, blerp_hidden, blerp_name },
+    {
+      layout: SAMPLE,
+      layout_by: "nightowl",
+      spotify_hidden: true,
+      blerp_hidden: false,
+      blerp_name: "river_cat",
+    },
+  );
 });
 
 test("a removed editor and a stranger cannot save", async () => {
@@ -272,6 +313,15 @@ test("list still works before the columns exist", async () => {
   const { status, body } = await as(null, "list");
   assert.equal(status, 200);
   assert.deepEqual(body, [
-    { kickUserId: 42, slug: "rivercat", name: "Rivercat", discordId: null, badgeHidden: false, spotifyHidden: false, blerpHidden: false, blerpName: null },
+    {
+      kickUserId: 42,
+      slug: "rivercat",
+      name: "Rivercat",
+      discordId: null,
+      badgeHidden: false,
+      spotifyHidden: false,
+      blerpHidden: false,
+      blerpName: null,
+    },
   ]);
 });

@@ -69,13 +69,30 @@ test("refuses too much", () => {
   const row = SAMPLE.blocks[of(SAMPLE, "links")].rows[0];
   refusesField("links", "rows", Array(11).fill(row));
   const heavy = many(24);
-  for (const [i, b] of heavy.blocks.entries()) heavy.blocks[i] = { ...b, type: "list", look: "table", w: 3, h: 2, x: (i % 4) * 3, y: Math.floor(i / 4) * 2, rows: Array(20).fill({ name: "a", value: "ž".repeat(120) }) };
+  for (const [i, b] of heavy.blocks.entries())
+    heavy.blocks[i] = {
+      ...b,
+      type: "list",
+      look: "table",
+      w: 3,
+      h: 2,
+      x: (i % 4) * 3,
+      y: Math.floor(i / 4) * 2,
+      rows: Array(20).fill({ name: "a", value: "ž".repeat(120) }),
+    };
   assert.throws(() => cleanLayout(heavy), badAt(""));
 });
 
 test("refuses bad links", () => {
-  for (const url of ["http://a.cz", "javascript:alert(1)", "https://u:p@a.cz", "nothing", "", 5, `https://a.cz/${"a".repeat(501)}`]) refusesField("link", "url", url);
-  for (const url of ["https://discord.com/channels/1", "https://discord.gg", "https://discord.gg.evil.cz/a", "https://evil.cz/discord.gg/a", "https://discord.gg/a/b"])
+  for (const url of ["http://a.cz", "javascript:alert(1)", "https://u:p@a.cz", "nothing", "", 5, `https://a.cz/${"a".repeat(501)}`])
+    refusesField("link", "url", url);
+  for (const url of [
+    "https://discord.com/channels/1",
+    "https://discord.gg",
+    "https://discord.gg.evil.cz/a",
+    "https://evil.cz/discord.gg/a",
+    "https://discord.gg/a/b",
+  ])
     refusesField("discord", "url", url);
   refusesField("links", "rows.0.url", "https://youtube.com.evil.cz/x");
   refusesField("links", "rows.0.platform", "myspace");
@@ -120,7 +137,9 @@ test("refuses bad icons", () => {
 });
 
 test("cleanBlerpName takes a name or the whole address", () => {
-  for (const raw of ["https://blerp.com/x/river_cat", "blerp.com/x/river_cat/", " river_cat "]) assert.equal(cleanBlerpName(raw), "river_cat");
+  for (const raw of ["https://blerp.com/x/river_cat", "blerp.com/x/river_cat/", " river_cat "])
+    assert.equal(cleanBlerpName(raw), "river_cat");
   for (const raw of ["", null, undefined]) assert.equal(cleanBlerpName(raw), null);
-  for (const raw of ["https://evil.cz/x/a", "a b", "../login", 5, "a".repeat(51)]) assert.throws(() => cleanBlerpName(raw), badAt("blerpName"));
+  for (const raw of ["https://evil.cz/x/a", "a b", "../login", 5, "a".repeat(51)])
+    assert.throws(() => cleanBlerpName(raw), badAt("blerpName"));
 });

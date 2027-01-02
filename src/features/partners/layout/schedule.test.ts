@@ -41,7 +41,10 @@ describe("comingSlots", () => {
       { day: 0, start: "" },
       { day: 1, start: "18:00" },
     ];
-    expect(comingSlots(rows, PRAGUE, at("2027-01-04T10:00:00Z")).map((s) => s.start)).toEqual([at("2027-01-05T17:00:00Z"), at("2027-01-06T17:00:00Z")]);
+    expect(comingSlots(rows, PRAGUE, at("2027-01-04T10:00:00Z")).map((s) => s.start)).toEqual([
+      at("2027-01-05T17:00:00Z"),
+      at("2027-01-06T17:00:00Z"),
+    ]);
     expect(comingSlots([], PRAGUE, 0)).toEqual([]);
   });
 });

@@ -15,7 +15,10 @@ describe("parseLayout", () => {
 
   it("keeps what it knows from a newer layout", () => {
     const raw = sample();
-    raw.blocks.push({ id: "new1", type: "hologram", x: 0, y: 27, w: 2, h: 1 }, { id: "new2", type: "constructor", x: 2, y: 27, w: 2, h: 1 });
+    raw.blocks.push(
+      { id: "new1", type: "hologram", x: 0, y: 27, w: 2, h: 1 },
+      { id: "new2", type: "constructor", x: 2, y: 27, w: 2, h: 1 },
+    );
     raw.blocks[0]!.look = "future";
     raw.blocks[1]!.sparkles = true;
     const layout = parseLayout(raw)!;
@@ -59,7 +62,12 @@ describe("links", () => {
     for (const url of ["http://a.cz", "javascript:alert(1)", "https://u:p@a.cz", "nothing", "", `https://a.cz/${"a".repeat(501)}`])
       expect(safeHost(url), url).toBeNull();
     expect(safeHost("https://www.example.com/shop")).toBe("example.com");
-    for (const url of ["https://discord.com/channels/1", "https://discord.gg", "https://discord.gg.evil.cz/a", "https://evil.cz/discord.gg/a"])
+    for (const url of [
+      "https://discord.com/channels/1",
+      "https://discord.gg",
+      "https://discord.gg.evil.cz/a",
+      "https://evil.cz/discord.gg/a",
+    ])
       expect(isDiscordInvite(url), url).toBe(false);
     expect(isDiscordInvite("https://discord.gg/rivercat")).toBe(true);
     expect(isDiscordInvite("https://discord.com/invite/river-cat")).toBe(true);

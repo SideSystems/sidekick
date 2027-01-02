@@ -7,21 +7,37 @@ const where = (blocks: Spot[]) => blocks.map((b) => [b.id, b.x, b.y]);
 describe("place", () => {
   it("pushes down what the moved block covers, and what that covers", () => {
     const blocks = [spot("a", 0, 0, 4, 2), spot("b", 0, 2, 4, 1), spot("c", 6, 0, 4, 2)];
-    expect(where(place(blocks, spot("a", 0, 1, 4, 2))!)).toEqual([["a", 0, 1], ["b", 0, 3], ["c", 6, 0]]);
+    expect(where(place(blocks, spot("a", 0, 1, 4, 2))!)).toEqual([
+      ["a", 0, 1],
+      ["b", 0, 3],
+      ["c", 6, 0],
+    ]);
     const pile = [spot("c", 0, 3, 4, 1), spot("b", 0, 2, 4, 1), spot("a", 6, 0, 4, 2)];
-    expect(where(place(pile, spot("a", 0, 1, 4, 2))!)).toEqual([["c", 0, 4], ["b", 0, 3], ["a", 0, 1]]);
+    expect(where(place(pile, spot("a", 0, 1, 4, 2))!)).toEqual([
+      ["c", 0, 4],
+      ["b", 0, 3],
+      ["a", 0, 1],
+    ]);
   });
 
   it("keeps free gaps", () => {
     const blocks = [spot("a", 0, 0, 4, 1), spot("b", 0, 5, 4, 1)];
-    expect(where(place(blocks, spot("a", 4, 0, 4, 1))!)).toEqual([["a", 4, 0], ["b", 0, 5]]);
+    expect(where(place(blocks, spot("a", 4, 0, 4, 1))!)).toEqual([
+      ["a", 4, 0],
+      ["b", 0, 5],
+    ]);
   });
 
-  it("adds a new block at the end", () => expect(where(place([spot("a", 0, 0, 4, 1)], spot("n", 0, 0, 4, 1))!)).toEqual([["a", 0, 1], ["n", 0, 0]]));
+  it("adds a new block at the end", () =>
+    expect(where(place([spot("a", 0, 0, 4, 1)], spot("n", 0, 0, 4, 1))!)).toEqual([
+      ["a", 0, 1],
+      ["n", 0, 0],
+    ]));
 
   it("refuses a move off the grid, or one that pushes a block off it", () => {
     expect(place([spot("a", 0, 0, 4, 1), spot("b", 0, 27, 4, 1)], spot("a", 0, 27, 4, 1))).toBeNull();
-    for (const bad of [spot("a", -1, 0, 4, 1), spot("a", 9, 0, 4, 1), spot("a", 0, -1, 4, 1), spot("a", 0, 27, 4, 2)]) expect(place([], bad)).toBeNull();
+    for (const bad of [spot("a", -1, 0, 4, 1), spot("a", 9, 0, 4, 1), spot("a", 0, -1, 4, 1), spot("a", 0, 27, 4, 2)])
+      expect(place([], bad)).toBeNull();
   });
 });
 

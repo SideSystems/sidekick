@@ -18,7 +18,9 @@ export async function requireEditor(req, partnerId) {
   if (row?.status !== "approved") throw new HttpError(403);
   const isOwner = user.kickUserId === partnerId;
   if (!isOwner) {
-    const listed = await (await supabaseFetch(`${EDITORS}?partner_id=eq.${partnerId}&editor_id=eq.${user.kickUserId}&select=editor_id`)).json();
+    const listed = await (
+      await supabaseFetch(`${EDITORS}?partner_id=eq.${partnerId}&editor_id=eq.${user.kickUserId}&select=editor_id`)
+    ).json();
     if (listed.length === 0) throw new HttpError(403);
   }
   return { user, row, isOwner };
@@ -53,7 +55,9 @@ async function kickUser(channel) {
 
 export async function editorFind(req) {
   await requirePartner(req);
-  const name = String(req.query.slug ?? "").trim().toLowerCase();
+  const name = String(req.query.slug ?? "")
+    .trim()
+    .toLowerCase();
   if (!/^[a-z0-9_-]{1,50}$/.test(name)) throw new HttpError(400);
   // Kick writes the address of `tomato_jam` as `tomato-jam`.
   const slugs = [...new Set([name, name.replaceAll("_", "-")])];

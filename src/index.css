@@ -2279,7 +2279,7 @@ body.ctrl-held:not(.shift-held) [data-ctrl-copy] {
  * layer, so an element with a text colour of its own only gets the changed variable.
  */
 @layer base {
-  [data-button] :is(.bg-raised, .bg-hover) {
+  [data-button] :is(.bg-raised, .bg-hover, .hover\:bg-raised:hover) {
     --color-paper: var(--on-button);
     --color-mist: color-mix(in srgb, var(--on-button) 85%, transparent);
     --color-fog: color-mix(in srgb, var(--on-button) 75%, transparent);

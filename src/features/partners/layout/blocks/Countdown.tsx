@@ -54,12 +54,12 @@ export function CountdownBlock({ block }: { block: BlockOf<"countdown"> }) {
             )}
             <span className={flip ? "min-w-0 flex-1 text-center text-2xs text-fog" : "group/part text-center text-2xs text-fog"}>
               {flip ? (
-                <b className="relative mb-1 block overflow-hidden rounded-xl bg-[linear-gradient(var(--color-hover)_50%,var(--color-raised)_50%)] text-[2rem] leading-[54px] tracking-[-0.03em] text-paper tabular">
+                <b className="relative mb-1 block overflow-hidden whitespace-nowrap rounded-xl bg-[linear-gradient(var(--color-hover)_50%,var(--color-raised)_50%)] text-[2rem] leading-[54px] tracking-[-0.03em] text-paper tabular">
                   {two(value)}
                   <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-black/45" />
                 </b>
               ) : (
-                <b className="block text-[2.0625rem] leading-none tracking-[-0.05em] text-paper tabular group-last/part:text-signal">
+                <b className="block whitespace-nowrap text-[2.0625rem] leading-none tracking-[-0.05em] text-paper tabular group-last/part:text-signal">
                   {two(value)}
                 </b>
               )}

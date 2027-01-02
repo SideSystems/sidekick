@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Award, House, Music } from "lucide-react";
+import { Award, House, LayoutGrid, Music } from "lucide-react";
+import { useLocation } from "wouter";
+import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { Section } from "@/features/settings/controls";
 import { closeSettings } from "@/app/ui";
@@ -12,7 +14,7 @@ import { PartnerBadge, PartnerSeal } from "./PartnerBadge";
 import { BackgroundsAdmin } from "@/features/supporters/BackgroundsAdmin";
 import { PartnerAdmin } from "./PartnerAdmin";
 import { BadgesAdmin } from "@/features/badges/BadgesAdmin";
-import { PARTNER_STATUS, usePartnerMe } from "./partners";
+import { PARTNER_STATUS, useEditableChannels, usePartnerMe } from "./partners";
 import { openPartnerWizard } from "./partnerWizardStore";
 
 /** Settings → SideKick Partner: where the streamer stands, what partners get, and (for admins) the applications. */
@@ -32,6 +34,18 @@ export function PartnerSettings() {
     closeSettings();
     openPartnerWizard("settings");
   };
+  const [, navigate] = useLocation();
+  const edit = (slug: string) => {
+    closeSettings();
+    navigate(`/dashboard/${slug}`);
+  };
+  const channels = useEditableChannels() ?? [];
+  const mine = channels.find((c) => c.kickUserId === me.data?.kickUserId);
+  const others = channels.filter((c) => c !== mine);
+  const leave = useMutation({
+    mutationFn: (partnerId: number) => call("partners_editor_remove", { partnerId, kickUserId: me.data?.kickUserId }),
+    onSettled: () => client.invalidateQueries({ queryKey: ["partner-me"] }),
+  });
   const [headline, line] = PARTNER_STATUS[status ?? "none"];
   return (
     <>
@@ -50,6 +64,22 @@ export function PartnerSettings() {
         </div>
         {me.error && <p className="text-[0.8125rem] text-live">{describeError(me.error)}</p>}
       </Section>
+
+      {others.length > 0 && (
+        <Section title={t("Channels you can edit")}>
+          {others.map((channel) => (
+            <div key={channel.kickUserId} className="flex items-center gap-3 rounded-lg bg-white/[0.025] px-3.5 py-3">
+              <Avatar src={channel.avatarUrl} name={channel.name} size={32} />
+              <p className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold text-paper">{channel.name}</p>
+              <LeaveButton disabled={leave.isPending} onConfirm={() => leave.mutate(channel.kickUserId)} />
+              <Button size="sm" variant="primary" onClick={() => edit(channel.slug)}>
+                {t("Edit")}
+              </Button>
+            </div>
+          ))}
+          {leave.error && <p className="text-[0.8125rem] text-live">{describeError(leave.error)}</p>}
+        </Section>
+      )}
 
       <Section title={approved ? t("What you get") : t("What partners get")}>
         <Perk
@@ -86,6 +116,17 @@ export function PartnerSettings() {
               </Button>
             ))}
         </Perk>
+        <Perk
+          icon={<LayoutGrid />}
+          title={t("Your channel your way")}
+          text={t("Links, a schedule, a countdown and more under your stream, laid out as you like.")}
+        >
+          {mine && (
+            <Button size="sm" variant="primary" onClick={() => edit(mine.slug)}>
+              {t("Edit")}
+            </Button>
+          )}
+        </Perk>
         {disconnect.error && <p className="text-[0.8125rem] text-live">{describeError(disconnect.error)}</p>}
         <p className="text-2xs text-fog">{t("More benefits will come over time.")}</p>
       </Section>
@@ -98,6 +139,16 @@ export function PartnerSettings() {
         </>
       )}
     </>
+  );
+}
+
+/** Two clicks: only the partner can let them back in. */
+function LeaveButton({ disabled, onConfirm }: { disabled: boolean; onConfirm(): void }) {
+  const [armed, setArmed] = useState(false);
+  return (
+    <Button size="sm" disabled={disabled} onBlur={() => setArmed(false)} onClick={() => (armed ? onConfirm() : setArmed(true))}>
+      {armed ? t("Really stop?") : t("Stop editing this channel")}
+    </Button>
   );
 }
 

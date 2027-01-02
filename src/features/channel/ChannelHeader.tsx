@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CalendarDays, Crown, Gift, HeartOff } from "lucide-react";
+import { CalendarDays, Crown, Gift, HeartOff, LayoutGrid } from "lucide-react";
 import { getChannelEvent } from "@/kick/unofficial/events";
 import { getHourlyGiftedTop, utcHourStart } from "@/kick/unofficial/leaderboards";
 import { useSettled } from "@/hooks/useSettled";
@@ -15,7 +15,7 @@ import { Avatar } from "@/components/Avatar";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { LivePill, Uptime } from "@/components/LiveSignal";
 import { PartnerBadge } from "@/features/partners/PartnerBadge";
-import { useIsPartner } from "@/features/partners/partners";
+import { useEditableChannels, useIsPartner } from "@/features/partners/partners";
 import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
 import type { Channel } from "@/kick/types";
@@ -53,6 +53,7 @@ export function ChannelHeader({
 }) {
   const slug = channel.slug.toLowerCase();
   const partner = useIsPartner(slug);
+  const mayEdit = useEditableChannels()?.some((c) => c.slug.toLowerCase() === slug) ?? false;
   const kickSessionPossible = useKickSessionPossible();
   const following = useLibrary((s) => s.follows.some((f) => f.slug.toLowerCase() === slug));
   const onKick = useLibrary((s) => s.source === "kick");
@@ -131,6 +132,16 @@ export function ChannelHeader({
         <NowPlaying slug={slug} variant="vinyl" />
         <div className="flex shrink-0 flex-col items-end gap-2 @max-[760px]/channel:w-full @max-[760px]/channel:flex-row-reverse @max-[760px]/channel:flex-wrap @max-[760px]/channel:items-center @max-[760px]/channel:justify-between">
           <div data-bp-actions className="flex items-center gap-2">
+            {mayEdit && (
+              <Link
+                href={`/dashboard/${slug}`}
+                aria-label={t("Edit this channel's blocks")}
+                title={t("Edit this channel's blocks")}
+                className={cn(ACTION, KEY_NEUTRAL, "w-9 justify-center")}
+              >
+                <LayoutGrid className="size-4" />
+              </Link>
+            )}
             {!own && <SubscribeButtons slug={channel.slug} />}
             {!own && <KickNotificationsButton slug={slug} disabled={busy} onError={setError} />}
             {own ? null : following ? (

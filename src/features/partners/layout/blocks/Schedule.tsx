@@ -63,7 +63,7 @@ export function ScheduleBlock({ block, live }: { block: BlockOf<"schedule">; liv
   const title = (
     <Title
       block={block}
-      fallback={t("Schedule")}
+      fallback={t("Stream schedule")}
       aside={
         <span className="flex shrink-0 flex-wrap items-center justify-end gap-2 text-xs font-normal text-fog">
           {status && <span className="rounded-full bg-signal-soft px-2.5 py-0.5 font-semibold text-signal">{status}</span>}

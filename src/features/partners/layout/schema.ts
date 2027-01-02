@@ -151,7 +151,7 @@ export const BLOCKS: Record<BlockType, BlockSpec> = {
     create: () => ({ type: "blerp", look: "row", w: 4, h: 1 }),
   },
   schedule: {
-    label: "Schedule",
+    label: "Stream schedule",
     looks: [look("list", "List", 7, 4, 5, 3), look("week", "Whole week", 12, 3, 8, 2), look("next", "Next stream only", 5, 2, 4, 2)],
     repeat: false,
     create: () => ({ type: "schedule", look: "list", w: 7, h: 4, tz: homeZone(), rows: [{ day: 0, start: "18:00", end: "22:00" }] }),

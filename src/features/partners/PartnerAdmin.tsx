@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { Section } from "@/features/settings/controls";
+import { setChannelLayout } from "./layout/useChannelLayout";
 import { describeError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
 import { channelHref, keyOf } from "@/lib/channelKey";
@@ -42,6 +43,10 @@ export function PartnerAdmin() {
       void client.invalidateQueries({ queryKey: ["partners"] });
     },
   });
+  const reset = useMutation({
+    mutationFn: (kickUserId: number) => call("partners_layout_reset", { kickUserId }),
+    onSuccess: (_, kickUserId) => setChannelLayout(client, kickUserId, null),
+  });
   const busy = decide.isPending;
   const pending = list.data?.pending ?? [];
   const approved = list.data?.approved ?? [];
@@ -64,6 +69,7 @@ export function PartnerAdmin() {
     <>
       <Section title={pending.length ? `${t("Applications")} · ${pending.length}` : t("Applications")}>
         {list.error && <p className="text-[0.8125rem] text-live">{describeError(list.error)}</p>}
+        {reset.error && <p className="text-[0.8125rem] text-live">{describeError(reset.error)}</p>}
         {decide.error && <p className="text-[0.8125rem] text-live">{describeError(decide.error)}</p>}
         {list.data && pending.length === 0 && <p className="text-[0.8125rem] text-fog">{t("No applications are waiting.")}</p>}
         {shownPending.map((row) => (
@@ -121,7 +127,18 @@ export function PartnerAdmin() {
           ) : (
             shownApproved.map((row) => (
               <Person key={row.kickUserId} row={row}>
-                <RevokeButton disabled={busy} onConfirm={() => decide.mutate({ kickUserId: row.kickUserId, status: "revoked" })} />
+                <ConfirmButton
+                  label={t("Delete blocks")}
+                  confirm={t("Really delete?")}
+                  disabled={reset.isPending}
+                  onConfirm={() => reset.mutate(row.kickUserId)}
+                />
+                <ConfirmButton
+                  label={t("Remove")}
+                  confirm={t("Really remove?")}
+                  disabled={busy}
+                  onConfirm={() => decide.mutate({ kickUserId: row.kickUserId, status: "revoked" })}
+                />
               </Person>
             ))
           )}
@@ -206,8 +223,8 @@ function Person({ row, children }: { row: Row; children: React.ReactNode }) {
   );
 }
 
-/** Two clicks: removing a partner takes their badge and Home spot away for everyone. */
-function RevokeButton({ disabled, onConfirm }: { disabled: boolean; onConfirm(): void }) {
+/** Two clicks: removing a partner takes their badge and Home spot away for everyone, and a reset deletes their blocks for good. */
+function ConfirmButton({ label, confirm, disabled, onConfirm }: { label: string; confirm: string; disabled: boolean; onConfirm(): void }) {
   const [armed, setArmed] = useState(false);
   return (
     <Button
@@ -215,9 +232,12 @@ function RevokeButton({ disabled, onConfirm }: { disabled: boolean; onConfirm():
       variant={armed ? "primary" : "secondary"}
       disabled={disabled}
       onBlur={() => setArmed(false)}
-      onClick={() => (armed ? onConfirm() : setArmed(true))}
+      onClick={() => {
+        if (armed) onConfirm();
+        setArmed(!armed);
+      }}
     >
-      {armed ? t("Really remove?") : t("Remove")}
+      {armed ? confirm : label}
     </Button>
   );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "wouter";
-import { openSettings } from "@/app/ui";
+import { Link, useLocation } from "wouter";
 import { Avatar } from "@/components/Avatar";
 import { KEY_BASE, KEY_NEUTRAL, KEY_PRIMARY } from "@/components/buttonStyles";
 import { LiveSignal } from "@/components/LiveSignal";
@@ -167,6 +166,7 @@ function Stage() {
 /** The invitation at the end, or where the streamer's own application or partnership stands. */
 function Join() {
   const status = usePartnerMe().data?.status ?? null;
+  const [, navigate] = useLocation();
   const [headline, line] = PARTNER_STATUS[status ?? "none"];
   return (
     <section className="flex flex-wrap items-end justify-between gap-8 bg-signal px-12 py-14 text-signal-ink">
@@ -178,10 +178,10 @@ function Join() {
       </div>
       <button
         type="button"
-        onClick={() => (status === "approved" ? openSettings("partner") : openPartnerWizard("page"))}
+        onClick={() => (status === "approved" ? navigate("/dashboard") : openPartnerWizard("page"))}
         className="h-14 shrink-0 rounded-xl bg-ink px-7 text-base font-semibold text-paper outline-offset-4 transition-[scale,background-color] duration-150 ease-out-quick hover:bg-raised active:scale-[0.97]"
       >
-        {status === "approved" ? t("Open my partnership") : status === "pending" ? t("Open") : t("Become a partner")}
+        {status === "approved" ? t("Set up my channel") : status === "pending" ? t("Open") : t("Become a partner")}
       </button>
     </section>
   );

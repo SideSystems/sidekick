@@ -1,96 +1,11 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { callRoute, withFetch } from "../testing/fake.js";
+import { db, resetDb, world } from "../testing/partners-world.js";
 import handler from "../api/partners/[route].js";
 import SAMPLE from "../testing/layout-sample.json" with { type: "json" };
 
-// Kick users by id: 42 is the partner, 7 their editor, 9 a stranger, 1 the admin. A token is `token-of-user-<id>-`.
-const KICK = {
-  1: "admin",
-  7: "nightowl",
-  9: "stranger",
-  42: "Rivercat",
-  11: "mossy",
-  12: "pixelfox",
-  13: "lumen",
-  14: "juniper",
-  15: "tomato_jam",
-};
-const user = (id) => ({ user_id: Number(id), name: KICK[id], profile_picture: `https://img.test/${id}.webp` });
-const channel = (id) => ({ broadcaster_user_id: Number(id), slug: KICK[id].toLowerCase().replace("_", "-") });
-
-let partners;
-let editors;
-/** Set by a test to fail a request to the database. */
-let broken;
-
-beforeEach(() => {
-  partners = [
-    {
-      kick_user_id: 42,
-      slug: "rivercat",
-      name: "Rivercat",
-      avatar_url: null,
-      status: "approved",
-      discord_id: null,
-      layout: null,
-      layout_at: null,
-      layout_by: null,
-    },
-  ];
-  editors = [{ partner_id: 42, editor_id: 7, name: "nightowl", slug: "nightowl", avatar_url: null }];
-  broken = () => undefined;
-});
-
-/** The rows a PostgREST query picks; understands the `eq.`, `is.null` and `in.` the server uses. */
-function pick(rows, query) {
-  return rows.filter((row) =>
-    [...query].every(([name, value]) => {
-      if (["select", "on_conflict", "order"].includes(name)) return true;
-      if (value === "is.null") return row[name] === null;
-      if (value.startsWith("eq.")) return String(row[name]) === value.slice(3);
-      throw new Error(`unexpected filter ${name}=${value}`);
-    }),
-  );
-}
-
-function world({ host, path, table, query, method, body, headers }) {
-  if (host === "api.kick.com") {
-    const own = /token-of-user-(\d+)-/.exec(headers.Authorization)?.[1];
-    if (path.endsWith("/users")) return { data: (query.has("id") ? query.getAll("id") : [own]).filter((id) => KICK[id]).map(user) };
-    if (query.has("slug"))
-      return {
-        data: Object.keys(KICK)
-          .map(channel)
-          .filter((c) => query.getAll("slug").includes(c.slug)),
-      };
-    return {
-      data: query
-        .getAll("broadcaster_user_id")
-        .filter((id) => KICK[id])
-        .map(channel),
-    };
-  }
-  if (path === "/oauth/token") return { access_token: "app", expires_in: 3600 };
-  if (host !== "db.test") return undefined;
-  const failure = broken({ table, query, method });
-  if (failure) return failure;
-  if (table === "sidekick_partners") {
-    const rows = pick(partners, query);
-    if (method === "PATCH") for (const row of rows) Object.assign(row, body);
-    return rows;
-  }
-  const rows = pick(editors, query);
-  if (method === "DELETE") {
-    editors = editors.filter((e) => !rows.includes(e));
-    return new Response(null, { status: 204 });
-  }
-  if (method === "POST") {
-    editors = [...editors.filter((e) => e.partner_id !== body.partner_id || e.editor_id !== body.editor_id), body];
-    return new Response(null, { status: 201 });
-  }
-  return rows.map((e) => ({ ...e, sidekick_partners: partners.find((p) => p.kick_user_id === e.partner_id) }));
-}
+beforeEach(resetDb);
 
 const POSTS = ["editor-add", "editor-remove", "layout-save", "layout-reset"];
 /** Calls a route as a Kick user, or as nobody for `null`. Gives the answer and the requests it made. */
@@ -111,7 +26,7 @@ test("only the partner adds an editor", async () => {
   assert.equal((await as(7, "editor-add", { kickUserId: 9 })).status, 403);
   assert.equal((await as(9, "editor-add", { kickUserId: 9 })).status, 403);
   assert.deepEqual(
-    editors.map((e) => e.editor_id),
+    db.editors.map((e) => e.editor_id),
     [7],
   );
 });
@@ -134,7 +49,13 @@ test("editor-find gives the user behind a name", async () => {
 test("an editor is saved as Kick knows them", async () => {
   const { body } = await as(42, "editor-add", { kickUserId: 11, name: "Fake", slug: "fake", avatarUrl: "https://evil.test/x" });
   assert.deepEqual(body, { kickUserId: 11, slug: "mossy", name: "mossy", avatarUrl: "https://img.test/11.webp" });
-  assert.deepEqual(editors.at(-1), { partner_id: 42, editor_id: 11, name: "mossy", slug: "mossy", avatar_url: "https://img.test/11.webp" });
+  assert.deepEqual(db.editors.at(-1), {
+    partner_id: 42,
+    editor_id: 11,
+    name: "mossy",
+    slug: "mossy",
+    avatar_url: "https://img.test/11.webp",
+  });
   assert.equal((await as(42, "editor-add", { kickUserId: 999 })).status, 404);
 });
 
@@ -143,7 +64,7 @@ test("a partner has at most five editors", async () => {
   const sixth = await as(42, "editor-add", { kickUserId: 15 });
   assert.deepEqual([sixth.status, sixth.body], [409, { error: "too_many" }]);
   assert.equal((await as(42, "editor-add", { kickUserId: 7 })).status, 200);
-  assert.equal(editors.length, 5);
+  assert.equal(db.editors.length, 5);
   assert.equal((await as(42, "editor-add", { kickUserId: 42 })).status, 400);
   assert.equal((await as(42, "editor-add", { kickUserId: "7" })).status, 400);
 });
@@ -153,11 +74,11 @@ test("an editor may remove only themselves", async () => {
   assert.equal((await as(7, "editor-remove", { partnerId: 42, kickUserId: 11 })).status, 403);
   assert.equal((await as(7, "editor-remove", { partnerId: 42, kickUserId: 7 })).status, 204);
   assert.deepEqual(
-    editors.map((e) => e.editor_id),
+    db.editors.map((e) => e.editor_id),
     [11],
   );
   assert.equal((await as(42, "editor-remove", { partnerId: 42, kickUserId: 11 })).status, 204);
-  assert.deepEqual(editors, []);
+  assert.deepEqual(db.editors, []);
 });
 
 test("me lists the channels the user may edit", async () => {
@@ -167,13 +88,13 @@ test("me lists the channels the user may edit", async () => {
 });
 
 test("a former partner's editors lose access", async () => {
-  partners[0].status = "revoked";
+  db.partners[0].status = "revoked";
   assert.deepEqual((await as(7, "me")).body.editorOf, []);
   assert.equal((await as(42, "editor-add", { kickUserId: 9 })).status, 403);
 });
 
 test("me works before the table exists", async () => {
-  broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: 404 }) : undefined);
+  db.broken = ({ table }) => (table === "sidekick_partner_editors" ? new Response("{}", { status: 404 }) : undefined);
   const { status, body } = await as(42, "me");
   assert.equal(status, 200);
   assert.deepEqual(body.editorOf, []);
@@ -190,8 +111,8 @@ test("a save from an old version is refused and changes nothing", async () => {
   const second = await save(7, { layout: { v: 1, blocks: [] }, blerpHidden: true });
   assert.equal(second.status, 409);
   assert.deepEqual(second.body, { error: "changed", at: first.body.at, by: "Rivercat" });
-  assert.deepEqual(partners[0].layout, SAMPLE);
-  assert.equal(partners[0].blerp_hidden, false);
+  assert.deepEqual(db.partners[0].layout, SAMPLE);
+  assert.equal(db.partners[0].blerp_hidden, false);
   assert.equal((await save(7, { base: first.body.at })).status, 200);
 });
 
@@ -200,7 +121,7 @@ test("an editor saves for the partner", async () => {
   assert.equal(status, 200);
   assert.equal(body.by, "nightowl");
   assert.equal(patches(seen)[0].query.get("kick_user_id"), "eq.42");
-  const { layout, layout_by, spotify_hidden, blerp_hidden, blerp_name } = partners[0];
+  const { layout, layout_by, spotify_hidden, blerp_hidden, blerp_name } = db.partners[0];
   assert.deepEqual(
     { layout, layout_by, spotify_hidden, blerp_hidden, blerp_name },
     {
@@ -223,7 +144,7 @@ test("a removed editor and a stranger cannot save", async () => {
 });
 
 test("a former partner cannot save", async () => {
-  partners[0].status = "revoked";
+  db.partners[0].status = "revoked";
   assert.equal((await save(42)).status, 403);
   assert.equal((await save(7)).status, 403);
 });
@@ -254,15 +175,15 @@ test("layout is public, without who edited it", async () => {
   assert.match(headers["cache-control"], /s-maxage=60/);
   assert.equal((await as(null, "layout", { id: "999" })).body, null);
   for (const id of ["x", "1.5", undefined]) assert.equal((await as(null, "layout", { id })).status, 400);
-  partners[0].status = "revoked";
+  db.partners[0].status = "revoked";
   assert.equal((await as(null, "layout", { id: "42" })).body, null);
 });
 
 test("layout is null before the columns exist, but an outage is an error nobody keeps", async () => {
-  broken = () => new Response("{}", { status: 400 });
+  db.broken = () => new Response("{}", { status: 400 });
   const early = await as(null, "layout", { id: "42" });
   assert.deepEqual([early.status, early.body], [200, null]);
-  broken = () => new Response("{}", { status: 503 });
+  db.broken = () => new Response("{}", { status: 503 });
   const down = await as(null, "layout", { id: "42" });
   assert.equal(down.status, 502);
   assert.equal(down.headers["cache-control"], undefined);
@@ -296,7 +217,7 @@ test("only an admin resets", async () => {
   assert.equal((await as(42, "layout-reset", { kickUserId: 42 })).status, 403);
   await new Promise((done) => setTimeout(done, 2)); // a version is a time in milliseconds
   assert.equal((await as(1, "layout-reset", { kickUserId: 42 })).status, 204);
-  const { layout, layout_by, blerp_name } = partners[0];
+  const { layout, layout_by, blerp_name } = db.partners[0];
   assert.deepEqual([layout, layout_by, blerp_name], [null, null, null]);
   assert.equal((await save(42, { base: saved.at })).status, 409);
   assert.equal((await as(1, "layout-reset", { kickUserId: 999 })).status, 404);
@@ -309,7 +230,7 @@ test("list tells what a partner hides", async () => {
 });
 
 test("list still works before the columns exist", async () => {
-  broken = ({ query }) => (query.get("select")?.includes("spotify_hidden") ? new Response("{}", { status: 400 }) : undefined);
+  db.broken = ({ query }) => (query.get("select")?.includes("spotify_hidden") ? new Response("{}", { status: 400 }) : undefined);
   const { status, body } = await as(null, "list");
   assert.equal(status, 200);
   assert.deepEqual(body, [

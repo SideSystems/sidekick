@@ -86,6 +86,7 @@ const WrappedPage = lazy(() => import("@/features/wrapped/WrappedPage").then((m)
 const SupportPage = warmPage(() => import("@/features/supporters/SupportPage").then((m) => ({ default: m.SupportPage })));
 const PartnersPage = warmPage(() => import("@/features/partners/PartnersPage").then((m) => ({ default: m.PartnersPage })));
 const AllPartnersPage = lazy(() => import("@/features/partners/AllPartnersPage").then((m) => ({ default: m.AllPartnersPage })));
+const DashboardPage = lazy(() => import("@/features/partners/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const CollectiblesPage = lazy(() => import("@/features/rewards/CollectiblesPage").then((m) => ({ default: m.CollectiblesPage })));
 
 /** The pages one click away, the likeliest first. */
@@ -249,6 +250,7 @@ function Frame() {
                     <Route path="/support" component={SupportPage} />
                     <Route path="/partners" component={PartnersPage} />
                     <Route path="/partners/all" component={AllPartnersPage} />
+                    <Route path="/dashboard/:slug?">{(params) => <DashboardPage slug={params.slug} />}</Route>
                     <Route path="/drops/:platform?" component={DropsPage} />
                     <Route path="/subscriptions" component={SubscriptionsPage} />
                     <Route path="/collectibles" component={CollectiblesPage} />

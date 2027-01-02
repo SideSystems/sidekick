@@ -91,6 +91,13 @@ export function setPartnerBadgeHiddenLocal(kickUserId: number, badgeHidden: bool
   setPartners(partners.map((p) => (p.kickUserId === kickUserId ? { ...p, badgeHidden } : p)));
 }
 
+/** Shows a partner's new switches at once to the person who published them; the list from the server brings them later. */
+export function setPartnerSwitchesLocal(kickUserId: number, switches: PartnerSwitches): void {
+  const { partners } = usePartnerStore.getState();
+  if (partners.some((p) => p.kickUserId === kickUserId))
+    setPartners(partners.map((p) => (p.kickUserId === kickUserId ? { ...p, ...switches } : p)));
+}
+
 export function isPartner(slug: string): boolean {
   return usePartnerStore.getState().bySlug.has(slug.toLowerCase());
 }
@@ -163,6 +170,19 @@ export function usePartnersSync(): void {
   useEffect(() => {
     if (query.data) setPartners(query.data);
   }, [query.data]);
+}
+
+/** The channels the signed-in user may edit, their own first; undefined while that is not known. */
+export function useEditableChannels(): EditableChannel[] | undefined {
+  const { data: me, isPending, isError } = usePartnerMe();
+  const signedOut = useSession((s) => s.phase === "signed_out");
+  const own = usePartnerStore((s) =>
+    me?.status === "approved" && me.kickUserId !== undefined ? s.byUserId.get(me.kickUserId) : undefined,
+  );
+  if (signedOut || isError) return [];
+  if (isPending) return undefined;
+  const mine = own ? [{ kickUserId: own.kickUserId, slug: own.slug, name: own.name, avatarUrl: null }] : [];
+  return [...mine, ...(me.editorOf ?? [])];
 }
 
 /** The signed-in user's own partner status, whether they are an admin and how many applications wait. */

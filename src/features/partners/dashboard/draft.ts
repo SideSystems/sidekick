@@ -8,7 +8,7 @@ import { KickError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
 import { readPersisted, writePersisted } from "@/lib/persist";
 import { COLS, firstFree, MAX_BLOCKS, place, type Spot } from "../layout/grid";
-import { blockProblem } from "../layout/links";
+import { blerpNameOf, blockProblem } from "../layout/links";
 import { BLOCKS, parseDraft, parseLayout, type Block, type BlockType, type Layout } from "../layout/schema";
 
 const WRITE_MS = 400;
@@ -226,7 +226,8 @@ export const useDraft = create<DraftState>()((set, get) => {
 
     async publish() {
       const { partnerId, base, content, outdated } = get();
-      if (partnerId === null || outdated || content.layout.blocks.some(blockProblem)) return "error";
+      if (partnerId === null || outdated || blerpNameOf(content.blerpName) === undefined || content.layout.blocks.some(blockProblem))
+        return "error";
       try {
         const saved = await call<{ at: string; by: string }>("partners_layout_save", { body: { partnerId, base, ...content } });
         if (get().partnerId !== partnerId) {

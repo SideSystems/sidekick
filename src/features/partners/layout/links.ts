@@ -65,6 +65,12 @@ export function platformHost(platform: LinkPlatformId, url: string): string | nu
   return parsed && (!hosts || hostAllowed(parsed.hostname, hosts)) ? shown(parsed) : null;
 }
 
+/** The name in `blerp.com/x/<name>`, from the address or by itself; null for none, undefined for what cannot be one. */
+export function blerpNameOf(raw: string): string | null | undefined {
+  const name = raw.trim().replace(/^(https:\/\/)?(www\.)?blerp\.com\/x\/([^/]*)\/?$/i, "$3");
+  return name === "" ? null : /^[A-Za-z0-9_-]{1,50}$/.test(name) ? name : undefined;
+}
+
 const BAD_URL = "The address has to start with https://";
 
 /** What stops the block from being published, in English for `t()`, or null. */

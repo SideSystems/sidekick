@@ -202,6 +202,9 @@ describe("publishing", () => {
     await edited();
     draft().update("a", { url: "" });
     expect(await draft().publish()).toBe("error");
+    draft().update("a", { url: "https://example.com" });
+    draft().set({ blerpName: "https://example.com/x" });
+    expect(await draft().publish()).toBe("error");
     expect(call).not.toHaveBeenCalled();
   });
 

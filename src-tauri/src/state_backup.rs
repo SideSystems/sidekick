@@ -64,7 +64,11 @@ fn write_backup(dir: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
-    fs::rename(temporary, dir.join(BACKUP_FILE))
+    fs::rename(temporary, dir.join(BACKUP_FILE))?;
+    // On Linux the new name is only safe once the folder is on the disk too.
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    Ok(())
 }
 
 fn temporary(dir: &Path) -> PathBuf {

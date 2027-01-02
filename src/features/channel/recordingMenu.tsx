@@ -41,7 +41,7 @@ export function useRecordingMenu(slug: string, video: ChannelVideo | undefined, 
     setOpen({ x: event.clientX, y: event.clientY, of: event.currentTarget });
   };
   if (!open || !video) return { onContextMenu, menu: null };
-  const url = pageUrlFor(`${channelHref(slug)}/videos/${video.id}`);
+  const url = pageUrlFor(`${channelHref(slug)}/videos/${video.id}`, video.recordingId);
   const items: ContextMenuItem[] = [
     ...(url ? [{ label: t("Copy link"), icon: Link, onSelect: () => copyLink(url, open.of, "bottom") }] : []),
     // Twitch gives the app no sub-only recording, whoever asks.

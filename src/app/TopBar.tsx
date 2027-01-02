@@ -22,7 +22,8 @@ import { t } from "@/i18n";
 import { KickMark } from "@/components/PlatformMark";
 import { SocialIcon } from "@/components/SocialIcon";
 import { holeClip } from "@/features/player/videoHole";
-import { crumbsFor, pageUrlFor } from "./crumbs";
+import { usePageUrl } from "@/features/channel/channelMediaQueries";
+import { crumbsFor } from "./crumbs";
 import { hotkeyParts, useHotkey, useHotkeyHint } from "./hotkeys";
 import { useTabs } from "@/features/tabs/tabs";
 
@@ -271,7 +272,7 @@ function PageMark({ location }: { location: string }) {
 
 /** Beside the channel's name: copies its kick.com link (the video's, on a video), and shows a tick for a moment once it is copied. */
 function CopyPageLink({ location }: { location: string }) {
-  const url = pageUrlFor(location);
+  const url = usePageUrl(location);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;

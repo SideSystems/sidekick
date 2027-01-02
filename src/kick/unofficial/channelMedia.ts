@@ -227,7 +227,7 @@ const VideoSchema = z.object({
   duration: z.number().nullish(),
   views: z.number().nullish(),
   thumbnail: z.object({ src: z.string().nullish() }).nullish(),
-  video: z.object({ uuid: z.string().nullish().catch(null), views: z.number().nullish(), status: z.string().nullish() }).nullish(),
+  video: z.object({ uuid: z.guid().nullish().catch(null), views: z.number().nullish(), status: z.string().nullish() }).nullish(),
   categories: z.array(z.object({ name: z.string() })).nullish(),
 });
 

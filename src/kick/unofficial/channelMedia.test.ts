@@ -119,7 +119,9 @@ describe("parseVideos", () => {
   it("keeps a recording whose uuid is malformed, and takes a good one as its id", () => {
     const withUuid = (uuid: unknown, is_live = false) => [{ ...vod, is_live, video: { uuid } }];
     expect(parseVideos(withUuid(5))).toMatchObject([{ id: 130101, recordingId: null }]);
-    expect(parseVideos(withUuid("01a22738"))).toMatchObject([{ recordingId: "01a22738" }]);
+    expect(parseVideos(withUuid("01a22738"))).toMatchObject([{ id: 130101, recordingId: null }]);
+    const uuid = "01a22738-16c8-7ef3-9d94-0f98123d7af6";
+    expect(parseVideos(withUuid(uuid))).toMatchObject([{ recordingId: uuid }]);
     expect(parseLiveRecording(withUuid(5, true))).not.toBeNull();
   });
 

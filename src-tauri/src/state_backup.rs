@@ -59,6 +59,8 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
 /// Called right before the plugin overwrites `app-state.json` with the returned bytes.
 fn to_bytes(backup: Option<&Backup>, state: &State) -> Result<Vec<u8>, Failure> {
     let bytes = serde_json::to_vec_pretty(state)?;
+    // An error here stops the save: with a whole app-state.json the next start would not look at the backup.
+    backup.map_or(Ok(()), set_unread_aside)?;
     if let Some(Err(e)) = backup.map(|backup| write_backup(backup, &bytes)) {
         log::warn!("app state: the backup could not be written: {e}");
     }
@@ -93,13 +95,22 @@ fn read_backup(backup: &Backup) -> io::Result<Vec<u8>> {
     }
 }
 
+fn set_unread_aside(backup: &Backup) -> io::Result<()> {
+    if backup.unread.load(Ordering::Relaxed) {
+        match fs::rename(backup.dir.join(BACKUP_FILE), backup.dir.join(UNREAD_FILE)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                log::warn!("app state: not saved, the unread backup could not be set aside: {e}");
+                return Err(e);
+            }
+            _ => backup.unread.store(false, Ordering::Relaxed),
+        }
+    }
+    Ok(())
+}
+
 /// On the disk before it gets its name, so there is always one whole backup.
 fn write_backup(backup: &Backup, bytes: &[u8]) -> io::Result<()> {
     let dir = &backup.dir;
-    if backup.unread.load(Ordering::Relaxed) {
-        fs::rename(dir.join(BACKUP_FILE), dir.join(UNREAD_FILE))?;
-        backup.unread.store(false, Ordering::Relaxed);
-    }
     let temporary = temporary(dir);
     let mut file = File::create(&temporary)?;
     file.write_all(bytes)?;
@@ -209,5 +220,17 @@ mod tests {
         });
         assert_eq!(from_bytes(Some(&dir.0), b"").unwrap(), state(1));
         release.join().unwrap();
+    }
+
+    /// Otherwise the next start would find a whole file, never look at the backup and later write over it.
+    #[test]
+    fn nothing_is_saved_while_an_unread_backup_cannot_be_set_aside() {
+        let dir = Folder::new();
+        fs::create_dir(dir.0.dir.join(BACKUP_FILE)).unwrap();
+        fs::create_dir_all(dir.0.dir.join(UNREAD_FILE).join("in the way")).unwrap();
+        assert!(from_bytes(Some(&dir.0), b"").is_err());
+        assert!(to_bytes(Some(&dir.0), &state(1)).is_err());
+        fs::remove_dir_all(dir.0.dir.join(BACKUP_FILE)).unwrap();
+        assert!(to_bytes(Some(&dir.0), &state(1)).is_ok(), "nothing left to protect");
     }
 }

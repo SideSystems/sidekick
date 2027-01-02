@@ -108,6 +108,38 @@ function zone(value, at) {
   return value;
 }
 
+const color = pattern(/^#[0-9a-f]{6}$/i);
+
+const whole = (max) => (value, at) => (Number.isInteger(value) && value >= 0 && value <= max ? value : refuse(at));
+
+const BACKGROUNDS = {
+  bg: optional(color),
+  bg2: optional(color),
+};
+const TEXT = { text: optional(color) };
+const OPACITY = { opacity: optional(whole(100)) };
+const ANY_KIND = ["color", "gradient", "none"];
+
+/** How something looks, with `kinds` of background; an empty one is left out. Only colours and whole numbers, as they end up in CSS. */
+const style = (kinds, fields) => (value, at) => {
+  const bgType = (kind, where) => (kinds.includes(kind) ? kind : refuse(where));
+  const clean = object({ bgType: optional(bgType), ...BACKGROUNDS, ...fields })(value, at);
+  if ((clean.bgType === "color" || clean.bgType === "gradient") && !clean.bg) refuse(`${at}.bg`);
+  if (clean.bgType === "gradient" && !clean.bg2) refuse(`${at}.bg2`);
+  return Object.keys(clean).length > 0 ? clean : undefined;
+};
+const blockStyle = optional(
+  style(ANY_KIND, { ...TEXT, ...OPACITY, button: optional(color), accent: optional(color), radius: optional(whole(28)) }),
+);
+
+/** All the blocks, what is behind them, the whole page, and its chat. */
+const LOOKS = {
+  theme: blockStyle,
+  zone: optional(style(["color", "gradient"], {})),
+  page: optional(style(["color", "gradient"], TEXT)),
+  chat: optional(style(ANY_KIND, { ...TEXT, ...OPACITY })),
+};
+
 const object = (fields) => (value, at) => (isObject(value) ? pick(fields, value, at) : refuse(at));
 
 const rows = (max, fields, check) => (value, at) => {
@@ -122,7 +154,7 @@ const rows = (max, fields, check) => (value, at) => {
 function pick(fields, value, at) {
   const clean = {};
   for (const [name, check] of Object.entries(fields)) {
-    const checked = check(value[name], `${at}.${name}`);
+    const checked = check(value[name], at ? `${at}.${name}` : name);
     if (checked !== undefined) clean[name] = checked;
   }
   return clean;
@@ -155,6 +187,7 @@ const TYPES = {
           url: https,
           icon: optional(icon),
           note: optional(title),
+          color: optional(color),
         },
         platformLink,
       ),
@@ -206,7 +239,7 @@ function cleanBlock(raw, at) {
   const { x, y, w, h } = raw;
   const [minW, minH] = looks[raw.look];
   if (![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 || w < minW || h < minH || x + w > COLS || y + h > MAX_ROWS) refuse(at);
-  const common = pick({ title: optional(title), titleIcon: optional(icon) }, raw, at);
+  const common = pick({ title: optional(title), titleIcon: optional(icon), style: blockStyle }, raw, at);
   return { id, type: raw.type, look: raw.look, x, y, w, h, ...common, ...pick(fields, raw, at) };
 }
 
@@ -225,7 +258,7 @@ export function cleanLayout(raw) {
     if (blocks.some((b) => overlap(b, block))) refuse(at);
     blocks.push(block);
   }
-  const layout = { v: 1, blocks };
+  const layout = { v: 1, blocks, ...pick(LOOKS, raw, "") };
   if (Buffer.byteLength(JSON.stringify(layout)) > MAX_BYTES) refuse("");
   return layout;
 }

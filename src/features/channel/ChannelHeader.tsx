@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CalendarDays, Crown, Gift, HeartOff, LayoutGrid } from "lucide-react";
+import { CalendarDays, Crown, Gift, HeartOff, LayoutGrid, Wallpaper } from "lucide-react";
 import { getChannelEvent } from "@/kick/unofficial/events";
 import { getHourlyGiftedTop, utcHourStart } from "@/kick/unofficial/leaderboards";
 import { useSettled } from "@/hooks/useSettled";
@@ -16,6 +16,7 @@ import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { LivePill, Uptime } from "@/components/LiveSignal";
 import { PartnerBadge } from "@/features/partners/PartnerBadge";
 import { useEditableChannels, useIsPartner } from "@/features/partners/partners";
+import { toggleChannelLook, useChannelLook } from "@/features/partners/layout/useChannelLook";
 import { SupporterBadge } from "@/features/supporters/SupporterBadge";
 import { describeError } from "@/kick/errors";
 import type { Channel } from "@/kick/types";
@@ -60,6 +61,7 @@ export function ChannelHeader({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = channel.live;
+  const { shown: lookShown } = useChannelLook(slug);
   const me = useSession((s) => s.user);
   /** Your own channel: no following or subbing yourself. */
   const own = me !== null && me.id === channel.userId;
@@ -141,6 +143,18 @@ export function ChannelHeader({
               >
                 <LayoutGrid className="size-4" />
               </Link>
+            )}
+            {lookShown !== undefined && (
+              <button
+                type="button"
+                aria-pressed={lookShown}
+                aria-label={t("This channel's background")}
+                title={lookShown ? t("Turn off this channel's background") : t("Show this channel's background")}
+                onClick={() => toggleChannelLook(slug)}
+                className={cn(ACTION, KEY_NEUTRAL, "w-9 justify-center [[data-bp]_&]:hidden", !lookShown && "opacity-60")}
+              >
+                <Wallpaper className="size-4" />
+              </button>
             )}
             {!own && <SubscribeButtons slug={channel.slug} />}
             {!own && <KickNotificationsButton slug={slug} disabled={busy} onError={setError} />}

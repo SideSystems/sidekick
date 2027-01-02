@@ -38,7 +38,10 @@ export function BlerpBlock({ block, ctx }: { block: BlockOf<"blerp">; ctx: Block
     </>
   );
   return (
-    <Sheet className={cn("p-0", card && "bg-[color-mix(in_srgb,#ff2f5f_14%,var(--color-graphite))]")}>
+    <Sheet
+      tint={card ? "rgb(255 47 95 / 0.14)" : undefined}
+      className={cn("p-0", card && "bg-[color-mix(in_srgb,#ff2f5f_14%,var(--color-graphite))]")}
+    >
       {ctx.interactive ? (
         <button
           type="button"

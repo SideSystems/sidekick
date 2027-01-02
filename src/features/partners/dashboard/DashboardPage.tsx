@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { Notice } from "@/components/Notice";
 import { Segmented } from "@/components/PageKit";
 import { Select } from "@/components/Select";
+import { Switch } from "@/components/Switch";
 import { describeError, toKickError } from "@/kick/errors";
 import { call } from "@/lib/ipc";
 import { formatAgo } from "@/lib/format";
@@ -15,6 +16,7 @@ import type { BlockContext } from "../layout/blocks/parts";
 import { blerpNameOf, blockProblem } from "../layout/links";
 import { setChannelLayout } from "../layout/useChannelLayout";
 import { setPartnerSwitchesLocal, useEditableChannels, usePartnerMe, type EditableChannel } from "../partners";
+import { AppearancePanel, type LookTab } from "./AppearancePanel";
 import { BlockDnd } from "./BlockDnd";
 import { BlockPalette } from "./BlockPalette";
 import { Canvas } from "./Canvas";
@@ -92,7 +94,10 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
   const client = useQueryClient();
   const [, navigate] = useLocation();
   const [width, setWidth] = useState<"wide" | "narrow">("wide");
-  const [shown, setShown] = useState<"edit" | "live" | "offline">("edit");
+  const [shown, setShown] = useState<"edit" | "look" | "preview">("edit");
+  const [live, setLive] = useState<"live" | "offline">("live");
+  const [lookTab, setLookTab] = useState<LookTab>("theme");
+  const [background, setBackground] = useState(true);
   const [editors, setEditors] = useState(server.editors);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -138,7 +143,7 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 pt-1">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-52 flex-1">
           <h1 className="font-display text-xl leading-tight font-semibold tracking-[-0.02em] text-paper">{t("Streamer Dashboard")}</h1>
           <Status dirty={dirty} at={base} by={by} />
         </div>
@@ -151,6 +156,16 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
             className="w-44"
           />
         )}
+        <Segmented<"edit" | "look" | "preview">
+          value={shown}
+          onChange={setShown}
+          label={t("Streamer Dashboard")}
+          options={[
+            { value: "edit", label: t("Blocks") },
+            { value: "look", label: t("Appearance") },
+            { value: "preview", label: t("Preview") },
+          ]}
+        />
         {shown === "edit" ? (
           <Segmented<"wide" | "narrow">
             value={width}
@@ -163,8 +178,8 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
           />
         ) : (
           <Segmented<"live" | "offline">
-            value={shown}
-            onChange={setShown}
+            value={live}
+            onChange={setLive}
             label={t("Preview")}
             options={[
               { value: "live", label: t("Stream on") },
@@ -172,9 +187,12 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
             ]}
           />
         )}
-        <Button onClick={() => setShown(shown === "edit" ? "live" : "edit")}>
-          {shown === "edit" ? t("Preview") : t("Back to editing")}
-        </Button>
+        {shown === "preview" && (content.layout.page || content.layout.chat) && (
+          <label className="flex items-center gap-2 text-[0.8125rem] text-mist">
+            {t("Background")}
+            <Switch checked={background} onChange={setBackground} />
+          </label>
+        )}
         {editors && <Button onClick={() => setEditing(true)}>{t("Editors")}</Button>}
         <DiscardButton disabled={!dirty || busy || outdated} />
         <Button variant="primary" disabled={!dirty || busy || outdated || conflict !== null} onClick={publish}>
@@ -214,7 +232,16 @@ function Editor({ channel, channels, server }: { channel: EditableChannel; chann
       )}
 
       {shown !== "edit" ? (
-        <ChannelPreview channel={channel} ctx={ctx} live={shown === "live"} />
+        <div inert={outdated && shown === "look"} className="flex min-h-0 flex-1 gap-3">
+          <ChannelPreview
+            channel={channel}
+            ctx={ctx}
+            live={live === "live"}
+            background={background || shown === "look"}
+            chatFirst={shown === "look" && lookTab === "chat"}
+          />
+          {shown === "look" && <AppearancePanel tab={lookTab} onTab={setLookTab} />}
+        </div>
       ) : (
         <BlockDnd ctx={ctx}>
           {/* Without room for both panels, the selected block takes the palette's place. */}

@@ -172,7 +172,7 @@ test("layout is public, without who edited it", async () => {
   const { body: saved } = await save(42);
   const { status, body, headers } = await as(null, "layout", { id: "42" });
   assert.equal(status, 200);
-  assert.deepEqual(body, { blocks: SAMPLE.blocks, at: saved.at });
+  assert.deepEqual(body, { ...SAMPLE, at: saved.at });
   assert.match(headers["cache-control"], /s-maxage=60/);
   assert.equal((await as(null, "layout", { id: "999" })).body, null);
   for (const id of ["x", "1.5", undefined]) assert.equal((await as(null, "layout", { id })).status, 400);

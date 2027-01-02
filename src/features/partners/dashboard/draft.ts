@@ -9,7 +9,17 @@ import { call } from "@/lib/ipc";
 import { readPersisted, writePersisted } from "@/lib/persist";
 import { COLS, firstFree, MAX_BLOCKS, place, type Spot } from "../layout/grid";
 import { blerpNameOf, blockProblem } from "../layout/links";
-import { BLOCKS, parseDraft, parseLayout, type Block, type BlockType, type Layout } from "../layout/schema";
+import {
+  BLOCKS,
+  parseDraft,
+  parseLayout,
+  type Block,
+  type BlockType,
+  type ChannelLook,
+  type Layout,
+  type LookPart,
+  type Style,
+} from "../layout/schema";
 
 const WRITE_MS = 400;
 /** The server takes no more (server/api/_layout.js). */
@@ -61,6 +71,10 @@ interface DraftState {
   move(id: string, to: Partial<Spot>): boolean;
   update(id: string, change: object): void;
   setLook(id: string, look: string): boolean;
+  /** Changes how all the blocks, their background, the page or the chat look; a value of undefined puts the default back. */
+  setStyle(part: LookPart, change: Partial<Style>): void;
+  /** Replaces all four parts at once. What single blocks have of their own stays. */
+  setTheme(look: ChannelLook): void;
   remove(id: string): void;
   discard(): void;
   publish(): Promise<PublishResult>;
@@ -78,7 +92,7 @@ const StoredSchema = z.object({
 });
 
 const keyOf = (partnerId: number) => `dashboard-draft-${partnerId}`;
-const same = (a: Content, b: Content) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const same = (a: Content, b: Content) => a === b || plain(a) === plain(b);
 
 function contentOf(server: DashboardAnswer): Content {
   return {
@@ -128,6 +142,12 @@ function writeSoon(): void {
   timer = setTimeout(() => void flushDraft(), WRITE_MS);
 }
 
+/** A style after a change, or undefined when nothing of it is set any more. */
+export function withStyle(now: Style | undefined, change: Partial<Style>): Style | undefined {
+  const set = Object.entries({ ...now, ...change }).filter(([, value]) => value !== undefined);
+  return set.length > 0 ? (Object.fromEntries(set) as Style) : undefined;
+}
+
 const newId = () => Math.random().toString(36).slice(2, 10) || "b";
 
 export const useDraft = create<DraftState>()((set, get) => {
@@ -138,7 +158,7 @@ export const useDraft = create<DraftState>()((set, get) => {
     writeSoon();
   };
   const blocks = () => get().content.layout.blocks;
-  const setBlocks = (next: Block[], more?: Partial<DraftState>) => change({ layout: { v: 1, blocks: next } }, more);
+  const setBlocks = (next: Block[], more?: Partial<DraftState>) => change({ layout: { ...get().content.layout, blocks: next } }, more);
   const ask = () => call<DashboardAnswer>("partners_dashboard", { kickUserId: get().partnerId });
   const refused = (error: unknown): PublishResult => {
     const status = error instanceof KickError ? error.status : undefined;
@@ -228,6 +248,14 @@ export const useDraft = create<DraftState>()((set, get) => {
       setBlocks(next);
       return true;
     },
+
+    setStyle(part, values) {
+      const { [part]: now, ...rest } = get().content.layout;
+      const style = withStyle(now, values);
+      change({ layout: { ...rest, ...(style && { [part]: style }) } });
+    },
+
+    setTheme: (look) => change({ layout: { v: 1, blocks: blocks(), ...look } }),
 
     remove(id) {
       tried = null;

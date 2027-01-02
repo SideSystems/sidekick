@@ -143,3 +143,26 @@ test("cleanBlerpName takes a name or the whole address", () => {
   for (const raw of ["https://evil.cz/x/a", "a b", "../login", 5, "a".repeat(51)])
     assert.throws(() => cleanBlerpName(raw), badAt("blerpName"));
 });
+
+test("refuses what is not a colour or not in range", () => {
+  for (const bad of ["red", "#fff", "#12345g", "#1234567", "url(x)", "#123456;", 5]) {
+    refuses((raw) => (raw.theme = { accent: bad }), "theme.accent");
+    refuses((raw) => (raw.blocks[0].style = { text: bad }), "blocks.0.style.text");
+    refuses((raw) => (raw.blocks[of(raw, "links")].rows[0].color = bad), `blocks.${of(SAMPLE, "links")}.rows.0.color`);
+  }
+  for (const bad of [101, -1, 1.5, "50"]) refuses((raw) => (raw.chat = { opacity: bad }), "chat.opacity");
+  refuses((raw) => (raw.theme = { radius: 29 }), "theme.radius");
+  for (const bad of ["image", "constructor", 1]) refuses((raw) => (raw.page = { bgType: bad, bg: "#000000" }), "page.bgType");
+  refuses((raw) => (raw.page = { bgType: "none" }), "page.bgType");
+  refuses((raw) => (raw.page = "#000000"), "page");
+});
+
+test("a background says its colours", () => {
+  refuses((raw) => (raw.page = { bgType: "color" }), "page.bg");
+  refuses((raw) => (raw.zone = { bgType: "gradient", bg: "#000000" }), "zone.bg2");
+});
+
+test("leaves out empty looks and what a part cannot have", () => {
+  const clean = cleanLayout({ v: 1, blocks: [], theme: {}, zone: null, page: { accent: "#000000" }, chat: { radius: 3, opacity: 0 } });
+  assert.deepEqual(clean, { v: 1, blocks: [], chat: { opacity: 0 } });
+});

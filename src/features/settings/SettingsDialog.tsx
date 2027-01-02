@@ -964,6 +964,11 @@ function ThemeSettings() {
   return (
     <>
       <ThemePicker />
+      <Toggle
+        setting="partnerBackgrounds"
+        label={t("Channel backgrounds from partners")}
+        hint={t("SideKick partners can give their channel page and its chat a background. Off shows your theme everywhere.")}
+      />
       {theme === "sidekick" && (
         <Toggle setting="themeArt" label={t("Own mouse pointer")} hint={t("The app's own mouse pointer. Off keeps the system's.")} />
       )}

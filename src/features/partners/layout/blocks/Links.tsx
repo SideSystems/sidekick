@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { BlockIcon } from "../BlockIcon";
 import { platformHost } from "../links";
+import { inkOn } from "../paint";
 import type { BlockOf } from "../schema";
 import { Nothing, Out, Sheet, Title, Watermark, type BlockContext } from "./parts";
 import { PLATFORM_COLOR, platformIcon, platformName } from "./platforms";
@@ -41,20 +42,22 @@ export function LinksBlock({ block, ctx }: { block: BlockOf<"links">; ctx: Block
       {block.rows.length === 0 && <Nothing />}
       <div className={LISTS[look]}>
         {block.rows.map((link, i) => {
-          const color = PLATFORM_COLOR[link.platform];
+          const color = link.color ?? PLATFORM_COLOR[link.platform];
+          // A link with a colour of its own is that colour in every look.
+          const solid = filled || link.color !== undefined;
           const host = platformHost(link.platform, link.url);
           const web = link.platform === "web";
           const name = link.label || t(platformName(link.platform));
           const where = host ?? t("The address is missing or wrong");
           const icon = link.icon ?? platformIcon(link.platform);
-          const paint = color ? { backgroundColor: color, color: "#fff" } : undefined;
+          const paint = color ? { backgroundColor: color, color: link.color ? inkOn([link.color]) : "#fff" } : undefined;
           return (
             <Out
               key={i}
               url={host && link.url}
               ctx={ctx}
               label={`${name} (${where})`}
-              style={filled ? paint : undefined}
+              style={solid ? paint : undefined}
               className={cn(
                 "relative min-w-0 overflow-hidden text-left transition duration-200",
                 BOXES[look],
@@ -67,8 +70,8 @@ export function LinksBlock({ block, ctx }: { block: BlockOf<"links">; ctx: Block
                 </Watermark>
               )}
               <span
-                style={filled ? undefined : paint}
-                className={cn("grid shrink-0 place-items-center", ICONS[look], !filled && !color && "bg-hover")}
+                style={solid ? undefined : paint}
+                className={cn("grid shrink-0 place-items-center", ICONS[look], !solid && !color && "bg-hover")}
               >
                 <BlockIcon name={icon} className={look === "buttons" ? "size-[15px]" : look === "cards" ? "size-[22px]" : "size-[18px]"} />
               </span>
@@ -84,13 +87,13 @@ export function LinksBlock({ block, ctx }: { block: BlockOf<"links">; ctx: Block
                 >
                   <span className="block truncate font-semibold">{name}</span>
                   {(look !== "buttons" || web) && (
-                    <span className={cn("block truncate text-2xs", filled ? "opacity-80" : "text-fog")}>
+                    <span className={cn("block truncate text-2xs", solid ? "opacity-80" : "text-fog")}>
                       {look !== "buttons" && link.note ? `${link.note} · ${where}` : where}
                     </span>
                   )}
                 </span>
               )}
-              {look === "list" && <ArrowUpRight aria-hidden className="size-3.5 shrink-0 text-fog" />}
+              {look === "list" && <ArrowUpRight aria-hidden className={cn("size-3.5 shrink-0", solid ? "opacity-80" : "text-fog")} />}
             </Out>
           );
         })}

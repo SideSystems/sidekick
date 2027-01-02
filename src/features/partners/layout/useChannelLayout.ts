@@ -2,7 +2,7 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/ipc";
 import { usePartnerStore } from "../partners";
-import { parseLayout, type Layout } from "./schema";
+import type { Layout } from "./schema";
 
 /** The server's own cache holds a layout about as long, so asking sooner would only bring the same one. */
 const REFRESH_MS = 5 * 60_000;
@@ -12,8 +12,11 @@ export const layoutQuery = (kickUserId: number | null) =>
   queryOptions({
     queryKey: ["partner-layout", kickUserId],
     queryFn: async (): Promise<Layout | null> => {
-      const saved = await call<{ blocks: unknown } | null>("partners_layout", { kickUserId });
-      return saved && parseLayout({ v: 1, blocks: saved.blocks });
+      const saved = await call<object | null>("partners_layout", { kickUserId });
+      if (!saved) return null;
+      // Only a partner's channel needs it, so it stays out of what the app loads at start.
+      const { parseLayout } = await import("./schema");
+      return parseLayout({ ...saved, v: 1 });
     },
     enabled: kickUserId !== null,
     refetchInterval: REFRESH_MS,

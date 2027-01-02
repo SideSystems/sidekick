@@ -13,6 +13,34 @@ const maybe = z.string().optional();
 /** `HH:MM` */
 const time = z.iso.time({ precision: -1 });
 
+const color = z
+  .string()
+  .regex(/^#[0-9a-f]{6}$/i)
+  .optional();
+
+/** How something looks. What is left out takes the viewer's theme. Only colours and whole numbers, because they end up in CSS. */
+const StyleSchema = z
+  .object({
+    bgType: z.enum(["color", "gradient", "none"]).optional(),
+    bg: color,
+    /** Where a gradient ends. */
+    bg2: color,
+    opacity: z.int().min(0).max(100).optional(),
+    button: color,
+    accent: color,
+    text: color,
+    radius: z.int().min(0).max(28).optional(),
+  })
+  .refine((s) => (s.bgType !== "color" && s.bgType !== "gradient") || (s.bg && (s.bgType === "color" || s.bg2)));
+export type Style = z.infer<typeof StyleSchema>;
+/** One this version cannot read is as if it was not set. */
+const style = StyleSchema.optional().catch(undefined);
+
+/** All the blocks, what is behind them, the whole page, and its chat. */
+const PARTS = { theme: style, zone: style, page: style, chat: style };
+export type LookPart = keyof typeof PARTS;
+export type ChannelLook = Partial<Record<LookPart, Style>>;
+
 const base = {
   id: z.string().min(1),
   look: z.string(),
@@ -22,6 +50,7 @@ const base = {
   h: z.int().min(1),
   title: maybe,
   titleIcon: maybe,
+  style,
 };
 
 /** What a field may hold only once the block is finished is left unchecked in a draft. */
@@ -53,7 +82,7 @@ const shapes = (draft: boolean) => {
       type: z.literal("links"),
       rows: z.array(
         z
-          .object({ platform: z.enum(LINK_PLATFORMS), label: text, url, icon: maybe, note: maybe })
+          .object({ platform: z.enum(LINK_PLATFORMS), label: text, url, icon: maybe, note: maybe, color: color.catch(undefined) })
           .refine((row) => draft || platformHost(row.platform, row.url) !== null),
       ),
     }),
@@ -83,7 +112,7 @@ export type BlockOf<T extends BlockType> = Shapes[T];
 /** A block that has no place yet. */
 export type NewBlock = { [T in BlockType]: Omit<Shapes[T], "id" | "x" | "y"> }[BlockType];
 
-export interface Layout {
+export interface Layout extends ChannelLook {
   v: 1;
   blocks: Block[];
 }
@@ -230,7 +259,7 @@ export const parseLayout = (raw: unknown) => parseWith(SHAPES, raw);
 export const parseDraft = (raw: unknown) => parseWith(DRAFT_SHAPES, raw);
 
 function parseWith(known: typeof SHAPES, raw: unknown): Layout | null {
-  const outer = z.object({ v: z.literal(1), blocks: z.array(z.record(z.string(), z.unknown())) }).safeParse(raw);
+  const outer = z.object({ ...PARTS, v: z.literal(1), blocks: z.array(z.record(z.string(), z.unknown())) }).safeParse(raw);
   if (!outer.success) return null;
   const blocks: Block[] = [];
   for (const saved of outer.data.blocks) {
@@ -241,5 +270,7 @@ function parseWith(known: typeof SHAPES, raw: unknown): Layout | null {
     if (!block || block.x + block.w > COLS || block.y + block.h > MAX_ROWS || blocks.some((b) => b.id === block.id)) continue;
     blocks.push(block);
   }
-  return { v: 1, blocks };
+  const { theme, zone, page, chat } = outer.data;
+  // A part that is not set is left out, so that the same layout is the same text.
+  return { v: 1, blocks, ...(theme && { theme }), ...(zone && { zone }), ...(page && { page }), ...(chat && { chat }) };
 }

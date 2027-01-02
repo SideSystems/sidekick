@@ -96,7 +96,7 @@ export async function editorRemove(req) {
   await supabaseFetch(`${EDITORS}?partner_id=eq.${partnerId}&editor_id=eq.${kickUserId}`, { method: "DELETE" });
 }
 
-/** For every viewer: the blocks and their version, or null. Who edited them stays on the dashboard. */
+/** For every viewer: the blocks with their look and their version, or null. Who edited them stays on the dashboard. */
 export async function layout(req, res) {
   const id = Number(req.query.id);
   if (!isId(id)) throw new HttpError(400);
@@ -109,7 +109,7 @@ export async function layout(req, res) {
     if (error.databaseStatus !== 400) throw error;
   }
   res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-  return row?.status === "approved" && row.layout ? { blocks: row.layout.blocks, at: row.layout_at } : null;
+  return row?.status === "approved" && row.layout ? { ...row.layout, at: row.layout_at } : null;
 }
 
 export async function dashboard(req) {

@@ -52,6 +52,47 @@ beforeEach(async () => {
   restart();
 });
 
+describe("the look", () => {
+  const page = { bgType: "color", bg: "#000000" } as const;
+
+  it("stays when blocks change, and is published with them", async () => {
+    await draft().open(1, answer());
+    draft().setStyle("page", page);
+    draft().setStyle("theme", { accent: "#ff0000" });
+    draft().remove("c");
+    call.mockResolvedValueOnce({ at: "2027-01-01T11:00:00+00:00", by: "Rivercat" });
+    expect(await draft().publish()).toBe("ok");
+    expect(call.mock.calls[0]![1].body.layout).toMatchObject({ page, theme: { accent: "#ff0000" }, blocks: [{ id: "a" }, { id: "b" }] });
+  });
+
+  it("put back to the default is no change", async () => {
+    await draft().open(1, answer());
+    draft().setStyle("page", page);
+    expect(isDirty(draft())).toBe(true);
+    draft().setStyle("page", { bgType: undefined, bg: undefined });
+    expect(isDirty(draft())).toBe(false);
+  });
+
+  it("a theme replaces all four parts but not the blocks' own colours", async () => {
+    await draft().open(1, answer());
+    draft().update("a", { style: { accent: "#00ff00" } });
+    draft().setStyle("zone", page);
+    draft().setTheme({ chat: page });
+    const { zone, chat } = draft().content.layout;
+    expect([zone, chat]).toEqual([undefined, page]);
+    expect(block("a").style).toEqual({ accent: "#00ff00" });
+  });
+
+  it("survives a restart", async () => {
+    await draft().open(1, answer());
+    draft().setStyle("chat", { bgType: "none", opacity: 30 });
+    await flushDraft();
+    restart();
+    await draft().open(1, answer());
+    expect(draft().content.layout.chat).toEqual({ bgType: "none", opacity: 30 });
+  });
+});
+
 describe("the blocks", () => {
   it("trying looks and back leaves the others where they were", async () => {
     await draft().open(1, answer());

@@ -9,20 +9,23 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { BlockIcon } from "../layout/BlockIcon";
 import { BlockView, isEmpty } from "../layout/BlockView";
-import type { BlockContext } from "../layout/blocks/parts";
-import { platformIcon, platformName } from "../layout/blocks/platforms";
+import { PaintContext, type BlockContext } from "../layout/blocks/parts";
+import { PLATFORM_COLOR, platformIcon, platformName } from "../layout/blocks/platforms";
 import { weekdayName } from "../layout/blocks/Schedule";
 import { COLS } from "../layout/grid";
 import { blockProblem, LINK_PLATFORMS, platformHost } from "../layout/links";
-import { BLOCKS, homeZone, type Block, type BlockOf } from "../layout/schema";
+import { paintOn } from "../layout/LayoutGrid";
+import { isCard, paintPlace, paintProps } from "../layout/paint";
+import { BLOCKS, homeZone, type Block, type BlockOf, type Style } from "../layout/schema";
 import { NO_ROOM } from "./BlockDnd";
 import { GAP, ROW } from "./blockDrag";
 import { TypeIcon } from "./BlockPalette";
 import { WIDE_PX } from "./Canvas";
-import { useDraft } from "./draft";
+import { useDraft, withStyle } from "./draft";
 import { AREA, Field, Heading, INPUT, SQUARE } from "./fields";
 import { IconPicker } from "./IconPicker";
 import { say } from "./notice";
+import { Color, StyleFields } from "./StyleFields";
 import { withModerators } from "./team";
 import { describeError, toKickError } from "@/kick/errors";
 import { getChannelModerators } from "@/kick/unofficial/modTools";
@@ -61,7 +64,10 @@ export function Inspector({ ctx, hasDiscord }: { ctx: BlockContext; hasDiscord: 
           {tab === "content" ? (
             <Content key={block.id} block={block} slug={ctx.slug} hasDiscord={hasDiscord} />
           ) : (
-            <Looks block={block} ctx={ctx} />
+            <>
+              <Looks block={block} ctx={ctx} />
+              <BlockColors block={block} />
+            </>
           )}
           <Button size="sm" className="self-start text-alert" onClick={() => useDraft.getState().remove(block.id)}>
             <Trash2 className="size-3.5" />
@@ -96,6 +102,8 @@ const sampleRows = (type: Block["type"]): object => {
 
 function Looks({ block, ctx }: { block: Block; ctx: BlockContext }) {
   const { setLook, move } = useDraft.getState();
+  const layout = useDraft((s) => s.content.layout);
+  const paintOf = paintOn(layout, layout.page && paintPlace(layout.page));
   const column = (WIDE_PX + GAP) / COLS;
   const shown = (isEmpty(block) ? { ...block, ...sampleRows(block.type) } : block) as Block;
   const step = (label: string, side: "w" | "h", less: string, more: string) => (
@@ -119,6 +127,9 @@ function Looks({ block, ctx }: { block: Block; ctx: BlockContext }) {
           const height = look.h * (ROW + GAP) - GAP;
           const scale = Math.min(1, 240 / width);
           const on = block.look === look.name;
+          const preview = { ...shown, look: look.name, w: look.w, h: look.h } as Block;
+          const painted = paintOf(preview);
+          const { style: colors, ...colorData } = paintProps(painted);
           return (
             <button
               key={look.name}
@@ -132,10 +143,13 @@ function Looks({ block, ctx }: { block: Block; ctx: BlockContext }) {
             >
               <span inert className="pointer-events-none block w-full overflow-hidden rounded-xl bg-ink" style={{ height: height * scale }}>
                 <span
+                  {...colorData}
                   className="mx-auto block [&>*]:bg-raised"
-                  style={{ width, height, transform: `scale(${scale})`, transformOrigin: scale === 1 ? "50% 0" : "0 0" }}
+                  style={{ ...colors, width, height, transform: `scale(${scale})`, transformOrigin: scale === 1 ? "50% 0" : "0 0" }}
                 >
-                  <BlockView block={{ ...shown, look: look.name, w: look.w, h: look.h } as Block} ctx={ctx} />
+                  <PaintContext value={painted}>
+                    <BlockView block={preview} ctx={ctx} />
+                  </PaintContext>
                 </span>
               </span>
               <span className="px-1 font-medium">{t(look.label)}</span>
@@ -149,6 +163,32 @@ function Looks({ block, ctx }: { block: Block; ctx: BlockContext }) {
         {step(t("Height"), "h", t("Lower"), t("Higher"))}
       </section>
     </>
+  );
+}
+
+/** The colours of this block only. What is left alone follows the look of all the blocks (Appearance). */
+function BlockColors({ block }: { block: Block }) {
+  const layout = useDraft((s) => s.content.layout);
+  const painted = paintOn(layout, layout.page && paintPlace(layout.page))(block);
+  const set = (style: Style | undefined) => useDraft.getState().update(block.id, { style });
+  return (
+    <section className="flex flex-col gap-2">
+      <Heading className="px-0">{t("Colours of this block")}</Heading>
+      <StyleFields
+        style={block.style}
+        onChange={(change) => set(withStyle(block.style, change))}
+        kinds={["color", "gradient", "none"]}
+        extras={["opacity", "text", "accent", "button", "radius"]}
+        fallback={t("Like the other blocks")}
+        inherited={{ radius: layout.theme?.radius, opacity: block.style?.bgType || isCard(block) ? undefined : layout.theme?.opacity }}
+        problem={painted.problem}
+      />
+      {block.style && (
+        <Button size="sm" className="self-start" onClick={() => set(undefined)}>
+          {t("Like the other blocks")}
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -528,6 +568,13 @@ function LinkRows({ block, set, title, pick }: RowsProps<"links"> & { pick(pick:
               aria-label={t("Label")}
               onChange={(e) => change({ label: e.target.value })}
               className={INPUT}
+            />
+            <Color
+              label={t("Own colour")}
+              value={row.color}
+              usual={PLATFORM_COLOR[row.platform] ?? "#232326"}
+              clear
+              onChange={(color) => change({ color })}
             />
             {(block.look === "list" || block.look === "brand" || block.look === "cards") && (
               <input

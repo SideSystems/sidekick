@@ -2255,6 +2255,26 @@ body.ctrl-held:not(.shift-held) [data-ctrl-copy] {
   -webkit-mask-image: none !important;
 }
 
+/*
+ * A partner's colours (src/features/partners/layout/paint.ts). What lies on a button of their colour reads on that colour; in the base
+ * layer, so an element with a text colour of its own only gets the changed variable.
+ */
+@layer base {
+  [data-button] :is(.bg-raised, .bg-hover) {
+    --color-paper: var(--on-button);
+    --color-mist: color-mix(in srgb, var(--on-button) 85%, transparent);
+    --color-fog: color-mix(in srgb, var(--on-button) 75%, transparent);
+    color: var(--on-button);
+  }
+}
+/* On a light chat the names, chosen for a dark one, get darker, and the shadow under plain messages goes. */
+[data-light] :is([data-chat-user], .font-semibold[style*="color"]) {
+  filter: brightness(0.45);
+}
+[data-light] [data-chat-plain] {
+  text-shadow: none;
+}
+
 :root[data-platform="linux"]:not([data-sky]) [data-chat-plain] {
   text-shadow: none !important;
 }

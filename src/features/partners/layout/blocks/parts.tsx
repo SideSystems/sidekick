@@ -1,10 +1,11 @@
 /** What the blocks are put together from. Colours are the theme's own; the only fixed ones are those of brands and people. */
-import type { CSSProperties, ReactNode } from "react";
+import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { openExternal } from "@/lib/open";
 import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { BlockIcon } from "../BlockIcon";
+import type { Paint } from "../paint";
 import type { Block } from "../schema";
 
 export interface BlockContext {
@@ -16,10 +17,34 @@ export interface BlockContext {
   interactive: boolean;
 }
 
-/** The flat sheet a block is drawn on. `top`: its content starts at the top, or else is centred. */
-export function Sheet({ top = false, className, children }: { top?: boolean; className?: string; children: ReactNode }) {
+/** How the partner coloured the block; the variables are on the element around it (`paintProps`). */
+export const PaintContext = createContext<Pick<Paint, "background" | "radius"> | null>(null);
+
+/**
+ * The flat sheet a block is drawn on. `top`: its content starts at the top, or else is centred. `tint` is a colour over the background
+ * the partner chose; without one the sheet has the colour from its class.
+ */
+export function Sheet({
+  top = false,
+  tint,
+  className,
+  children,
+}: {
+  top?: boolean;
+  tint?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { background, radius } = useContext(PaintContext) ?? {};
   return (
     <div
+      style={{
+        borderRadius: radius,
+        ...(background && {
+          background: tint ? `linear-gradient(${tint}, ${tint}), ${background}` : background,
+          color: "var(--color-paper)",
+        }),
+      }}
       className={cn(
         "group/block @container relative flex h-full min-w-0 flex-col gap-2 overflow-hidden rounded-2xl bg-graphite px-3.5 py-2.5 text-left text-[0.8125rem] text-paper [overflow-wrap:anywhere]",
         top ? "justify-start py-3" : "justify-center",

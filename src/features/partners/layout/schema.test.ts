@@ -37,6 +37,19 @@ describe("parseLayout", () => {
     expect(types).not.toContain("text");
   });
 
+  it("keeps a block whose look it cannot read, and the layout too", () => {
+    const raw = sample() as Record<string, unknown> & { blocks: Record<string, unknown>[] };
+    raw.blocks[0]!.style = { bgType: "image", bg: "#000000" };
+    raw.blocks[1]!.style = { bg: "url(x)" };
+    raw.page = { bgType: "gradient", bg: "#000000" };
+    raw.chat = { opacity: 120 };
+    const layout = parseLayout(raw)!;
+    expect(layout.blocks).toHaveLength(SAMPLE.blocks.length);
+    expect(layout.blocks[0]!.style).toBeUndefined();
+    expect(layout.blocks[1]!.style).toBeUndefined();
+    expect(Object.keys(layout)).toEqual(["v", "blocks", "theme", "zone"]);
+  });
+
   it("keeps one block of each id", () => {
     const raw = sample();
     raw.blocks.push({ ...raw.blocks[0]!, y: 20 });

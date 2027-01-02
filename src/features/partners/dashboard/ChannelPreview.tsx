@@ -9,6 +9,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/i18n";
 import { LayoutGrid } from "../layout/LayoutGrid";
 import type { BlockContext } from "../layout/blocks/parts";
+import { paintProps, type Paint } from "../layout/paint";
+import { paintChannel } from "../layout/useChannelLook";
 import { PartnerBadge } from "../PartnerBadge";
 import type { EditableChannel } from "../partners";
 import { useDraft } from "./draft";
@@ -21,15 +23,35 @@ const CHAT = [
   { name: "juniper", color: "#7be0a3", text: "It is in the schedule under the video" },
 ];
 
-export function ChannelPreview({ channel, ctx, live }: { channel: EditableChannel; ctx: BlockContext; live: boolean }) {
+/** `background` off shows it as to a viewer who turned the partner's backgrounds off. `chatFirst`: with no room for both, the chat stays. */
+export function ChannelPreview({
+  channel,
+  ctx,
+  live,
+  background,
+  chatFirst,
+}: {
+  channel: EditableChannel;
+  ctx: BlockContext;
+  live: boolean;
+  background: boolean;
+  chatFirst: boolean;
+}) {
   const { layout, spotifyHidden, blerpHidden } = useDraft((s) => s.content);
   const header = <Header channel={channel} live={live} spotify={!spotifyHidden} />;
+  // As for a viewer with a card around the chat.
+  const { page, chat } = paintChannel(background ? layout : {}, false);
   return (
-    <div className="@container/preview flex min-h-0 flex-1 gap-3">
+    <div
+      className={cn("@container/preview flex min-h-0 min-w-0 flex-1 gap-3", page && "rounded-2xl p-3")}
+      style={{ background: page?.background }}
+    >
       {/* The same measures as on the channel's page (ChannelPage). */}
       <div
+        {...(page && paintProps(page))}
         className={cn(
           "relative min-w-0 flex-1 [container-type:size] [--info-row:96px]",
+          chatFirst && "hidden @min-[700px]/preview:block",
           live ? "[--video-w:min(calc(100cqw-24px),calc((100cqh-var(--info-row))*16/9))]" : "[--video-w:calc(100cqw-24px)]",
         )}
       >
@@ -37,8 +59,8 @@ export function ChannelPreview({ channel, ctx, live }: { channel: EditableChanne
           <div inert className="flex flex-col items-center gap-4">
             {live ? (
               <>
-                <div className="grid aspect-video w-(--video-w) place-items-center rounded-2xl bg-gradient-to-br from-raised to-black ring-1 ring-white/[0.06]">
-                  <span className="flex flex-col items-center gap-3 text-sm text-fog">
+                <div className="grid aspect-video w-(--video-w) place-items-center rounded-2xl bg-gradient-to-br from-[#1c1c1f] to-black ring-1 ring-white/[0.06]">
+                  <span className="flex flex-col items-center gap-3 text-sm text-white/60">
                     <Play aria-hidden className="size-10 fill-current" />
                     {t("Your stream is here")}
                   </span>
@@ -53,7 +75,7 @@ export function ChannelPreview({ channel, ctx, live }: { channel: EditableChanne
           </div>
           <div className="mx-auto w-(--video-w) pt-6 pb-16">
             {layout.blocks.length > 0 ? (
-              <LayoutGrid layout={layout} ctx={{ ...ctx, live, interactive: true }} />
+              <LayoutGrid layout={layout} page={page} ctx={{ ...ctx, live, interactive: true }} />
             ) : (
               <p className="py-6 text-center text-sm text-fog">{t("No blocks yet. The page looks as it does now.")}</p>
             )}
@@ -65,7 +87,7 @@ export function ChannelPreview({ channel, ctx, live }: { channel: EditableChanne
           </div>
         </div>
       </div>
-      <Chat live={live} blerp={!blerpHidden} />
+      <Chat live={live} blerp={!blerpHidden} painted={chat} first={chatFirst} />
     </div>
   );
 }
@@ -105,9 +127,18 @@ function Header({ channel, live, spotify }: { channel: EditableChannel; live: bo
   );
 }
 
-function Chat({ live, blerp }: { live: boolean; blerp: boolean }) {
+function Chat({ live, blerp, painted, first }: { live: boolean; blerp: boolean; painted: Paint | undefined; first: boolean }) {
+  const { style: colors, ...colorData } = painted ? paintProps(painted) : {};
   return (
-    <aside inert className="hidden w-80 shrink-0 flex-col rounded-2xl bg-graphite p-4 text-[0.8125rem] @min-[900px]/preview:flex">
+    <aside
+      inert
+      {...colorData}
+      style={{ ...colors, background: painted?.background }}
+      className={cn(
+        "w-64 shrink-0 flex-col rounded-2xl bg-graphite p-4 text-[0.8125rem] @min-[700px]/preview:flex @min-[1000px]/preview:w-80",
+        first ? "mx-auto flex" : "hidden",
+      )}
+    >
       <h2 className="text-sm font-semibold text-paper">{t("Stream chat")}</h2>
       <ul className="flex flex-1 flex-col justify-end gap-2.5 py-4">
         {live &&

@@ -36,7 +36,7 @@ describe("layoutQuery", () => {
 
   it("reads what the server sends: blocks, or nothing saved", async () => {
     const client = new QueryClient();
-    call.mockResolvedValueOnce({ blocks: SAMPLE.blocks, at: "2027-01-02T10:00:00Z" });
+    call.mockResolvedValueOnce({ ...SAMPLE, v: undefined, at: "2027-01-02T10:00:00Z" });
     expect(await client.fetchQuery(layoutQuery(1))).toEqual(parseLayout(SAMPLE));
     expect(call).toHaveBeenCalledWith("partners_layout", { kickUserId: 1 });
     call.mockResolvedValueOnce(null);

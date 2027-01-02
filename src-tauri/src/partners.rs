@@ -167,6 +167,53 @@ pub async fn partners_decide(state: State<'_, AppState>, kick_user_id: u64, stat
     send(&state, Method::POST, "decide", Some(body)).await.map(drop)
 }
 
+/// The blocks an approved partner put on their channel, or null. Public.
+#[tauri::command]
+pub async fn partners_layout(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<Value> {
+    let endpoint = url(&format!("layout?id={kick_user_id}"))?;
+    Ok(state.http.get(endpoint).send().await?.error_for_status()?.json().await?)
+}
+
+/// What the Streamer Dashboard edits; only for the partner and the people they let in.
+#[tauri::command]
+pub async fn partners_dashboard(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<Value> {
+    send_value(&state, Method::GET, &format!("dashboard?id={kick_user_id}"), None).await
+}
+
+/// 409 `changed` when somebody published since the version the body says it started from.
+#[tauri::command]
+pub async fn partners_layout_save(state: State<'_, AppState>, body: Value) -> AppResult<Value> {
+    send_value(&state, Method::POST, "layout-save", Some(body)).await
+}
+
+/// Admin-only: takes a partner's blocks and Blerp name away.
+#[tauri::command]
+pub async fn partners_layout_reset(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<()> {
+    let body = serde_json::json!({ "kickUserId": kick_user_id });
+    send(&state, Method::POST, "layout-reset", Some(body)).await.map(drop)
+}
+
+/// The Kick user behind a name, for the partner to confirm before letting them edit.
+#[tauri::command]
+pub async fn partners_editor_find(state: State<'_, AppState>, slug: String) -> AppResult<Value> {
+    if !crate::web_session::is_slug(&slug) {
+        return Err(AppError::invalid_request("not a channel slug"));
+    }
+    send_value(&state, Method::GET, &format!("editor-find?slug={slug}"), None).await
+}
+
+#[tauri::command]
+pub async fn partners_editor_add(state: State<'_, AppState>, kick_user_id: u64) -> AppResult<Value> {
+    send_value(&state, Method::POST, "editor-add", Some(serde_json::json!({ "kickUserId": kick_user_id }))).await
+}
+
+/// The partner removes anybody, an editor themselves.
+#[tauri::command]
+pub async fn partners_editor_remove(state: State<'_, AppState>, partner_id: u64, kick_user_id: u64) -> AppResult<()> {
+    let body = serde_json::json!({ "partnerId": partner_id, "kickUserId": kick_user_id });
+    send(&state, Method::POST, "editor-remove", Some(body)).await.map(drop)
+}
+
 #[tauri::command]
 pub async fn partners_discord_start(state: State<'_, AppState>, discord_id: String) -> AppResult<Value> {
     send_value(&state, Method::POST, "discord-start", Some(serde_json::json!({ "discordId": discord_id }))).await
